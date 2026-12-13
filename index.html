@@ -10,8 +10,14 @@
 <meta name="description" content="第一人稱 Body-Cam 廢墟探險心理恐怖遊戲：深夜潛入廢棄的聖瑪麗醫院。" />
 <title>幽影迴廊：廢棄聖瑪麗醫院</title>
 <link rel="manifest" href="./manifest.webmanifest" />
-<link rel="icon" href="./icons/icon-192.png" />
-<link rel="apple-touch-icon" href="./icons/icon-192.png" />
+<link rel="icon" href="./icons/app-192.png" />
+<link rel="apple-touch-icon" href="./icons/app-180.png" />
+<meta property="og:type" content="website" />
+<meta property="og:title" content="幽影迴廊：廢棄聖瑪麗醫院" />
+<meta property="og:description" content="第一人稱 Body-Cam 廢墟探險心理恐怖遊戲：深夜潛入廢棄的聖瑪麗醫院。手機打開就能玩。" />
+<meta property="og:image" content="https://austine-ho.github.io/echoes-of-st-mary/og-image.jpg" />
+<meta property="og:url" content="https://austine-ho.github.io/echoes-of-st-mary/" />
+<meta name="twitter:card" content="summary_large_image" />
 <style>
   :root { --fg: #e8e4da; --dim: #8b867c; --red: #d4302a; }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none; }
@@ -21,7 +27,7 @@
 
   /* 標題畫面 */
   #title { position: fixed; inset: 0; z-index: 20; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 24px;
-    background: radial-gradient(ellipse at 50% 40%, rgba(20,26,32,.55), rgba(0,0,0,.96) 70%), url(./title-bg.jpg) center/cover no-repeat, #050607; }
+    background: linear-gradient(90deg, rgba(0,0,0,.25), rgba(0,0,0,.05) 50%, rgba(0,0,0,.35)), radial-gradient(ellipse at 50% 45%, rgba(0,0,0,.45), rgba(0,0,0,.2) 40%, rgba(0,0,0,.85) 100%), url(./title-bg.jpg) center/cover no-repeat, #050607; }
   #title h1 { font-weight: 300; letter-spacing: .35em; font-size: clamp(26px, 6vw, 58px); margin: 0 0 6px; text-shadow: 0 0 24px rgba(180,200,220,.25); }
   #title .en { letter-spacing: .5em; font-size: clamp(10px, 1.8vw, 14px); color: var(--dim); margin-bottom: 4vh; }
   #title p.hint { color: var(--dim); font-size: 13px; line-height: 1.9; margin: 2.4vh 0 0; max-width: 520px; }

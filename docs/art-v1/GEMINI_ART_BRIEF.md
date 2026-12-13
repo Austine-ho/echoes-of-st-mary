@@ -31,3 +31,5 @@ The 2 attached reference images are in-game screenshots of this browser game (a 
 | 2 | `og-image.jpg` | 分享連結預覽圖 | Same scene and mood as title-bg.jpg but cropped wider for a 1200×630 link preview: the corridor, the flashlight beam, the faint pale figure at the far end. [STYLE] |
 | 3 | `icons/icon-512.png` | App 圖示（手機桌面） | A single rusted old hospital ward door slightly ajar, cold pale light leaking from the gap, the faint silhouette of a white gown figure behind frosted glass in the door window, dark green-black background. [ICON] |
 | 4 | `icons/icon-maskable-512.png` | Android 可裁切圖示 | Same design as icons/icon-512.png but the door and figure are smaller, fully inside the central 60% circle (safe zone), background extends to all edges. [ICON] |
+
+> 交件紀錄（2026-12-14）：4／4 張一次到齊，無重做；Gemini 任務模式約 3 分鐘。原始 zip 存於 `~/Desktop/huge storage/app-factory/echoes-of-st-mary/raw/esm-art-v1.zip`。圖示改名為 `public/icons/app-*.png`（不覆蓋原本的暫用圖示）。

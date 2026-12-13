@@ -57,7 +57,7 @@ class Game {
       floorBath: A.pbr('dirty_tiles', { key: 'floorBath', env: 1.6 }),
       floorConc: A.pbr('concrete_floor_worn_001', { key: 'floorConc' }),
       stair: A.pbr('concrete_floor_worn_001', { key: 'stair', color: 0xa8a49c }),
-      roof: A.pbr('concrete_floor_worn_001', { key: 'roof', color: 0x8e8b85 }),
+      roof: A.pbr('concrete_floor_worn_001', { key: 'roof', color: 0x5f5d58 }),
       ceiling: A.pbr('white_plaster_rough_01', { key: 'ceiling', color: 0xb8b6ae }),
       frame: A.pbr('rusty_metal_02', { key: 'frame', metal: true, color: 0x8d9690 }),
       shutter: A.pbr('painted_metal_shutter', { key: 'shutter', metal: true }),
@@ -261,8 +261,8 @@ class Game {
     this.outside.visible = f === 0 || f === 4;
     const roof = f === 4;
     this.moon.intensity = roof ? 0.55 : 0.0;
-    this.R.scene.backgroundIntensity = roof ? 0.35 : 0.06;
-    this.R.scene.fog.density = roof ? 0.012 : 0.055;
+    this.R.scene.backgroundIntensity = roof ? 0.13 : 0.06;
+    this.R.scene.fog.density = roof ? 0.028 : 0.055;
     this.R.scene.environmentIntensity = roof ? 0.45 : 0.3;
   }
 

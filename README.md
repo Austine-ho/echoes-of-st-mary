@@ -22,3 +22,9 @@ npm install
 npm run dev
 ```
 原始素材下載與壓縮：`scripts/fetch_all.sh`、`node scripts/process_assets.mjs`。設計文件見 `ABANDONED_HOSPITAL_GDD.md`，素材出處見 `CREDITS.md`。
+
+## 烘焙光照流程（樣品走廊：2F）
+1. `npm run dev` 後開 `http://localhost:5179/?nobake`，在 console 執行 `await __exportFloor(1)` 取得樓層網格與材質清單（`scripts` 內的 Playwright 腳本會存成 `assets_src/bake/f2_in.glb`、`f2_mats.json`）。
+2. 烘焙：`Blender -b --factory-startup --python scripts/bake_floor.py -- assets_src/bake/f2_in.glb assets_src/bake/f2_mats.json public assets_src/bake/full 2048 256`（燈位寫在腳本內，需與 `HospitalBuilder.floor2` 的燈具一致）。
+3. 安裝：`./scripts/bake_install.sh assets_src/bake/full f2` → `public/baked/f2.*`。
+4. 程序貼圖：`python3 scripts/gen_textures.py`（棋盤格地磚、天花板、墨綠牆裙、黴斑灰泥）；手持手電筒：`scripts/build_hand.py`。

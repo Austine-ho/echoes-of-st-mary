@@ -81,8 +81,8 @@ export class HospitalBuilder {
     const it = this.ctx.interact.add({ type: 'note', id, pos: new THREE.Vector3(x, floor * FH + y, z), floor, label: '檢視病歷', icon: 'eye', size: 0.3, reach: 2.2, mesh: g, noOcclude: true });
     return it;
   }
-  fluo(floor, x, z, rot = 0, broken = false) {
-    const l = P.fluoLamp(this.ctx.B, this.ctx.B.tubeLight);
+  fluo(floor, x, z, rot = 0, broken = false, lit = false) {
+    const l = P.fluoLamp(this.ctx.B, lit ? this.ctx.B.tubeLit : this.ctx.B.tubeLight);
     this.add(floor, l, x, CEIL - 0.01, z, rot);
     if (broken) { l.rotation.z = 0.35; l.position.y -= 0.25; this.add(floor, P.hangingWires(this.ctx.B, 2, 0.4, Math.floor(x * 7 + z)), x - 0.5, CEIL, z); }
     return l;
@@ -368,7 +368,11 @@ export class HospitalBuilder {
     // 走廊西端：封住的窗，月光從縫隙透入；走廊盡頭濃霧
     for (let j = 0; j < 5; j++) { const pl = P.plank(this.ctx.kM, 1.7); pl.rotation.z = (this.r() - 0.5) * 0.3; this.add(f, pl, 0.2, 1.05 + j * 0.32, 10, Math.PI / 2); }
     this.anchors.ghostSpots.push({ floor: f, pos: new THREE.Vector3(1.6, f * FH + 0.3, 10), trigger: (p) => p.x < 34 && p.x > 9 && p.z > 8.5 && p.z < 11.5, yaw: Math.PI / 2 });
-    for (let x = 3; x < 42; x += 6) this.fluo(f, x, 10, Math.PI / 2, this.r() < 0.35);
+    // 樣品走廊（光照已在 Blender 烘焙，與 scripts/bake_floor.py 的燈位一致）：9、21、27、39 亮著，15、33 垂落（33 即時閃爍），3 熄滅
+    for (let x = 3; x < 42; x += 6) this.fluo(f, x, 10, Math.PI / 2, x === 15 || x === 33, [9, 21, 27, 39].includes(x));
+    this.lightSpot(f, 32.5, CEIL - 0.45, 10, 0xd8f0ff, 7, 'flicker', 7);
+    { const e = P.exitSign(B); this.add(f, e, 41.75, 2.55, 10, -Math.PI / 2); const w = P.exitSign(B); this.add(f, w, 0.3, 2.7, 10, Math.PI / 2); }
+    { const h = P.hydrantBox(this.ctx.kM, B); this.add(f, h, 19.5, 0.35, 8.62, 0); this.solid(f, 19.5, 8.7, 0.72, 0.2, 1.3); }
     this.scatterRoomDecals(f, 0, 42, 8.5, 11.5, 1.1);
     for (const a of rooms) { this.decalWall(DECAL.plate, f, 'x', 8.5, 1, a + 0.9, 1.75, 0.3, 0.3); this.decalWall(DECAL.plate, f, 'x', 11.5, -1, a - 0.9, 1.75, 0.3, 0.3); }
     this.decalFloor(DECAL.footprints, f, 6, 10, 0.9, 2.2, Math.PI / 2);

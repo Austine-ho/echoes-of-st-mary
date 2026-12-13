@@ -117,6 +117,7 @@ export class BuildKit {
       m.vertexColors = true;
       const merged = mergeGeometries(geos, false);
       const mesh = new THREE.Mesh(merged, m);
+      mesh.name = `kit|${floor}|${mat}`;
       mesh.castShadow = true; mesh.receiveShadow = true;
       mesh.matrixAutoUpdate = false; mesh.updateMatrix();
       groups[+floor].add(mesh);

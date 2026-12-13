@@ -1,5 +1,6 @@
 // 遊戲主循環與狀態管理（Title / Exploring / Interacting / Ending）
 import * as THREE from 'three';
+import { ReflectionProbe } from './core/ReflectionProbe.js';
 import { getQuality, setQuality, IS_MOBILE } from './core/Quality.js';
 import { RealisticRenderer } from './core/RealisticRenderer.js';
 import { Assets } from './core/Assets.js';
@@ -18,7 +19,7 @@ import { MinimalHUD } from './ui/MinimalHUD.js';
 import { NOTES, FINAL_NOTE, OBJECTIVES } from './world/Story.js';
 
 const $ = (id) => document.getElementById(id);
-const MODELS = ['wheelchair_01', 'old_bed_frame', 'Television_01', 'metal_office_desk', 'medical_box', 'WetFloorSign_01', 'drawer_cabinet', 'steel_frame_shelves_01', 'industrial_storage_cart',
+const MODELS = ['hand_flashlight', 'wheelchair_01', 'old_bed_frame', 'Television_01', 'metal_office_desk', 'medical_box', 'WetFloorSign_01', 'drawer_cabinet', 'steel_frame_shelves_01', 'industrial_storage_cart',
   'vintage_crutches_01', 'vintage_cabinet_01', 'metal_trash_can', 'cardboard_box_01', 'old_gas_mask', 'clipboard', 'chemistry_set', 'vintage_microscope', 'SchoolChair_01', 'plastic_monobloc_chair_01',
   'ceiling_fan', 'security_camera_01', 'korean_fire_extinguisher_01', 'binder_notebook', 'wooden_crate_01', 'metal_stool_01', 'modular_airduct_rectangular_01', 'vintage_telephone_wall_clock',
   'office_notepads', 'worn_metal_rack', 'wooden_bookshelf_worn', 'rollershutter_door'];
@@ -44,21 +45,21 @@ class Game {
     const A = (this.assets = new Assets(this.R.renderer, this.quality, (v) => this.hud.progress(v * 0.92, `載入素材 ${Math.round(v * 100)}%`)));
     // 建築 PBR 材質（Poly Haven 4 通道：Albedo / Normal / AO-Roughness-Metal）
     const kM = (this.kM = {
-      wallA: A.pbr('worn_plaster_wall', { key: 'wallA', color: 0xd9dcd2 }),
-      wallB: A.pbr('peeling_painted_wall', { key: 'wallB', color: 0xb7c4b5 }),
+      wallA: A.pbr('mold_plaster', { key: 'wallA', color: 0xa3a99d }),
+      wallB: A.pbr('peeling_paint_teal', { key: 'wallB', color: 0xffffff }),
       wallC: A.pbr('worn_cracked_plaster', { key: 'wallC', color: 0xb8b4aa, repeat: 1.8, normal: 0.7 }),
       tile: A.pbr('rounded_square_tiled_wall', { key: 'tile', env: 1.6 }),
       tileWall: null,
       paper: A.pbr('decrepit_wallpaper', { key: 'paper' }),
       pad: A.pbr('dirty_carpet', { key: 'pad', color: 0xbdb29a, normal: 1.5 }),
       floorLobby: A.pbr('marble_tiles', { key: 'floorLobby', env: 1.5, color: 0xbfbab0 }),
-      floorLino: A.pbr('old_linoleum_flooring_01', { key: 'floorLino', env: 1.3, color: 0x9c968c }),
+      floorLino: A.pbr('checker_vinyl', { key: 'floorLino', env: 1.0, color: 0xa9a69c }),
       floorTile: A.pbr('worn_tile_floor', { key: 'floorTile', env: 1.3 }),
       floorBath: A.pbr('dirty_tiles', { key: 'floorBath', env: 1.6 }),
       floorConc: A.pbr('concrete_floor_worn_001', { key: 'floorConc' }),
       stair: A.pbr('concrete_floor_worn_001', { key: 'stair', color: 0xa8a49c }),
       roof: A.pbr('concrete_floor_worn_001', { key: 'roof', color: 0x5f5d58 }),
-      ceiling: A.pbr('white_plaster_rough_01', { key: 'ceiling', color: 0xb8b6ae }),
+      ceiling: A.pbr('ceiling_tiles', { key: 'ceiling', color: 0xd8d6cf, metal: true, metalness: 1 }),
       frame: A.pbr('rusty_metal_02', { key: 'frame', metal: true, color: 0x8d9690 }),
       shutter: A.pbr('painted_metal_shutter', { key: 'shutter', metal: true }),
       rustyK: A.pbr('rusty_metal_02', { key: 'rustyK', metal: true }),
@@ -72,7 +73,7 @@ class Game {
     this.M = { door: kM.wood.clone(), rusty: kM.rustyK.clone(), rustyPaint: kM.frame.clone(), wood: kM.wood.clone(), debris: kM.debris.clone(), ceiling: kM.ceiling.clone(), carpet: kM.pad.clone() };
     this.M.door.color = new THREE.Color(0xa9b5ab);
     // 程序道具用的同材質複本（不帶頂點色）
-    this.propM = { rusty: this.M.rusty, rustyPaint: this.M.rustyPaint, wood: this.M.wood, debris: this.M.debris, ceiling: this.M.ceiling, ground: kM.ground };
+    this.propM = { redPaint: (() => { const m = kM.frame.clone(); m.color.set(0x8e1c14); return m; })(), rusty: this.M.rusty, rustyPaint: this.M.rustyPaint, wood: this.M.wood, debris: this.M.debris, ceiling: this.M.ceiling, ground: kM.ground };
     this.B = makeBasicMats({ rusty: this.M.rusty, carpet: this.M.carpet });
     const hdrP = Promise.all([A.hdri('debris_basement_corridor'), A.hdri('rogland_moonlit_night')]);
     await Promise.all(MODELS.map((m) => A.model(m)));
@@ -80,16 +81,102 @@ class Game {
     this.hud.progress(0.94, '建構醫院');
     await new Promise((r) => setTimeout(r, 30));
     this.setupScene(envHdr, skyHdr);
+    if (A.models.hand_flashlight) this.flash.attachHand(A.models.hand_flashlight);
+    if (!new URLSearchParams(location.search).has('nobake')) await this.applyBake(1, 'f2').catch((e) => console.warn('bake skipped', e));
     this.hud.progress(0.98, '編譯著色器');
     await new Promise((r) => setTimeout(r, 30));
     // 預先編譯所有樓層的 shader，避免進入新樓層時卡頓
     this.groups.forEach((g) => (g.visible = true));
     this.R.renderer.compile(this.scene, this.camera);
+    this.captureProbe();
     this.updateVisibility(true);
     this.hud.progress(1, '');
     this.hud.ready();
     $('start').onclick = () => this.start();
     window.__game = this;
+    if (import.meta.env.DEV) window.__exportFloor = (f) => this.exportFloorForBake(f);
+  }
+
+  /** 套用 Blender 烘焙的光照：以烘焙後的網格（含第二組 UV）取代該層的建築網格，材質加上 lightMap */
+  async applyBake(f, name) {
+    const base = import.meta.env.BASE_URL + 'baked/' + name;
+    const info = await fetch(base + '.json').then((r) => (r.ok ? r.json() : null));
+    if (!info) return;
+    const small = this.quality.tex !== '2k';
+    const [gltf, lm] = await Promise.all([
+      this.assets.gltf.loadAsync(base + '.glb'),
+      new THREE.TextureLoader().loadAsync(base + (small ? '_lm_1k.jpg' : '_lm.jpg')),
+    ]);
+    lm.flipY = false; lm.channel = 1; lm.colorSpace = THREE.SRGBColorSpace;
+    const cache = {};
+    const matFor = (key) => {
+      if (cache[key]) return cache[key];
+      const m = this.kM[key].clone();
+      m.lightMap = lm; m.lightMapIntensity = info.scale * (info.boost ?? 1.0) * Math.PI; m.vertexColors = true;
+      m.envMapIntensity = (m.envMapIntensity ?? 1) * 0.35;
+      return (cache[key] = m);
+    };
+    const old = this.groups[f].children.filter((o) => o.name.startsWith(`kit|${f}|`));
+    let n = 0;
+    gltf.scene.traverse((o) => {
+      if (!o.isMesh) return;
+      const key = o.name.replace(/^kit__/, '').split('.')[0].replace(/_\d+$/, '');
+      if (!this.kM[key]) { console.warn('bake: unknown', o.name); return; }
+      if (!o.geometry.attributes.uv1) { console.warn('bake: no uv1', o.name); return; }
+      // meshopt 量化：頂點是正規化整數，縮放放在節點矩陣上，所以沿用節點的世界矩陣
+      o.updateWorldMatrix(true, false);
+      const mesh = new THREE.Mesh(o.geometry, matFor(key));
+      mesh.name = `baked|${f}|${key}`; mesh.castShadow = mesh.receiveShadow = true;
+      mesh.matrixAutoUpdate = false; mesh.matrix.copy(o.matrixWorld); mesh.matrixWorldNeedsUpdate = true;
+      this.groups[f].add(mesh); n++;
+    });
+    if (n) old.forEach((o) => this.groups[f].remove(o));
+    this.baked = { f, info, n, mats: Object.values(cache) };
+    // 走廊濕地板：盒狀投影反射探針
+    if (cache.floorLino) {
+      const y = f * FH;
+      this.probe = new ReflectionProbe(this.R.renderer, this.scene, {
+        pos: new THREE.Vector3(21, y + 1.4, 10), min: new THREE.Vector3(0, y - 0.05, 8.5), max: new THREE.Vector3(42, y + 3.3, 11.5),
+        size: this.quality.tex === '2k' ? 256 : 128,
+      });
+      cache.floorLino.roughness = 0.35; this.probe.apply(cache.floorLino, 0.7, 12);
+      this.probe.floor = f; this.probe.mats = [cache.floorLino];
+    }
+  }
+
+  /** 拍攝反射探針：只顯示該層、關掉手電筒，隱藏使用探針的地板避免回饋迴圈 */
+  captureProbe() {
+    const pr = this.probe; if (!pr) return;
+    const vis = this.groups.map((g) => g.visible);
+    this.groups.forEach((g, i) => (g.visible = i === pr.floor));
+    const hide = [this.flash.cone, this.flash.dust];
+    this.groups[pr.floor].traverse((o) => { if (o.isMesh && pr.mats.includes(o.material)) hide.push(o); });
+    const I = this.flash.spot.intensity, bI = this.flash.bounce.intensity; this.flash.spot.intensity = 0; this.flash.bounce.intensity = 0;
+    pr.capture(hide);
+    this.flash.spot.intensity = I; this.flash.bounce.intensity = bI;
+    this.groups.forEach((g, i) => (g.visible = vis[i]));
+    pr.captured = true;
+  }
+
+  /** 開發用：把某層的建築網格匯出成 GLB（給 Blender 烘焙光照）＋材質清單 */
+  async exportFloorForBake(f) {
+    const { GLTFExporter } = await import('three/examples/jsm/exporters/GLTFExporter.js');
+    const root = new THREE.Scene(), mats = {};
+    this.groups[f].updateMatrixWorld(true);
+    this.groups[f].traverse((o) => {
+      if (!o.isMesh || !o.name.startsWith('kit|')) return;
+      const key = o.name.split('|')[2], km = this.kM[key];
+      const g = o.geometry.clone(); g.applyMatrix4(o.matrixWorld);
+      const mesh = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ name: key, vertexColors: true }));
+      mesh.name = 'kit__' + key; root.add(mesh);
+      mats[key] = { map: km.map?.source?.data?.src || null, color: '#' + km.color.getHexString(), rough: km.roughness };
+    });
+    // 門片（關閉狀態）與大型道具當遮擋物
+    const blk = (o, name) => { const b = new THREE.Box3().setFromObject(o); if (b.isEmpty()) return; const s = b.getSize(new THREE.Vector3()), c = b.getCenter(new THREE.Vector3()); const m = new THREE.Mesh(new THREE.BoxGeometry(s.x, s.y, s.z), new THREE.MeshStandardMaterial({ name: 'blocker' })); m.position.copy(c); m.name = name; root.add(m); };
+    for (const d of Object.values(this.doors)) if (d.floor === f) blk(d.leaf, 'blk_door');
+    const glb = await new GLTFExporter().parseAsync(root, { binary: true });
+    const b64 = btoa(new Uint8Array(glb).reduce((a, c) => a + String.fromCharCode(c), ''));
+    return { b64, mats };
   }
 
   setupScene(envHdr, skyHdr) {

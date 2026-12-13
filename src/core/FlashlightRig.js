@@ -92,6 +92,7 @@ export class FlashlightRig {
     this.on = true; this.focus = 0; this.flickerT = 0; this.dead = 0;
     this.baseIntensity = 90; this.baseAngle = 0.42;
     this.holder = new THREE.Object3D(); // 手持位置，延遲跟隨鏡頭
+    this.handOffset = [0.18, -0.2, -0.15];
     scene.add(this.holder);
     const spot = (this.spot = new THREE.SpotLight(0xfff1dc, this.baseIntensity, 34, this.baseAngle, 0.55, 2));
     spot.castShadow = quality.shadows;
@@ -146,10 +147,26 @@ export class FlashlightRig {
   flicker(sec = 1.2) { this.flickerT = Math.max(this.flickerT, sec); }
   kill(sec = 2) { this.dead = Math.max(this.dead, sec); }
 
+  /** 第一人稱手持手電筒模型（鏡片中心＝持握點原點） */
+  attachHand(model) {
+    this.hand = model;
+    model.traverse((o) => {
+      if (!o.isMesh) return;
+      o.castShadow = false; o.receiveShadow = false; o.frustumCulled = false;
+      if (o.material.name === 'torch_lens') { this.lensMat = o.material; }
+    });
+    model.position.set(0, 0, 0.004); model.rotation.set(-0.2, 0.14, -0.15);
+    this.holder.add(model);
+    this.handOffset = [0.15, -0.165, -0.36];
+    // 手電筒本體的漏光，讓手套與袖子在黑暗中仍可辨識
+    this.handFill = new THREE.PointLight(0xffeedd, 0, 0.9, 2);
+    this.handFill.position.set(-0.05, 0.12, 0.12); this.holder.add(this.handFill);
+  }
+
   update(dt, t, bob, collidables) {
     const cam = this.camera;
     // 手持位置：鏡頭右下方，旋轉延遲（慣性）
-    const offset = this._v.set(0.18, -0.2, -0.15).applyQuaternion(cam.quaternion);
+    const offset = this._v.set(...this.handOffset).applyQuaternion(cam.quaternion);
     this.holder.position.copy(cam.position).add(offset);
     this.lagQ.slerp(cam.quaternion, 1 - Math.exp(-dt * 11));
     this.holder.quaternion.copy(this.lagQ);
@@ -171,6 +188,7 @@ export class FlashlightRig {
     if (!this.on) I = 0;
     this.spot.intensity = I;
     const k = I / this.baseIntensity;
+    if (this.handFill) { this.handFill.intensity = 0.003 + 0.022 * k; this.lensMat.emissiveIntensity = 4 * k; }
     this.coneMat.uniforms.uIntensity.value = 0.11 * k;
     this.coneMat.uniforms.uTime.value = t;
     this.cone.scale.set(1 - 0.35 * this.focus, 1 - 0.35 * this.focus, 1);

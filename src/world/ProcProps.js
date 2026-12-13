@@ -15,9 +15,11 @@ export function makeBasicMats(M) {
   const curtain = new THREE.MeshStandardMaterial({ color: 0x9fb0a8, roughness: 0.7, side: THREE.DoubleSide, transparent: true, opacity: 0.88 });
   const cord = new THREE.MeshStandardMaterial({ color: 0x15120f, roughness: 0.5 });
   const tubeLight = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xdfefff, emissiveIntensity: 0, roughness: 0.3 });
+  const tubeLit = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xd8f0ff, emissiveIntensity: 3.2, roughness: 0.3 });
+  const hydrantLamp = new THREE.MeshStandardMaterial({ color: 0x400000, emissive: 0xff1a0a, emissiveIntensity: 4, roughness: 0.3 });
   const exitSign = new THREE.MeshStandardMaterial({ color: 0x0a2a12, emissive: 0x22ff66, emissiveIntensity: 2.2, roughness: 0.4 });
   const paper = new THREE.MeshStandardMaterial({ color: 0xd8d0bc, roughness: 0.9 });
-  return { chrome, steel, bakelite, glass, formalin, flesh, rubber, vinyl, curtain, cord, tubeLight, exitSign, paper };
+  return { chrome, steel, bakelite, glass, formalin, flesh, rubber, vinyl, curtain, cord, tubeLight, tubeLit, hydrantLamp, exitSign, paper };
 }
 
 const cyl = (r1, r2, h, seg = 16) => new THREE.CylinderGeometry(r1, r2, h, seg);
@@ -207,6 +209,17 @@ export function exitSign(B) {
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
   const m = new THREE.MeshStandardMaterial({ map: t, emissive: 0xffffff, emissiveMap: t, emissiveIntensity: 1.6, roughness: 0.4 });
   g.add(mesh(new THREE.BoxGeometry(0.42, 0.16, 0.05), m));
+  return g;
+}
+
+/** 消防栓箱＋紅色指示燈（台灣醫院走廊常見） */
+export function hydrantBox(M, B) {
+  const g = new THREE.Group();
+  g.add(mesh(new THREE.BoxGeometry(0.72, 0.92, 0.16), M.redPaint || B.steel, 0, 0.46, 0));
+  g.add(mesh(new THREE.BoxGeometry(0.6, 0.78, 0.01), B.steel, 0, 0.46, 0.085));
+  const lamp = mesh(new THREE.SphereGeometry(0.055, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2).rotateX(Math.PI / 2), B.hydrantLamp, 0, 1.05, 0.06);
+  lamp.castShadow = false; g.add(lamp);
+  g.add(mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.03, 16).rotateX(Math.PI / 2), B.chrome, 0, 1.05, 0.0));
   return g;
 }
 

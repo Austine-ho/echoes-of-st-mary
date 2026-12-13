@@ -1,0 +1,4 @@
+// 暫用圖示（之後以 Gemini 產圖取代）
+import sharp from 'sharp';
+const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512"><defs><radialGradient id="g" cx="50%" cy="45%" r="60%"><stop offset="0" stop-color="#2a3540"/><stop offset="1" stop-color="#030405"/></radialGradient><radialGradient id="r" cx="50%" cy="40%" r="50%"><stop offset="0" stop-color="#fff" stop-opacity=".95"/><stop offset="1" stop-color="#cfd8e0" stop-opacity="0"/></radialGradient></defs><rect width="512" height="512" fill="url(#g)"/><path d="M196 150 Q256 120 316 150 L350 420 Q256 440 162 420 Z" fill="url(#r)" opacity=".85"/><rect x="232" y="60" width="48" height="12" fill="#d4302a"/><rect x="250" y="42" width="12" height="48" fill="#d4302a"/></svg>`;
+for (const s of [192, 512]) await sharp(Buffer.from(svg)).resize(s, s).png().toFile(`public/icons/icon-${s}.png`);

@@ -1,0 +1,57 @@
+# 素材出處（全部 CC0）
+
+- Rusty Metal 02 — Poly Haven, CC0, by Rob Tuytel — https://polyhaven.com/a/rusty_metal_02
+- Old Linoleum Flooring 01 — Poly Haven, CC0, by Charlotte Baglioni — https://polyhaven.com/a/old_linoleum_flooring_01
+- Rough Plaster Broken — Poly Haven, CC0, by Rob Tuytel — https://polyhaven.com/a/rough_plaster_broken
+- Painted Metal Shutter — Poly Haven, CC0, by Dario Barresi, Rico Cilliers, Charlotte Baglioni — https://polyhaven.com/a/painted_metal_shutter
+- Worn Plaster Wall — Poly Haven, CC0, by Dimitrios Savva — https://polyhaven.com/a/worn_plaster_wall
+- Worn Cracked Plaster — Poly Haven, CC0, by Amal Kumar — https://polyhaven.com/a/worn_cracked_plaster
+- Worn Tile Floor — Poly Haven, CC0, by Dimitrios Savva — https://polyhaven.com/a/worn_tile_floor
+- Rounded Square Tiled Wall — Poly Haven, CC0, by Charlotte Baglioni — https://polyhaven.com/a/rounded_square_tiled_wall
+- Wood Peeling Paint Weathered — Poly Haven, CC0, by Rob Tuytel, Dimitrios Savva — https://polyhaven.com/a/wood_peeling_paint_weathered
+- Dirty Tiles — Poly Haven, CC0, by Matterfield, Jenelle van Heerden — https://polyhaven.com/a/dirty_tiles
+- White Plaster Rough 01 — Poly Haven, CC0, by Rob Tuytel — https://polyhaven.com/a/white_plaster_rough_01
+- Decrepit Wallpaper — Poly Haven, CC0, by Rob Tuytel — https://polyhaven.com/a/decrepit_wallpaper
+- Concrete Floor Worn 001 — Poly Haven, CC0, by Dimitrios Savva, Rico Cilliers — https://polyhaven.com/a/concrete_floor_worn_001
+- Dirty Carpet — Poly Haven, CC0, by Rohit Seervi — https://polyhaven.com/a/dirty_carpet
+- Marble Tiles — Poly Haven, CC0, by Charlotte Baglioni — https://polyhaven.com/a/marble_tiles
+- Peeling Painted Wall — Poly Haven, CC0, by Dimitrios Savva — https://polyhaven.com/a/peeling_painted_wall
+- Concrete Debris — Poly Haven, CC0, by Amal Kumar — https://polyhaven.com/a/concrete_debris
+- Steel Frame Shelves 01 — Poly Haven, CC0, by James Ray Cock — https://polyhaven.com/a/steel_frame_shelves_01
+- Worn Metal Rack — Poly Haven, CC0, by Luca B — https://polyhaven.com/a/worn_metal_rack
+- Vintage Microscope — Poly Haven, CC0, by Luis José Fernández Rodríguez — https://polyhaven.com/a/vintage_microscope
+- Television 01 — Poly Haven, CC0, by Gabriel Radić — https://polyhaven.com/a/Television_01
+- Metal Office Desk — Poly Haven, CC0, by Ulan Cabanilla — https://polyhaven.com/a/metal_office_desk
+- School Chair 01 — Poly Haven, CC0, by Ethan Place — https://polyhaven.com/a/SchoolChair_01
+- Cardboard Box 01 — Poly Haven, CC0, by Rahul Chaudhary — https://polyhaven.com/a/cardboard_box_01
+- Wooden Crate 01 — Poly Haven, CC0, by James Ray Cock — https://polyhaven.com/a/wooden_crate_01
+- Plastic Monobloc Chair 01 — Poly Haven, CC0, by Kuutti Siitonen — https://polyhaven.com/a/plastic_monobloc_chair_01
+- Metal Stool 01 — Poly Haven, CC0, by Ulan Cabanilla — https://polyhaven.com/a/metal_stool_01
+- Medical Box — Poly Haven, CC0, by Ulan Cabanilla — https://polyhaven.com/a/medical_box
+- Vintage Crutches 01 — Poly Haven, CC0, by James Ray Cock — https://polyhaven.com/a/vintage_crutches_01
+- Ceiling Fan — Poly Haven, CC0, by Ulan Cabanilla — https://polyhaven.com/a/ceiling_fan
+- Clipboard — Poly Haven, CC0, by ProgrammerOnCoffee — https://polyhaven.com/a/clipboard
+- Binder Notebook — Poly Haven, CC0, by DaDrood — https://polyhaven.com/a/binder_notebook
+- Vintage Telephone Wall Clock — Poly Haven, CC0, by Adrian C — https://polyhaven.com/a/vintage_telephone_wall_clock
+- Rollershutter Door — Poly Haven, CC0, by MP — https://polyhaven.com/a/rollershutter_door
+- Wet Floor Sign 01 — Poly Haven, CC0, by Fran Calvente — https://polyhaven.com/a/WetFloorSign_01
+- Industrial Storage Cart — Poly Haven, CC0, by Jule Bielitz — https://polyhaven.com/a/industrial_storage_cart
+- Modular Airduct Rectangular 01 — Poly Haven, CC0, by James Ray Cock — https://polyhaven.com/a/modular_airduct_rectangular_01
+- Chemistry Set — Poly Haven, CC0, by Jiří Ptáček — https://polyhaven.com/a/chemistry_set
+- Mounted Fluorescent Lights — Poly Haven, CC0, by Ulan Cabanilla — https://polyhaven.com/a/mounted_fluorescent_lights
+- Metal Trash Can — Poly Haven, CC0, by GurJas Studios — https://polyhaven.com/a/metal_trash_can
+- Wheelchair 01 — Poly Haven, CC0, by Garreth Dean — https://polyhaven.com/a/wheelchair_01
+- Old Gas Mask — Poly Haven, CC0, by Michał Wiśniewski — https://polyhaven.com/a/old_gas_mask
+- Security Camera 01 — Poly Haven, CC0, by Alexander Otterbeck, Yann Kervran — https://polyhaven.com/a/security_camera_01
+- Vintage Cabinet 01 — Poly Haven, CC0, by Rico Cilliers — https://polyhaven.com/a/vintage_cabinet_01
+- Korean Fire Extinguisher 01 — Poly Haven, CC0, by UM JOORIN — https://polyhaven.com/a/korean_fire_extinguisher_01
+- Wooden Bookshelf Worn — Poly Haven, CC0, by Ulan Cabanilla — https://polyhaven.com/a/wooden_bookshelf_worn
+- Office Notepads — Poly Haven, CC0, by Ulan Cabanilla — https://polyhaven.com/a/office_notepads
+- Old Bed Frame — Poly Haven, CC0, by Luca B — https://polyhaven.com/a/old_bed_frame
+- Drawer Cabinet — Poly Haven, CC0, by Ulan Cabanilla — https://polyhaven.com/a/drawer_cabinet
+- Caged Hanging Light — Poly Haven, CC0, by Ulan Cabanilla — https://polyhaven.com/a/caged_hanging_light
+- Rogland Moonlit Night — Poly Haven, CC0, by Greg Zaal — https://polyhaven.com/a/rogland_moonlit_night
+- Debris Basement Corridor — Poly Haven, CC0, by Elvis Posa — https://polyhaven.com/a/debris_basement_corridor
+- Abandoned Tiled Room — Poly Haven, CC0, by Sergej Majboroda — https://polyhaven.com/a/abandoned_tiled_room
+
+音效為 Web Audio 程序合成；貼花為程式生成。

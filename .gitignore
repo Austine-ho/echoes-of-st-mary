@@ -1,0 +1,5 @@
+node_modules/
+dist/
+assets_src/
+public/models/
+.DS_Store

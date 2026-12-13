@@ -1,0 +1,316 @@
+// 遊戲主循環與狀態管理（Title / Exploring / Interacting / Ending）
+import * as THREE from 'three';
+import { getQuality, setQuality, IS_MOBILE } from './core/Quality.js';
+import { RealisticRenderer } from './core/RealisticRenderer.js';
+import { Assets } from './core/Assets.js';
+import { FlashlightRig } from './core/FlashlightRig.js';
+import { FirstPersonController } from './core/FirstPersonController.js';
+import { SpatialAudioEngine } from './core/SpatialAudioEngine.js';
+import { CollisionWorld } from './world/Collision.js';
+import { DecalPopulator } from './world/DecalPopulator.js';
+import { HospitalBuilder } from './world/HospitalBuilder.js';
+import { InteractionManager } from './world/InteractionManager.js';
+import { Atmosphere } from './world/Atmosphere.js';
+import { FH } from './world/BuildKit.js';
+import { makeBasicMats } from './world/ProcProps.js';
+import { ParanormalDirector, EVENT_NAMES } from './horror/ParanormalDirector.js';
+import { MinimalHUD } from './ui/MinimalHUD.js';
+import { NOTES, FINAL_NOTE, OBJECTIVES } from './world/Story.js';
+
+const $ = (id) => document.getElementById(id);
+const MODELS = ['wheelchair_01', 'old_bed_frame', 'Television_01', 'metal_office_desk', 'medical_box', 'WetFloorSign_01', 'drawer_cabinet', 'steel_frame_shelves_01', 'industrial_storage_cart',
+  'vintage_crutches_01', 'vintage_cabinet_01', 'metal_trash_can', 'cardboard_box_01', 'old_gas_mask', 'clipboard', 'chemistry_set', 'vintage_microscope', 'SchoolChair_01', 'plastic_monobloc_chair_01',
+  'ceiling_fan', 'security_camera_01', 'korean_fire_extinguisher_01', 'binder_notebook', 'wooden_crate_01', 'metal_stool_01', 'modular_airduct_rectangular_01', 'vintage_telephone_wall_clock',
+  'office_notepads', 'worn_metal_rack', 'wooden_bookshelf_worn', 'rollershutter_door'];
+
+class Game {
+  constructor() {
+    this.quality = getQuality();
+    document.body.classList.toggle('lowpost', !this.quality.post);
+    this.hud = new MinimalHUD(IS_MOBILE);
+    if (IS_MOBILE) { $('hint-desktop').style.display = 'none'; $('hint-mobile').style.display = ''; }
+    $('quality').value = this.quality.key; $('p-quality').value = this.quality.key;
+    const onQ = (e) => { setQuality(e.target.value); location.reload(); };
+    $('quality').onchange = onQ; $('p-quality').onchange = onQ;
+    this.R = new RealisticRenderer($('c'), this.quality);
+    this.scene = this.R.scene; this.camera = this.R.camera;
+    this.audio = new SpatialAudioEngine();
+    this.world = new CollisionWorld();
+    this.state = 'title'; this.floor = 0; this.found = new Set(); this.flags = {};
+    this.load().catch((e) => { console.error(e); this.hud.progress(1, '載入失敗：' + e.message); });
+  }
+
+  async load() {
+    const A = (this.assets = new Assets(this.R.renderer, this.quality, (v) => this.hud.progress(v * 0.92, `載入素材 ${Math.round(v * 100)}%`)));
+    // 建築 PBR 材質（Poly Haven 4 通道：Albedo / Normal / AO-Roughness-Metal）
+    const kM = (this.kM = {
+      wallA: A.pbr('worn_plaster_wall', { key: 'wallA', color: 0xd9dcd2 }),
+      wallB: A.pbr('peeling_painted_wall', { key: 'wallB', color: 0xb7c4b5 }),
+      wallC: A.pbr('worn_cracked_plaster', { key: 'wallC', color: 0xb8b4aa, repeat: 1.8, normal: 0.7 }),
+      tile: A.pbr('rounded_square_tiled_wall', { key: 'tile', env: 1.6 }),
+      tileWall: null,
+      paper: A.pbr('decrepit_wallpaper', { key: 'paper' }),
+      pad: A.pbr('dirty_carpet', { key: 'pad', color: 0xbdb29a, normal: 1.5 }),
+      floorLobby: A.pbr('marble_tiles', { key: 'floorLobby', env: 1.5, color: 0xbfbab0 }),
+      floorLino: A.pbr('old_linoleum_flooring_01', { key: 'floorLino', env: 1.3, color: 0x9c968c }),
+      floorTile: A.pbr('worn_tile_floor', { key: 'floorTile', env: 1.3 }),
+      floorBath: A.pbr('dirty_tiles', { key: 'floorBath', env: 1.6 }),
+      floorConc: A.pbr('concrete_floor_worn_001', { key: 'floorConc' }),
+      stair: A.pbr('concrete_floor_worn_001', { key: 'stair', color: 0xa8a49c }),
+      roof: A.pbr('concrete_floor_worn_001', { key: 'roof', color: 0x8e8b85 }),
+      ceiling: A.pbr('white_plaster_rough_01', { key: 'ceiling', color: 0xb8b6ae }),
+      frame: A.pbr('rusty_metal_02', { key: 'frame', metal: true, color: 0x8d9690 }),
+      shutter: A.pbr('painted_metal_shutter', { key: 'shutter', metal: true }),
+      rustyK: A.pbr('rusty_metal_02', { key: 'rustyK', metal: true }),
+      steelShelf: A.pbr('painted_metal_shutter', { key: 'steelShelf', metal: true, color: 0xcfd2d0 }),
+      wood: A.pbr('wood_peeling_paint_weathered', { key: 'wood' }),
+      debris: A.pbr('concrete_debris', { key: 'debris' }),
+      ground: A.pbr('concrete_floor_worn_001', { key: 'ground', color: 0x55524c }),
+    });
+    kM.tileWall = kM.tile;
+    // 道具用（不含頂點色）的材質
+    this.M = { door: kM.wood.clone(), rusty: kM.rustyK.clone(), rustyPaint: kM.frame.clone(), wood: kM.wood.clone(), debris: kM.debris.clone(), ceiling: kM.ceiling.clone(), carpet: kM.pad.clone() };
+    this.M.door.color = new THREE.Color(0xa9b5ab);
+    // 程序道具用的同材質複本（不帶頂點色）
+    this.propM = { rusty: this.M.rusty, rustyPaint: this.M.rustyPaint, wood: this.M.wood, debris: this.M.debris, ceiling: this.M.ceiling, ground: kM.ground };
+    this.B = makeBasicMats({ rusty: this.M.rusty, carpet: this.M.carpet });
+    const hdrP = Promise.all([A.hdri('debris_basement_corridor'), A.hdri('rogland_moonlit_night')]);
+    await Promise.all(MODELS.map((m) => A.model(m)));
+    const [envHdr, skyHdr] = await hdrP;
+    this.hud.progress(0.94, '建構醫院');
+    await new Promise((r) => setTimeout(r, 30));
+    this.setupScene(envHdr, skyHdr);
+    this.hud.progress(0.98, '編譯著色器');
+    await new Promise((r) => setTimeout(r, 30));
+    // 預先編譯所有樓層的 shader，避免進入新樓層時卡頓
+    this.groups.forEach((g) => (g.visible = true));
+    this.R.renderer.compile(this.scene, this.camera);
+    this.updateVisibility(true);
+    this.hud.progress(1, '');
+    this.hud.ready();
+    $('start').onclick = () => this.start();
+    window.__game = this;
+  }
+
+  setupScene(envHdr, skyHdr) {
+    const scene = this.scene;
+    this.R.setEnvironment(envHdr, 0.3);
+    this.skyTex = skyHdr;
+    this.R.setBackground(skyHdr, 0.06);
+    this.groups = [0, 1, 2, 3, 4].map(() => { const g = new THREE.Group(); scene.add(g); return g; });
+    this.outside = new THREE.Group(); scene.add(this.outside);
+    this.hemi = new THREE.HemisphereLight(0x2a3748, 0x0c0a08, 0.25); scene.add(this.hemi);
+    this.moon = new THREE.DirectionalLight(0x8fa6d8, 0.0); this.moon.position.set(-30, 60, -40); scene.add(this.moon);
+    this.eventLight = new THREE.PointLight(0xcfe0ff, 0, 7, 2); scene.add(this.eventLight);
+    this.flash = new FlashlightRig(scene, this.camera, this.quality);
+    this.controller = new FirstPersonController(this.camera, this.world, $('c'));
+    this.interact = new InteractionManager(this.camera, this.world, this.hud);
+    this.interact.onDoor = (d, fast) => this.useDoor(d, fast);
+    this.decals = new DecalPopulator();
+    const frosted = new THREE.MeshPhysicalMaterial({ color: 0xc9d2cf, roughness: 0.55, transparent: true, opacity: 0.55, side: THREE.DoubleSide, depthWrite: false });
+    const mirrorMat = new THREE.MeshStandardMaterial({ color: 0x9aa0a0, metalness: 1, roughness: 0.08, envMapIntensity: 3 });
+    const paperMat = new THREE.MeshStandardMaterial({ color: 0xd6ccb2, roughness: 0.92, side: THREE.DoubleSide, emissive: 0x15120c });
+    const ctx = {
+      assets: this.assets, world: this.world, decals: this.decals, interact: this.interact, groups: this.groups, outside: this.outside,
+      M: this.M, B: this.B, frosted, mirrorMat, paperMat, hud: this.hud,
+      kitMats: this.kM, // 建築合併網格（頂點色髒污）
+      kM: new Proxy(this.kM, { get: (t, k) => this.propM[k] || t[k] }), // 程序道具（無頂點色）
+      onEvent: (e) => this.onEvent(e), crawl: (o) => this.crawl(o), climb: (o) => this.climb(o),
+    };
+    const { anchors, doors } = new HospitalBuilder(ctx).build();
+    this.anchors = anchors; this.doors = doors;
+    this.atmo = new Atmosphere(this, anchors);
+    this.director = new ParanormalDirector(this, anchors);
+    // 互動：病歷、結局、資訊
+    for (const it of this.interact.items) {
+      if (it.type === 'note') it.action = () => this.readNote(it);
+      if (it.type === 'final') it.action = () => this.finalNote(it);
+    }
+    this.controller.onStep = (run) => {
+      const p = this.controller.pos.clone(); p.y += 0.05;
+      this.audio.footstep(p, this.atmo.inWater(this.controller.pos, this.floor) ? 'water' : 'concrete', run);
+    };
+    this.controller.teleport(17.5, 0, 2.0, Math.PI);
+    this.bindInput();
+  }
+
+  bindInput() {
+    const c = $('c');
+    addEventListener('keydown', (e) => {
+      if (this.state === 'title' || this.state === 'ending') return;
+      if (e.code === 'KeyE' && !e.repeat) this.pressE();
+      if (e.code === 'KeyF' && !e.repeat) this.fDown();
+      if (e.code === 'Escape' && this.state === 'playing') this.setPause(true);
+    });
+    addEventListener('keyup', (e) => { if (e.code === 'KeyF') this.fUp(); });
+    c.addEventListener('click', () => { if (this.state === 'playing' && !IS_MOBILE && !this.hud.noteOpen) c.requestPointerLock?.(); });
+    document.addEventListener('pointerlockchange', () => {
+      if (!document.pointerLockElement && this.state === 'playing' && !IS_MOBILE && !this.hud.noteOpen && !this.controller.script) this.setPause(true);
+    });
+    const bE = $('btn-e'), bF = $('btn-f');
+    bE.addEventListener('touchstart', (e) => { e.preventDefault(); e.stopPropagation(); this.pressE(); }, { passive: false });
+    bF.addEventListener('touchstart', (e) => { e.preventDefault(); e.stopPropagation(); this.fDown(); }, { passive: false });
+    bF.addEventListener('touchend', (e) => { e.preventDefault(); this.fUp(); });
+    $('btn-p').addEventListener('click', () => this.setPause(true));
+    $('btn-p').addEventListener('touchstart', (e) => { e.preventDefault(); e.stopPropagation(); this.setPause(true); }, { passive: false });
+    $('note').addEventListener('click', () => this.closeNote());
+    $('resume').onclick = () => { this.setPause(false); if (!IS_MOBILE) c.requestPointerLock?.(); };
+    $('restart').onclick = () => location.reload();
+    $('again').onclick = () => location.reload();
+    $('sens').oninput = (e) => { const v = +e.target.value; this.controller.lookSens = 0.0022 * v; this.controller.touchSens = 0.0048 * v; };
+  }
+  fDown() { this.fT = performance.now(); this.focusHold = setTimeout(() => { this.focusing = true; }, 280); }
+  fUp() {
+    clearTimeout(this.focusHold);
+    if (this.focusing) { this.focusing = false; return; }
+    if (this.fT) { const on = this.flash.toggle(); this.audio.click(); this.hud.battery(on); }
+    this.fT = 0;
+  }
+
+  start() {
+    this.audio.init();
+    this.hud.showGame(); this.state = 'playing'; document.body.classList.add('playing');
+    this.controller.enabled = true;
+    if (IS_MOBILE) { document.documentElement.requestFullscreen?.().catch(() => {}); screen.orientation?.lock?.('landscape').catch(() => {}); }
+    else $('c').requestPointerLock?.();
+    this.startTime = performance.now();
+    this.hud.objective(OBJECTIVES.start);
+    this.hud.floorLabel(0);
+    setTimeout(() => this.hud.subtitle('……這裡就是聖瑪麗醫院。大門已經被木板封死了。', 4.5), 1200);
+    this.audio.setZone(0, false);
+  }
+
+  setPause(on) {
+    if (this.state !== 'playing' && this.state !== 'paused') return;
+    this.state = on ? 'paused' : 'playing'; this.hud.pause(on); this.controller.enabled = !on;
+    if (this.audio.ctx) on ? this.audio.ctx.suspend() : this.audio.ctx.resume();
+  }
+
+  pressE() {
+    if (this.state !== 'playing') return;
+    if (this.hud.noteOpen) { this.closeNote(); return; }
+    if (this.controller.script) return;
+    const fast = this.controller.run || Math.hypot(this.controller.joy.x, this.controller.joy.y) > 0.9;
+    const it = this.interact.current;
+    if (it?.cond && !it.cond(this.controller.pos)) return;
+    this.interact.trigger(fast);
+  }
+
+  useDoor(d, fast) {
+    if (d.locked) {
+      this.audio.doorRattle(d.center); this.controller.impulse(0.15);
+      if (d.needsKey) { this.hud.subtitle('通往頂樓的鐵門鎖住了。需要鑰匙。', 3); if (!this.flags.needKey) { this.flags.needKey = true; this.hud.objective(OBJECTIVES.needKey); } }
+      else this.hud.subtitle('從另一側鎖住了。', 2.2);
+      return;
+    }
+    if (d.needsKey && !this.flags.roofOpened) { this.flags.roofOpened = true; this.hud.objective(OBJECTIVES.gotKey); }
+    const wasOpen = d.open;
+    d.toggle(fast);
+    if (!wasOpen) { this.audio.doorCreak(d.center, d.metal ? 1.2 : 1.8, fast); this.controller.impulse(0.08); }
+    else setTimeout(() => this.audio.doorClose(d.center), fast ? 350 : 800);
+  }
+
+  crawl(o) {
+    this.audio.cloth();
+    this.controller.playScript({ points: o.points, duration: 2.8, heights: o.heights, lookYaw: o.yaw, bobAmp: 0.015, onStep: () => this.audio.cloth(), onDone: () => o.done && this.onEvent(o.done) });
+  }
+  climb(o) {
+    this.controller.playScript({ points: o.points, duration: o.duration, heights: o.heights, lookYaw: o.yaw, bobAmp: 0.03, onStep: () => this.audio.ladderStep(), onDone: () => o.done && this.onEvent(o.done) });
+  }
+
+  onEvent(e) {
+    if (e === 'crawled' && !this.flags.crawled) { this.flags.crawled = true; this.hud.objective(OBJECTIVES.crawled); }
+    if (e === 'blocked') { this.hud.subtitle('天花板整片塌下來，往四樓的樓梯完全被堵死了。', 3.5); if (!this.flags.f3) { this.flags.f3 = true; this.hud.objective(OBJECTIVES.f3); } }
+    if (e === 'f4') { this.hud.subtitle('……四樓。窗戶全被木板封死了。', 3); this.hud.objective(OBJECTIVES.f4); this.director.pulse(); }
+    if (e === 'key') { this.hud.subtitle('取得「頂樓」鑰匙。', 2.5); this.hud.objective(OBJECTIVES.gotKey); this.audio.click(); }
+    if (e === 'roof') { this.hud.objective(OBJECTIVES.roof); this.hud.subtitle('冷風灌了進來。', 2.5); }
+  }
+
+  readNote(it) {
+    const n = NOTES.find((x) => x.id === it.id);
+    this.found.add(it.id); this.audio.paper();
+    this.hud.showNote(n, this.found.size, NOTES.length);
+    if (document.pointerLockElement) document.exitPointerLock();
+    this.controller.enabled = false;
+  }
+  closeNote() {
+    if (!this.hud.noteOpen) return;
+    this.hud.hideNote(); this.controller.enabled = this.state === 'playing';
+    if (!IS_MOBILE && this.state === 'playing') $('c').requestPointerLock?.();
+    if (this.pendingEnding) { this.pendingEnding = false; this.ending(); }
+  }
+  finalNote(it) {
+    it.enabled = false; this.audio.paper();
+    this.hud.showNote(FINAL_NOTE); this.controller.enabled = false;
+    if (document.pointerLockElement) document.exitPointerLock();
+    this.pendingEnding = true;
+  }
+  ending() {
+    this.state = 'ending'; this.controller.enabled = false;
+    this.hud.fade(true);
+    setTimeout(() => {
+      const s = Math.floor((performance.now() - this.startTime) / 1000);
+      this.hud.ending({ time: `${Math.floor(s / 60)} 分 ${s % 60} 秒`, notes: this.found.size, notesTotal: NOTES.length, events: [...this.director.witnessed], allEvents: EVENT_NAMES });
+      this.hud.fade(false);
+    }, 1600);
+  }
+
+  updateVisibility(force) {
+    const f = this.floor;
+    this.groups.forEach((g, i) => { g.visible = Math.abs(i - f) <= 1 || (i === 4 && f >= 3); });
+    this.outside.visible = f === 0 || f === 4;
+    const roof = f === 4;
+    this.moon.intensity = roof ? 0.55 : 0.0;
+    this.R.scene.backgroundIntensity = roof ? 0.35 : 0.06;
+    this.R.scene.fog.density = roof ? 0.012 : 0.055;
+    this.R.scene.environmentIntensity = roof ? 0.45 : 0.3;
+  }
+
+  tick(dt, t) {
+    if (this.state === 'playing' || this.state === 'ending') {
+      this.controller.update(dt, t);
+      const nf = Math.max(0, Math.min(4, Math.floor((this.controller.pos.y + 0.6) / FH)));
+      if (nf !== this.floor) {
+        this.floor = nf; this.updateVisibility(); this.hud.floorLabel(nf); this.audio.setZone(nf, nf === 4);
+        if (nf === 1 && !this.flags.f2) { this.flags.f2 = true; this.hud.objective(OBJECTIVES.f2); }
+        if (nf === 2 && !this.flags.f3seen) { this.flags.f3seen = true; this.hud.objective('繼續往上：四樓'); }
+      }
+      this.flash.focus += ((this.focusing ? 1 : 0) - this.flash.focus) * (1 - Math.exp(-dt * 6));
+      this.flash.update(dt, t, this.controller.bob, null);
+      // 反彈光距離：使用碰撞世界射線
+      const dir = new THREE.Vector3(0, 0, -1).applyQuaternion(this.flash.holder.quaternion);
+      const hit = this.world.raycast(this.flash.holder.position, dir, 12);
+      this.flash.bounce.position.copy(this.flash.holder.position).addScaledVector(dir, Math.max(0.3, hit - 0.35));
+      this.flash.bounce.intensity = (this.flash.spot.intensity / this.flash.baseIntensity) * 1.1 * THREE.MathUtils.clamp(2.5 / (hit + 0.4), 0.12, 1.3);
+      this.flash.cone.scale.z = THREE.MathUtils.clamp(hit / 6.5, 0.08, 1);
+      const it = this.interact.current;
+      this.interact.update(dt, this.floor, !!this.controller.script || this.hud.noteOpen);
+      if (this.interact.current?.cond && !this.interact.current.cond(this.controller.pos)) this.interact.setCurrent(null);
+      this.director.update(dt, t);
+      this.atmo.update(dt, t, this.floor, this.camera.position);
+      this.audio.updateListener(this.camera);
+      this.audio.tick(t, this.camera.position);
+      // 3F 手術室無影燈事件
+      if (this.anchors.orLamp) { const s = this.anchors.lights.find((l) => l.mode === 'orlamp'); this.anchors.orLamp.emissiveIntensity = s?.current ? 3 * s.current : 0; }
+      // 最終場景：靠近輪椅時自動淡出提示
+    } else if (this.state === 'title') {
+      // 標題畫面背景：緩慢環顧大廳
+      this.controller.yaw = Math.PI + Math.sin(t * 0.1) * 0.5;
+      this.controller.update(dt, t);
+      this.flash.update(dt, t, this.controller.bob, null);
+      this.atmo?.update(dt, t, 0, this.camera.position);
+    }
+    this.R.render(dt);
+  }
+}
+
+const game = new Game();
+const clock = new THREE.Clock();
+let t = 0;
+function loop() {
+  requestAnimationFrame(loop);
+  const dt = Math.min(clock.getDelta(), 0.05);
+  t += dt;
+  if (game.groups) game.tick(dt, t);
+}
+loop();

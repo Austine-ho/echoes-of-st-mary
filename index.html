@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+<meta name="theme-color" content="#050607" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+<meta name="description" content="第一人稱 Body-Cam 廢墟探險心理恐怖遊戲：深夜潛入廢棄的聖瑪麗醫院。" />
+<title>幽影迴廊：廢棄聖瑪麗醫院</title>
+<link rel="manifest" href="./manifest.webmanifest" />
+<link rel="icon" href="./icons/icon-192.png" />
+<link rel="apple-touch-icon" href="./icons/icon-192.png" />
+<style>
+  :root { --fg: #e8e4da; --dim: #8b867c; --red: #d4302a; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none; }
+  html, body { margin: 0; height: 100%; background: #000; color: var(--fg); overflow: hidden; font-family: "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", system-ui, sans-serif; touch-action: none; overscroll-behavior: none; }
+  canvas#c { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+  .hidden { display: none !important; }
+
+  /* 標題畫面 */
+  #title { position: fixed; inset: 0; z-index: 20; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 24px;
+    background: radial-gradient(ellipse at 50% 40%, rgba(20,26,32,.55), rgba(0,0,0,.96) 70%), url(./title-bg.jpg) center/cover no-repeat, #050607; }
+  #title h1 { font-weight: 300; letter-spacing: .35em; font-size: clamp(26px, 6vw, 58px); margin: 0 0 6px; text-shadow: 0 0 24px rgba(180,200,220,.25); }
+  #title .en { letter-spacing: .5em; font-size: clamp(10px, 1.8vw, 14px); color: var(--dim); margin-bottom: 4vh; }
+  #title p.hint { color: var(--dim); font-size: 13px; line-height: 1.9; margin: 2.4vh 0 0; max-width: 520px; }
+  #start { margin-top: 3vh; padding: 14px 46px; font-size: 18px; letter-spacing: .4em; color: var(--fg); background: rgba(255,255,255,.04); border: 1px solid rgba(232,228,218,.4); border-radius: 2px; cursor: pointer; transition: .3s; font-family: inherit; }
+  #start:not(:disabled):hover { background: rgba(255,255,255,.12); letter-spacing: .5em; }
+  #start:disabled { opacity: .45; cursor: wait; }
+  #load { width: min(320px, 70vw); margin-top: 18px; transition: opacity .6s; }
+  #load.done { opacity: 0; }
+  #load-track { height: 2px; background: rgba(255,255,255,.12); }
+  #load-bar { height: 100%; width: 0; background: var(--fg); transition: width .2s; }
+  #load-text { font-size: 11px; color: var(--dim); margin-top: 8px; letter-spacing: .15em; }
+  .row { display: flex; gap: 10px; align-items: center; justify-content: center; margin-top: 2vh; color: var(--dim); font-size: 13px; }
+  select { background: #0c0d0e; color: var(--fg); border: 1px solid #333; padding: 6px 10px; font-family: inherit; border-radius: 2px; }
+
+  /* HUD */
+  #hud { position: fixed; inset: 0; z-index: 10; pointer-events: none; }
+  #crosshair { position: absolute; left: 50%; top: 50%; width: 4px; height: 4px; margin: -2px 0 0 -2px; border-radius: 50%; background: rgba(255,255,255,.7); transition: all .18s; box-shadow: 0 0 4px rgba(0,0,0,.8); }
+  #crosshair.active { width: 14px; height: 14px; margin: -7px 0 0 -7px; background: transparent; border: 1.5px solid rgba(255,255,255,.85); }
+  #prompt { position: absolute; left: 50%; top: calc(50% + 22px); transform: translateX(-50%); display: flex; align-items: center; gap: 8px; opacity: 0; transition: opacity .2s; font-size: 14px; letter-spacing: .12em; text-shadow: 0 1px 4px #000; white-space: nowrap; }
+  #prompt.on { opacity: .95; }
+  #prompt svg { width: 18px; height: 18px; stroke: #fff; fill: none; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+  #objective { position: absolute; left: max(18px, env(safe-area-inset-left)); top: 54px; font-size: 13px; letter-spacing: .1em; color: rgba(232,228,218,.75); text-shadow: 0 1px 3px #000; max-width: 60vw; }
+  #objective.flash { animation: obj 4s ease; }
+  @keyframes obj { 0% { opacity: 0; transform: translateY(-6px); } 10% { opacity: 1; transform: none; color: #fff; } 70% { color: #fff; } 100% { color: rgba(232,228,218,.75); } }
+  #subtitle { position: absolute; left: 50%; bottom: 16vh; transform: translateX(-50%); font-size: 16px; letter-spacing: .1em; padding: 6px 14px; background: rgba(0,0,0,.45); opacity: 0; transition: opacity .5s; text-align: center; max-width: 86vw; }
+  #subtitle.on { opacity: 1; }
+  /* Body-Cam 疊層 */
+  #cam { position: absolute; inset: 14px; font-family: "SF Mono", Menlo, Consolas, monospace; font-size: 12px; color: rgba(255,255,255,.78); text-shadow: 0 0 3px rgba(0,0,0,.9); letter-spacing: .08em; }
+  #cam .tl { position: absolute; left: max(4px, env(safe-area-inset-left)); top: 0; }
+  #cam .tr { position: absolute; right: max(4px, env(safe-area-inset-right)); top: 0; text-align: right; line-height: 1.6; }
+  #cam .rec::before { content: ''; display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: var(--red); margin-right: 7px; animation: blink 1.2s steps(2) infinite; vertical-align: 0; }
+  @keyframes blink { 50% { opacity: 0; } }
+  .corner { position: absolute; width: 26px; height: 26px; border-color: rgba(255,255,255,.35); border-style: solid; border-width: 0; }
+  .c1 { left: 0; top: 0; border-left-width: 1.5px; border-top-width: 1.5px; display: none; }
+  .c2 { right: 0; bottom: 0; border-right-width: 1.5px; border-bottom-width: 1.5px; }
+  .c3 { left: 0; bottom: 0; border-left-width: 1.5px; border-bottom-width: 1.5px; }
+  /* 低畫質用的 CSS 暗角與顆粒 */
+  #overlay { position: fixed; inset: 0; z-index: 5; pointer-events: none; display: none; }
+  body.lowpost #overlay { display: block; background: radial-gradient(ellipse at center, transparent 45%, rgba(0,0,0,.75) 100%); }
+  body.lowpost #overlay::after { content: ''; position: absolute; inset: -50%; opacity: .09; background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>"); animation: grain .5s steps(6) infinite; }
+  @keyframes grain { 0%{transform:translate(0,0)} 20%{transform:translate(-8%,4%)} 40%{transform:translate(6%,-6%)} 60%{transform:translate(-4%,8%)} 80%{transform:translate(8%,2%)} 100%{transform:translate(0,0)} }
+  #fade { position: fixed; inset: 0; z-index: 15; background: #000; opacity: 0; pointer-events: none; transition: opacity 1.2s; }
+  #fade.on { opacity: 1; }
+
+  /* 手機控制 */
+  .mbtn { display: none; }
+  body.mobile .mbtn { display: flex; }
+  #joy-base { position: absolute; width: 120px; height: 120px; margin: -60px 0 0 -60px; border-radius: 50%; border: 1.5px solid rgba(255,255,255,.18); background: rgba(255,255,255,.03); left: 18vw; top: 72vh; opacity: .5; transition: opacity .2s; pointer-events: none; }
+  #joy-base.active { opacity: 1; }
+  #joy-knob { position: absolute; left: 50%; top: 50%; width: 50px; height: 50px; margin: -25px 0 0 -25px; border-radius: 50%; background: rgba(255,255,255,.22); }
+  .rbtn { position: absolute; pointer-events: auto; border-radius: 50%; border: 1.5px solid rgba(255,255,255,.35); background: rgba(10,10,10,.35); color: #fff; align-items: center; justify-content: center; font-size: 15px; letter-spacing: .05em; backdrop-filter: blur(2px); }
+  #btn-e { right: calc(26px + env(safe-area-inset-right)); bottom: calc(110px + env(safe-area-inset-bottom)); width: 76px; height: 76px; opacity: .35; flex-direction: column; font-size: 20px; transition: .2s; }
+  #btn-e.on { opacity: 1; border-color: #fff; background: rgba(40,40,40,.55); }
+  #btn-e-label { font-size: 9px; opacity: .8; margin-top: 2px; max-width: 70px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  #btn-f { right: calc(118px + env(safe-area-inset-right)); bottom: calc(40px + env(safe-area-inset-bottom)); width: 58px; height: 58px; }
+  #btn-p { right: calc(14px + env(safe-area-inset-right)); top: 64px; width: 40px; height: 40px; font-size: 14px; }
+  body:not(.mobile) #btn-p { display: flex; }
+  /* 病歷 */
+  #note { position: fixed; inset: 0; z-index: 30; display: flex; align-items: center; justify-content: center; background: rgba(0,0,0,.6); opacity: 0; pointer-events: none; transition: opacity .35s; }
+  #note.on { opacity: 1; pointer-events: auto; }
+  #note .paper { width: min(460px, 88vw); max-height: 82vh; overflow: auto; padding: 28px 30px 22px; color: #2a2520; background: linear-gradient(170deg, #d8ceb4, #c6b996 60%, #b5a67f); box-shadow: 0 20px 60px #000, inset 0 0 60px rgba(90,70,40,.45); transform: rotate(-1.2deg); font-family: "Noto Serif TC", "Songti TC", "PMingLiU", serif; position: relative; }
+  #note .paper::before { content: ''; position: absolute; inset: 0; background: radial-gradient(circle at 80% 20%, rgba(110,80,40,.25), transparent 40%), radial-gradient(circle at 15% 85%, rgba(90,60,30,.3), transparent 35%); pointer-events: none; }
+  #note-title { font-size: 19px; font-weight: 700; border-bottom: 1px solid rgba(40,30,20,.35); padding-bottom: 8px; margin-bottom: 14px; letter-spacing: .08em; }
+  #note-body { white-space: pre-wrap; font-size: 15.5px; line-height: 1.95; }
+  #note-count { font-size: 12px; margin-top: 16px; color: #5d5242; text-align: right; }
+  #note-close { margin-top: 10px; font-size: 12px; color: #5d5242; text-align: center; letter-spacing: .2em; }
+  /* 暫停 / 結局 */
+  .panel { position: fixed; inset: 0; z-index: 40; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; background: rgba(0,0,0,.82); opacity: 0; pointer-events: none; transition: opacity .6s; padding: 24px; }
+  .panel.on { opacity: 1; pointer-events: auto; }
+  .panel h2 { font-weight: 300; letter-spacing: .4em; font-size: clamp(22px, 4vw, 36px); margin: 0 0 18px; }
+  .panel button { margin: 8px; padding: 11px 30px; font-size: 15px; letter-spacing: .25em; color: var(--fg); background: transparent; border: 1px solid rgba(232,228,218,.4); cursor: pointer; font-family: inherit; }
+  #ending .stats { display: grid; grid-template-columns: auto auto; gap: 6px 26px; font-size: 15px; color: var(--dim); margin: 8px 0 14px; }
+  #ending .stats b { color: var(--fg); font-weight: 400; }
+  #end-list { list-style: none; padding: 0; margin: 0 0 20px; font-size: 13px; color: #555; columns: 2; column-gap: 28px; text-align: left; }
+  #end-list li.seen { color: var(--fg); }
+  #ending .epi { max-width: 520px; color: var(--dim); line-height: 1.9; font-size: 14px; margin-bottom: 18px; }
+  .credits { font-size: 11px; color: #555; margin-top: 14px; max-width: 600px; line-height: 1.7; }
+  #rotate { display: none; }
+  @media (orientation: portrait) and (max-width: 820px) { body.mobile.playing #rotate { display: flex; position: fixed; inset: 0; z-index: 50; background: #000; align-items: center; justify-content: center; flex-direction: column; color: var(--dim); font-size: 15px; letter-spacing: .2em; } }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="overlay"></div>
+<div id="fade"></div>
+
+<div id="title">
+  <h1>幽影迴廊</h1>
+  <div class="en">ECHOES OF ST. MARY</div>
+  <div style="color:var(--dim);letter-spacing:.3em;font-size:14px">廢棄聖瑪麗醫院</div>
+  <button id="start" disabled>載入中…</button>
+  <div id="load"><div id="load-track"><div id="load-bar"></div></div><div id="load-text">準備素材</div></div>
+  <div class="row">畫質 <select id="quality"></select></div>
+  <p class="hint" id="hint-desktop">WASD 移動・滑鼠環顧・Shift 快走・F 手電筒（長按聚焦）・E 互動（門／蹲鑽／攀爬／檢視）・Esc 暫停<br>建議配戴耳機，在黑暗的房間遊玩。</p>
+  <p class="hint" id="hint-mobile" style="display:none">左半螢幕：拖曳移動（推到底快走）・右半螢幕：滑動環顧<br>E 互動・燈 手電筒（長按聚焦）<br>請橫向持握並配戴耳機。</p>
+</div>
+
+<div id="hud" class="hidden">
+  <div id="cam">
+    <div class="tl rec">REC <span id="cam-time"></span></div>
+    <div class="tr"><span id="cam-floor"></span><br><span id="cam-light">燈 ●</span></div>
+  </div>
+  <div id="objective"></div>
+  <div id="crosshair"></div>
+  <div id="prompt"><svg id="prompt-icon" viewBox="0 0 24 24"></svg><span id="prompt-text"></span></div>
+  <div id="subtitle"></div>
+  <div id="joy-base" class="mbtn"><div id="joy-knob"></div></div>
+  <div id="btn-e" class="rbtn mbtn">E<span id="btn-e-label"></span></div>
+  <div id="btn-f" class="rbtn mbtn">燈</div>
+  <div id="btn-p" class="rbtn mbtn">Ⅱ</div>
+</div>
+
+<div id="note"><div class="paper"><div id="note-title"></div><div id="note-body"></div><div id="note-count"></div><div id="note-close">— 點擊或按 E 收起 —</div></div></div>
+
+<div id="pause" class="panel">
+  <h2>暫停</h2>
+  <button id="resume">繼續探索</button>
+  <div class="row">畫質 <select id="p-quality"></select>（重新載入）</div>
+  <div class="row">視角靈敏度 <input id="sens" type="range" min="0.4" max="2.2" step="0.1" value="1" /></div>
+  <button id="restart">重新開始</button>
+</div>
+
+<div id="ending" class="panel">
+  <h2>你離開了聖瑪麗醫院</h2>
+  <div class="epi">水塔下的輪椅空著。夜風吹過頂樓，<br>那件白衣再也沒有出現。<br>錄影帶在 03:12 停止。</div>
+  <div class="stats"><span>探索時間</span><b id="end-time"></b><span>病歷碎片</span><b id="end-notes"></b><span>靈異事件目擊</span><b id="end-events"></b></div>
+  <ul id="end-list"></ul>
+  <button id="again">再探一次</button>
+  <div class="credits">素材：Poly Haven（CC0）HDRI、PBR 材質與 3D 模型｜音效：Web Audio 即時合成｜引擎：three.js</div>
+</div>
+
+<div id="rotate">↻<br><br>請將手機橫向持握</div>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>

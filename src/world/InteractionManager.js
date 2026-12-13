@@ -112,8 +112,9 @@ export class InteractionManager {
       if (ang > tol) continue;
       // 遮擋
       if (it.type !== 'door') {
+        // 放在家具上的小物件（病歷、紙條）允許較大的遮擋容差，避免被家具碰撞盒擋住
         const hit = this.world.raycast(cam.position, this._d.clone().normalize(), dist);
-        if (hit < dist - 0.35) continue;
+        if (hit < dist - (it.noOcclude ? 1.0 : 0.35)) continue;
       }
       const score = ang * 2 + dist * 0.2;
       if (score < bestScore) { bestScore = score; best = it; }

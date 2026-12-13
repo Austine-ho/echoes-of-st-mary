@@ -78,7 +78,7 @@ export class HospitalBuilder {
     paper.rotation.x = -Math.PI / 2; paper.rotation.z = rotY + (this.r() - 0.5) * 0.4; paper.receiveShadow = true;
     g.add(paper);
     this.add(floor, g, x, y + 0.004, z);
-    const it = this.ctx.interact.add({ type: 'note', id, pos: new THREE.Vector3(x, floor * FH + y, z), floor, label: '檢視病歷', icon: 'eye', size: 0.3, reach: 2.2, mesh: g });
+    const it = this.ctx.interact.add({ type: 'note', id, pos: new THREE.Vector3(x, floor * FH + y, z), floor, label: '檢視病歷', icon: 'eye', size: 0.3, reach: 2.2, mesh: g, noOcclude: true });
     return it;
   }
   fluo(floor, x, z, rot = 0, broken = false) {
@@ -454,7 +454,7 @@ export class HospitalBuilder {
       southOpen: [{ a: 7, w: 1 }, { a: 36, w: 2.0, h: 2.3 }],
       northOpen: [{ a: 7, w: 1 }, { a: 21, w: 1 }, { a: 35, w: 1 }],
       vestSouth: [{ a: 45, w: 1 }],
-      dividersS: [14, 30], dividersN: [14, 28],
+      dividersS: [14], dividersN: [14, 28],
     });
     // 手術室與準備室間的開口
     k.wall(f, 'z', 30, 0, 8.5, { mat: 'tileWall', openings: [{ a: 4.25, w: 1.8, h: 2.3 }] });
@@ -677,7 +677,7 @@ export class HospitalBuilder {
     this.anchors.ghostSpots.push({ floor: f, pos: new THREE.Vector3(30.8, f * FH + 0.2, 6.2), trigger: (p) => p.x > 12 && p.x < 26, yaw: Math.PI / 2, final: true });
     const paper = new THREE.Mesh(new THREE.PlaneGeometry(0.21, 0.29), this.ctx.paperMat); paper.rotation.x = -Math.PI / 2;
     this.add(f, paper, 30.8, 0.62, 7.4);
-    this.ctx.interact.add({ type: 'final', pos: new THREE.Vector3(30.8, f * FH + 0.65, 7.4), floor: f, label: '拿起紙條', icon: 'eye', size: 0.4, reach: 2.3 });
+    this.ctx.interact.add({ type: 'final', pos: new THREE.Vector3(30.8, f * FH + 0.65, 7.4), floor: f, label: '拿起紙條', icon: 'eye', size: 0.4, reach: 2.3, noOcclude: true });
     this.add(f, P.exitSign(B), 3, 0.6, 16.9);
   }
 

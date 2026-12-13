@@ -280,6 +280,10 @@ class Game {
       // 反彈光距離：使用碰撞世界射線
       const dir = new THREE.Vector3(0, 0, -1).applyQuaternion(this.flash.holder.quaternion);
       const hit = this.world.raycast(this.flash.holder.position, dir, 12);
+      // 近距離自動壓光（模擬相機自動曝光，避免貼牆時光斑過曝）
+      const nearK = THREE.MathUtils.clamp((hit - 0.25) / 2.0, 0.22, 1);
+      this.flash.nearK = (this.flash.nearK ?? 1) + (nearK - (this.flash.nearK ?? 1)) * (1 - Math.exp(-dt * 8));
+      this.flash.spot.intensity *= this.flash.nearK;
       this.flash.bounce.position.copy(this.flash.holder.position).addScaledVector(dir, Math.max(0.3, hit - 0.35));
       this.flash.bounce.intensity = (this.flash.spot.intensity / this.flash.baseIntensity) * 1.1 * THREE.MathUtils.clamp(2.5 / (hit + 0.4), 0.12, 1.3);
       this.flash.cone.scale.z = THREE.MathUtils.clamp(hit / 6.5, 0.08, 1);

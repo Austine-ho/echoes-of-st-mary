@@ -178,6 +178,26 @@ export class HospitalBuilder {
     }
   }
   /** 樓層牆面大字（樓梯間樓層標示，噴漆模版字） */
+  /** 紅漆手寫塗字（含往下流的漆痕），w＝寬度（公尺） */
+  scrawl(floor, text, x, y, z, rotY, w = 2) {
+    const c = document.createElement('canvas'); c.width = 1024; c.height = 320; const g = c.getContext('2d');
+    const r = rng(text.length * 97 + Math.round(x * 13));
+    g.font = `bold ${Math.min(210, 980 / text.length)}px "PingFang TC","Heiti TC","Noto Sans TC",sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillStyle = 'rgba(92,10,6,0.92)';
+    g.save(); g.translate(512, 130); g.rotate(-0.04); g.fillText(text, 0, 0); g.restore();
+    // 粗糙邊緣：用沒畫滿的筆劃再描一次
+    g.globalAlpha = 0.5; g.fillText(text, 512 + 5, 136); g.globalAlpha = 1;
+    // 流下的漆痕
+    g.fillStyle = 'rgba(80,8,5,0.85)';
+    for (let i = 0; i < 22; i++) { const px = 120 + r() * 784, len = 30 + r() * 130, wd = 3 + r() * 5; g.fillRect(px, 175 + r() * 20, wd, len); g.beginPath(); g.arc(px + wd / 2, 175 + len + 20, wd * 0.9, 0, 7); g.fill(); }
+    // 斑駁
+    g.globalCompositeOperation = 'destination-out';
+    for (let i = 0; i < 900; i++) { g.globalAlpha = r() * 0.6; g.fillRect(r() * 1024, r() * 320, 2 + r() * 8, 1 + r() * 4); }
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, w * 0.3125), new THREE.MeshStandardMaterial({ map: t, transparent: true, roughness: 0.55, polygonOffset: true, polygonOffsetFactor: -2, depthWrite: false }));
+    m.renderOrder = 1;
+    return this.add(floor, m, x, y, z, rotY, true);
+  }
   wallText(floor, text, x, y, z, rotY, size = 0.9, color = '#c9c4b4') {
     const c = document.createElement('canvas'); c.width = 256; c.height = 128; const g = c.getContext('2d');
     g.fillStyle = color; g.font = 'bold 96px "Helvetica Neue",Arial,sans-serif'; g.textAlign = 'center'; g.fillText(text, 128, 100);
@@ -940,6 +960,43 @@ export class HospitalBuilder {
     this.exitSign(f, 16, 2.5, 11.85, Math.PI);
     this.scatterRoomDecals(f, 0, 32, 0, 12, 1.2);
     this.decalWall(DECAL.graffiti, f, 'x', 12, -1, 26, 1.7, 1.6, 1.6);
+
+    // ---- 大廳加強：月光下的推床與蓋布遺體、拖向鐵捲門的血跡、從內側堵住正門的雜物、紅漆塗字、尋人啟事 ----
+    this.put(f, Q.gurney(X, B, 'sheet', 7), 25.0, 3.2, Math.PI / 2 - 0.25, [2.0, 0.75, 1.0]);
+    this.decalFloor(DECAL.blood, f, 24.6, 3.5, 1.5, 1.2, 0.4);
+    { // 拖行血跡：推床 → 櫃台缺口（鐵捲門）
+      const a0 = [23.6, 4.0], a1 = [15.6, 9.9], n = 17;
+      for (let i = 0; i < n; i++) {
+        const t = i / (n - 1), x = a0[0] + (a1[0] - a0[0]) * t + (this.r() - 0.5) * 0.25, z = a0[1] + (a1[1] - a0[1]) * t + (this.r() - 0.5) * 0.25;
+        if (this.r() < 0.9) this.decalFloor(DECAL.blood, f, x, z, 0.55 + this.r() * 0.25, 1.0 + this.r() * 0.5, Math.atan2(a1[0] - a0[0], a1[1] - a0[1]) + (this.r() - 0.5) * 0.5);
+      }
+      this.decalFloor(DECAL.hand, f, 16.2, 9.4, 0.45, 0.45, 2.4);
+    }
+    // 正門內側：有人把櫃子、椅子、木箱推過去堵門
+    this.prop('drawer_cabinet', f, 16.2, 0.55, 0.12);
+    this.prop('wooden_crate_01', f, 18.7, 0.55, 0.4);
+    this.prop('plastic_monobloc_chair_01', f, 17.6, 0.9, 2.8, { tilt: [1.45, 0], y: 0.3, collide: false });
+    this.prop('plastic_monobloc_chair_01', f, 18.6, 0.7, 0.7, { y: 0.62, tilt: [0.2, 0.3], collide: false });
+    this.prop('plastic_monobloc_chair_01', f, 15.3, 1.1, -0.6, { tilt: [0, 1.5], y: 0.25, collide: false });
+    this.decalWall(DECAL.hand, f, 'x', 0, 1, 15.3, 1.45, 0.5, 0.5, 0.3);
+    this.decalWall(DECAL.hand, f, 'x', 0, 1, 19.7, 1.2, 0.5, 0.5, -0.4);
+    this.decalWall(DECAL.scratch, f, 'x', 0, 1, 19.9, 0.9, 0.9, 1.0);
+    // 紅漆塗字與尋人啟事
+    this.scrawl(f, '救救我們', 22.9, 1.75, 0.03, 0, 2.2);
+    this.scrawl(f, '別出聲', 29.4, 2.05, 11.83, Math.PI, 1.9);
+    this.decalWall(DECAL.posterA, f, 'x', 12, -1, 24.2, 1.55, 0.5, 0.7);
+    this.decalWall(DECAL.posterB, f, 'x', 12, -1, 24.9, 1.5, 0.5, 0.7, 0.05);
+    this.decalWall(DECAL.posterC, f, 'z', 32, -1, 6.2, 1.55, 0.5, 0.7);
+    this.decalWall(DECAL.posterA, f, 'z', 32, -1, 6.9, 1.45, 0.5, 0.7, -0.08);
+    // 倒下的點滴架、面壁的輪椅、布單推車、更多落下的天花板與垂下的電線
+    { const iv = P.ivStand(B); iv.rotation.z = Math.PI / 2 - 0.08; this.add(f, iv, 22.8, 0.05, 5.6, 0.9); }
+    this.prop('wheelchair_01', f, 30.9, 11.1, Math.PI);
+    this.put(f, Q.linenCart(X, B, 3), 24.4, 10.9, 0.15, [0.9, 0.6, 1.1]);
+    this.ceilingDebris(f, 2, 12, 1, 9, 5);
+    this.add(f, P.hangingWires(B, 4, 1.7, 21), 24.8, CEIL, 3.4);
+    this.add(f, P.hangingWires(B, 3, 1.3, 22), 8.5, CEIL, 6.2);
+    this.papers(f, 18, 26, 2, 9, 16);
+    this.decalFloor(DECAL.footprints, f, 12.0, 7.0, 0.9, 1.6, 0.9);
 
     // 急診走廊（大面積積水）
     this.anchors.waters.push({ floor: f, x0: 7, x1: 41.5, z0: 12.1, z1: 14.9 });

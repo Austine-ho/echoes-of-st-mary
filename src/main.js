@@ -1,6 +1,6 @@
 // 遊戲主循環與狀態管理（Title / Exploring / Interacting / Ending）
 import * as THREE from 'three';
-import { wearScene, WEAR_ENV } from './core/Wear.js';
+import { wearScene, WEAR_ENV, WEAR_IN } from './core/Wear.js';
 import { batchStatic } from './core/StaticBatch.js';
 import { ReflectionProbe } from './core/ReflectionProbe.js';
 import { getQuality, setQuality, IS_MOBILE } from './core/Quality.js';
@@ -503,6 +503,8 @@ class Game {
     this.R.scene.fog.density = out ? 0.02 : roof ? 0.028 : 0.055;
     this.R.scene.environmentIntensity = out ? 0.5 : roof ? 0.45 : 0.3;
     WEAR_ENV.value = out || roof ? 1 : 0.1; // 室內：積水、亮面只反射手電筒，不反射夜空
+    // 從室外（或屋頂）看進建築內部時，內部仍用室內的光照（半球光 0.25、環境 0.3、反射 0.1、無月光），開手電筒才看得到
+    WEAR_IN.value.set(0.25 / this.hemi.intensity, 0.3 / this.R.scene.environmentIntensity, 0.1 / WEAR_ENV.value, this.moon.intensity > 0 ? 0 : 1);
   }
 
   tick(dt, t) {

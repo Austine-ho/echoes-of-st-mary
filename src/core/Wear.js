@@ -9,6 +9,7 @@ import * as THREE from 'three';
 const PARS = /* glsl */`
 varying vec3 vWearPos;
 uniform float uEnvSpec;
+uniform vec4 uInK;
 float wHash( vec3 p ) { p = fract( p * 0.3183099 + 0.1 ); p *= 17.0; return fract( p.x * p.y * p.z * ( p.x + p.y + p.z ) ); }
 float wNoise( vec3 x ) {
   vec3 i = floor( x ); vec3 f = fract( x ); f = f * f * ( 3.0 - 2.0 * f );
@@ -19,6 +20,8 @@ float wFbm( vec3 p ) { float a = 0.5, s = 0.0; for ( int i = 0; i < WEAR_OCT; i 
 `;
 
 const BODY = /* glsl */`
+  // 建築內部（外牆內側以內、屋頂以下）：玩家在室外時，室內一律套室內的環境光，避免從外面看進去比走進去還亮
+  vec4 wInK = ( vWearPos.x > -0.1 && vWearPos.x < 48.1 && vWearPos.z > -0.1 && vWearPos.z < 20.1 && vWearPos.y < 25.15 ) ? uInK : vec4( 1.0 );
   vec3 wN = normalize( cross( dFdx( vWearPos ), dFdy( vWearPos ) ) );
   float wH = mod( vWearPos.y + 0.001, 3.6 );
   float wWet = 0.0, wRust = 0.0;
@@ -66,6 +69,11 @@ const BODY = /* glsl */`
 const done = new WeakSet();
 /** 環境反射倍率（共用）：室內沒有天空可反射，壓低後積水不會反射出 HDRI 夜空的亮斑 */
 export const WEAR_ENV = { value: 1 };
+/** 建築內部的光照倍率（半球光、環境光照、環境反射、月光）：玩家在室內時全為 1；在室外時把室內壓回室內的亮度 */
+export const WEAR_IN = { value: new THREE.Vector4(1, 1, 1, 1) };
+const LIGHT_BEGIN = THREE.ShaderChunk.lights_fragment_begin
+  .replace('getDirectionalLightInfo( directionalLight, directLight );', 'getDirectionalLightInfo( directionalLight, directLight );\n\t\tdirectLight.color *= wInK.w;')
+  + '\n#if defined( RE_IndirectDiffuse )\n\tirradiance *= wInK.x;\n#endif\n';
 
 /** 為材質加上磨損；kind 見檔頭，lq＝手機用較少雜訊層數 */
 export function addWear(m, kind = 3, lq = false) {
@@ -75,7 +83,7 @@ export function addWear(m, kind = 3, lq = false) {
   m.onBeforeCompile = (sh, r) => {
     if (prev) prev.call(m, sh, r);
     sh.defines = Object.assign(sh.defines || {}, { WEAR_KIND: kind, WEAR_OCT: lq ? 3 : 4 });
-    sh.uniforms.uEnvSpec = WEAR_ENV;
+    sh.uniforms.uEnvSpec = WEAR_ENV; sh.uniforms.uInK = WEAR_IN;
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vWearPos;')
       .replace('#include <project_vertex>', `#include <project_vertex>
@@ -89,7 +97,8 @@ export function addWear(m, kind = 3, lq = false) {
       .replace('#include <map_fragment>', '#include <map_fragment>\n' + BODY)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n  roughnessFactor = clamp( roughnessFactor - wWet + wRust * 0.6, 0.04, 1.0 );')
       .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\n  metalnessFactor *= 1.0 - wRust * 0.85;')
-      .replace('#include <lights_fragment_maps>', '#include <lights_fragment_maps>\n#if defined( USE_ENVMAP ) && defined( RE_IndirectSpecular )\n  radiance *= uEnvSpec;\n#endif');
+      .replace('#include <lights_fragment_begin>', LIGHT_BEGIN)
+      .replace('#include <lights_fragment_maps>', '#include <lights_fragment_maps>\n#if defined( RE_IndirectDiffuse )\n  iblIrradiance *= wInK.y;\n#endif\n#if defined( USE_ENVMAP ) && defined( RE_IndirectSpecular )\n  radiance *= uEnvSpec * wInK.z;\n#endif');
   };
   m.customProgramCacheKey = () => (prevKey ? prevKey.call(m) : '') + '|wear' + kind + (lq ? 'l' : '');
   m.needsUpdate = true;

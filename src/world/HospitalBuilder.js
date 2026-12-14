@@ -1619,8 +1619,7 @@ export class HospitalBuilder {
     this.prop('modular_airduct_rectangular_01', f, 37, 3, 0, { y: 0.6, scale: 0.8, cull: false });
     this.prop('metal_trash_can', f, 41.2, 9.6, -Math.PI / 2);
     this.prop('utility_box_01', f, 40.8, 6.4, -Math.PI / 2, { scale: 1.4 }); this.prop('portable_generator', f, 38.6, 6.6, 0.3);
-    for (let i = 0; i < 12; i++) this.decalFloor(i % 3 ? DECAL.puddle : DECAL.stain, f, 29 + this.r() * 12, 1 + this.r() * 18, 1 + this.r() * 3, 1 + this.r() * 3, this.r() * 6);
-    this.anchors.waters.push({ floor: f, x0: 20, x1: 30, z0: 8, z1: 14, roof: true });
+    for (let i = 0; i < 12; i++) { const z = 1 + this.r() * 18, x = 31 + this.r() * 10; if (z > 11 && z < 15.5) continue; this.decalFloor(i % 3 ? DECAL.puddle : DECAL.stain, f, x, z, 1 + this.r() * 3, 1 + this.r() * 3, this.r() * 6); }
     // 結局：水塔下的輪椅
     this.prop('wheelchair_01', f, 30.8, 7.4, Math.PI / 2 + 0.3, { cull: false });
     this.anchors.ghostSpots.push({ floor: f, pos: new THREE.Vector3(30.8, f * FH + 0.2, 6.2), trigger: (p) => p.x > 12 && p.x < 26, yaw: Math.PI / 2, final: true });
@@ -1651,10 +1650,11 @@ export class HospitalBuilder {
       if (tip) m.rotation.z = Math.PI / 2; else plant(x, z, 0.34, 0.6);
     };
     // ---------- 地面：枯草、十字步道 ----------
-    plane(grass, 0.2, 30, 0.2, 19.8, 0.012, 3);
-    plane(paving, 4, 41.9, 12.3, 14.2, 0.02, 2.5);
-    plane(paving, 15.1, 16.9, 5.0, 12.3, 0.02, 2.5);
-    plane(paving, 15.1, 16.9, 14.2, 15.6, 0.02, 2.5);
+    // 高度彼此拉開 ≥2 cm：手機深度精度低，太接近會互相閃爍
+    plane(grass, 0.2, 30, 0.2, 19.8, 0.02, 3);
+    plane(paving, 4, 41.9, 12.3, 14.2, 0.045, 2.5);
+    plane(paving, 15.1, 16.9, 5.0, 12.3, 0.045, 2.5);
+    plane(paving, 15.1, 16.9, 14.2, 15.6, 0.045, 2.5);
     // ---------- 花台 ----------
     const bed = (x0, x1, z0, z1) => {
       const h = 0.48, t = 0.14;

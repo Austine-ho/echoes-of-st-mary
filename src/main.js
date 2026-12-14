@@ -112,8 +112,7 @@ class Game {
     await new Promise((r) => setTimeout(r, 30));
     // 預先編譯所有樓層的 shader，避免進入新樓層時卡頓
     this.groups.forEach((g) => (g.visible = true));
-    // 非同步編譯：支援 KHR_parallel_shader_compile 的手機可平行編譯，載入畫面也不會凍住
-    await (this.R.renderer.compileAsync ? this.R.renderer.compileAsync(this.scene, this.camera) : this.R.renderer.compile(this.scene, this.camera)); lap('compile');
+    this.R.renderer.compile(this.scene, this.camera); lap('compile');
     this.captureProbe();
     this.updateVisibility(true); lap('probe');
     this.hud.progress(1, '');

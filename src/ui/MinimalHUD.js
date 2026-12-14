@@ -25,17 +25,20 @@ export class MinimalHUD {
   setPrompt(label, icon) {
     const p = $('prompt'), ch = $('crosshair'), be = $('btn-e');
     if (label) {
-      $('prompt-text').textContent = (this.isMobile ? '' : '[E] ') + label;
+      $('prompt-text').textContent = this.isMobile ? '' : 'E'; // 只留圖示（桌機加一個 E 鍵標示）
       $('prompt-icon').innerHTML = ICONS[icon] || ICONS.hand;
       p.classList.add('on'); ch.classList.add('active'); be.classList.add('on');
-      $('btn-e-label').textContent = label; $('btn-e-icon').innerHTML = ICONS[icon] || ICONS.hand;
+      $('btn-e-label').textContent = ''; $('btn-e-icon').innerHTML = ICONS[icon] || ICONS.hand;
     } else { p.classList.remove('on'); ch.classList.remove('active'); be.classList.remove('on'); }
   }
-  objective(text) {
+  // 遊戲中不顯示任何文字提醒：該交代的都在開場畫面說完
+  objective() {}
+  _objectiveUnused(text) {
     if (!text) return;
     const o = $('objective'); o.textContent = text; o.classList.remove('flash'); void o.offsetWidth; o.classList.add('flash');
   }
-  subtitle(text, sec = 3) {
+  subtitle() {}
+  _subtitleUnused(text, sec = 3) {
     const now = performance.now(); this._seen = this._seen || {};
     if (this._seen[text] && now - this._seen[text] < 25000) return; // 同一句不重複洗版
     this._seen[text] = now;

@@ -99,6 +99,7 @@ export class HospitalBuilder {
     return this.ctx.interact.add({ type: 'note', id, pos: new THREE.Vector3(x, floor * FH + y, z), floor, label: '檢視病歷', icon: 'eye', size: 0.3, reach: 2.2, mesh: g, noOcclude: true });
   }
   info(floor, x, y, z, label, ev, size = 0.8) {
+    return null; // 不再用文字提示「堵住了／鎖住了」，看得出來就好
     return this.ctx.interact.add({ type: 'info', pos: new THREE.Vector3(x, floor * FH + y, z), floor, label, icon: 'eye', size, reach: 2.8, noOcclude: true, action: () => this.ctx.onEvent(ev) });
   }
   // ---- 燈具（亮著的燈同時記錄成 Blender 烘焙燈位）----

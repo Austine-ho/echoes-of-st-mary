@@ -48,6 +48,15 @@
   #crosshair.active { width: 14px; height: 14px; margin: -7px 0 0 -7px; background: transparent; border: 1.5px solid rgba(255,255,255,.85); }
   #prompt { position: absolute; left: 50%; top: calc(50% + 20px); transform: translateX(-50%); display: flex; align-items: center; gap: 6px; opacity: 0; transition: opacity .25s; font-size: 12px; letter-spacing: .12em; color: rgba(255,255,255,.7); text-shadow: 0 1px 4px #000; white-space: nowrap; }
   #prompt.on { opacity: .8; }
+  #title { overflow-y: auto; justify-content: flex-start !important; }
+  #title > :first-child { margin-top: auto !important; }
+  #title > :last-child { margin-bottom: auto !important; }
+  #title .en { margin-bottom: 2vh !important; }
+  #title .brief { max-width: min(620px, 88vw); font-size: 13px; line-height: 1.75; color: rgba(232,228,218,.82); letter-spacing: .05em; margin: 6px 0 4px; text-align: left; }
+  #title .brief ul { margin: 6px 0; padding-left: 1.2em; }
+  #title .brief .dim { color: var(--dim); font-size: 12px; }
+  #objective, #subtitle { display: none !important; }
+  body.mobile #title .brief { font-size: 11px; line-height: 1.5; }
   body.mobile #prompt-text { display: none; }
   #prompt svg { width: 18px; height: 18px; stroke: #fff; fill: none; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
   #objective { position: absolute; left: max(18px, env(safe-area-inset-left)); top: 40px; font-size: 12px; letter-spacing: .12em; color: rgba(232,228,218,.8); text-shadow: 0 1px 3px #000; max-width: 52vw; opacity: 0; }
@@ -124,6 +133,17 @@
   <h1>幽影迴廊</h1>
   <div class="en">ECHOES OF ST. MARY</div>
   <div style="color:var(--dim);letter-spacing:.3em;font-size:14px">廢棄聖瑪麗醫院</div>
+  <div class="brief">
+    <p>1987 年 11 月 13 日深夜。你帶著攝影機和手電筒，來到停用多年的聖瑪麗醫院。據說最後一位病患，是在頂樓水塔下被發現的。</p>
+    <ul>
+      <li>正門已經被木板釘死，繞著醫院找別的入口。</li>
+      <li>樓內的走廊和樓梯多處坍塌：走不通就穿過旁邊的房間，換另一側的樓梯；有時得先往下，才能再往上。</li>
+      <li>通往頂樓的鐵門鎖著，鑰匙在 6F 精神科的院長室。走到頂樓水塔下，一切就會結束。</li>
+      <li>沿途散落 10 份病歷，能拼湊出這裡發生過的事（不撿也能走到結局）。</li>
+      <li>準星變成圖示時可以互動：門、蹲下鑽過、攀爬、檢視。</li>
+    </ul>
+    <p class="dim">進入後不會再有任何文字提示。</p>
+  </div>
   <button id="start" disabled>載入中…</button>
   <div id="load"><div id="load-track"><div id="load-bar"></div></div><div id="load-text">準備素材</div></div>
   <div class="row">畫質 <select id="quality"></select></div>

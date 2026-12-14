@@ -220,7 +220,30 @@ class Game {
     this.interact.onDoor = (d, fast) => this.useDoor(d, fast);
     this.decals = new DecalPopulator();
     const frosted = new THREE.MeshPhysicalMaterial({ color: 0xc9d2cf, roughness: 0.55, transparent: true, opacity: 0.55, side: THREE.DoubleSide, depthWrite: false });
-    const mirrorMat = new THREE.MeshStandardMaterial({ color: 0x9aa0a0, metalness: 1, roughness: 0.08, envMapIntensity: 3 });
+    // 老鏡子：銀層剝落的斑點、邊緣發黑、污垢與裂痕（純反射在室內只會是一片黑）
+    const mirrorMat = (() => {
+      const cv = document.createElement('canvas'); cv.width = cv.height = 256; const c = cv.getContext('2d');
+      const rc = document.createElement('canvas'); rc.width = rc.height = 256; const r2 = rc.getContext('2d');
+      let sd = 7; const rnd = () => ((sd = (sd * 16807) % 2147483647) / 2147483647);
+      c.fillStyle = '#9ca2a2'; c.fillRect(0, 0, 256, 256); r2.fillStyle = '#1a1a1a'; r2.fillRect(0, 0, 256, 256);
+      // 邊緣銀層氧化
+      const gr = c.createRadialGradient(128, 128, 60, 128, 128, 190); gr.addColorStop(0, 'rgba(40,36,30,0)'); gr.addColorStop(1, 'rgba(40,36,30,0.85)'); c.fillStyle = gr; c.fillRect(0, 0, 256, 256);
+      const gr2 = r2.createRadialGradient(128, 128, 60, 128, 128, 190); gr2.addColorStop(0, 'rgba(200,200,200,0)'); gr2.addColorStop(1, 'rgba(200,200,200,0.9)'); r2.fillStyle = gr2; r2.fillRect(0, 0, 256, 256);
+      for (let i = 0; i < 90; i++) { // 剝落斑點
+        const x = rnd() * 256, y = rnd() * 256, rr = 1 + rnd() * rnd() * 16, edge = Math.min(x, y, 256 - x, 256 - y) < 50;
+        if (!edge && rnd() < 0.6) continue;
+        c.fillStyle = `rgba(${30 + rnd() * 30},${28 + rnd() * 25},${22 + rnd() * 20},${0.6 + rnd() * 0.4})`; c.beginPath(); c.arc(x, y, rr, 0, 7); c.fill();
+        r2.fillStyle = '#d0d0d0'; r2.beginPath(); r2.arc(x, y, rr, 0, 7); r2.fill();
+      }
+      for (let i = 0; i < 1400; i++) { const x = rnd() * 256, y = rnd() * 256; c.fillStyle = `rgba(70,62,50,${rnd() * 0.25})`; c.fillRect(x, y, 1 + rnd() * 3, 1 + rnd() * 3); r2.fillStyle = `rgba(150,150,150,${rnd() * 0.5})`; r2.fillRect(x, y, 2, 2); }
+      // 裂痕
+      c.strokeStyle = 'rgba(20,18,16,0.8)'; c.lineWidth = 1; r2.strokeStyle = '#ffffff'; r2.lineWidth = 2;
+      const cx = 90 + rnd() * 80, cy = 70 + rnd() * 100;
+      for (let k = 0; k < 7; k++) { let x = cx, y = cy, a = rnd() * 6.28; c.beginPath(); c.moveTo(x, y); r2.beginPath(); r2.moveTo(x, y); for (let j = 0; j < 8; j++) { a += (rnd() - 0.5) * 0.7; x += Math.cos(a) * 18; y += Math.sin(a) * 18; c.lineTo(x, y); r2.lineTo(x, y); } c.stroke(); r2.stroke(); }
+      const map = new THREE.CanvasTexture(cv); map.colorSpace = THREE.SRGBColorSpace; const rough = new THREE.CanvasTexture(rc);
+      const m = new THREE.MeshStandardMaterial({ map, roughnessMap: rough, color: 0xffffff, metalness: 0.85, roughness: 1, envMapIntensity: 2.2 });
+      m.userData.noWear = true; return m;
+    })();
     const paperMat = new THREE.MeshStandardMaterial({ color: 0xd6ccb2, roughness: 0.92, side: THREE.DoubleSide, emissive: 0x15120c });
     const ctx = {
       assets: this.assets, world: this.world, decals: this.decals, interact: this.interact, groups: this.groups, outside: this.outside,

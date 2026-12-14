@@ -428,11 +428,11 @@ export class Exterior {
   fencePanel(xa, za, xb, zb, h = 2.4, top = false) {
     if (!this.chainMat) {
       const tex = canvasTex(128, 128, (c, w, h) => {
-        c.clearRect(0, 0, w, h); c.strokeStyle = '#fff'; c.lineWidth = 3.2;
+        c.clearRect(0, 0, w, h); c.strokeStyle = '#fff'; c.lineWidth = 2.6;
         for (let i = -w; i < w * 2; i += 16) { c.beginPath(); c.moveTo(i, 0); c.lineTo(i + h, h); c.stroke(); c.beginPath(); c.moveTo(i, h); c.lineTo(i + h, 0); c.stroke(); }
       }, false);
       tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-      this.chainMat = new THREE.MeshStandardMaterial({ color: 0x6e6a62, metalness: 0.7, roughness: 0.55, alphaMap: tex, alphaTest: 0.5, side: THREE.DoubleSide });
+      this.chainMat = new THREE.MeshStandardMaterial({ color: 0x6e6a62, metalness: 0.7, roughness: 0.55, alphaMap: tex, transparent: true, alphaTest: 0.04, depthWrite: false, side: THREE.DoubleSide });
       this.chainMat.userData.noWear = true;
     }
     const len = Math.hypot(xb - xa, zb - za), g = new THREE.PlaneGeometry(len, h);

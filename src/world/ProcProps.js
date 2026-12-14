@@ -4,7 +4,7 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 
 export function makeBasicMats(M) {
-  const chrome = new THREE.MeshStandardMaterial({ color: 0xb8bcc0, metalness: 1, roughness: 0.32 });
+  const chrome = new THREE.MeshStandardMaterial({ color: 0xa4a7a8, metalness: 1, roughness: 0.52, roughnessMap: M.rusty?.roughnessMap });
   const steel = new THREE.MeshStandardMaterial({ color: 0x5f6264, metalness: 0.85, roughness: 0.62, roughnessMap: M.rusty?.roughnessMap });
   const bakelite = new THREE.MeshStandardMaterial({ color: 0x0c0b0a, metalness: 0, roughness: 0.22 });
   const glass = new THREE.MeshPhysicalMaterial({ color: 0xdfe8e4, metalness: 0, roughness: 0.06, transparent: true, opacity: 0.22, ior: 1.5, specularIntensity: 1, depthWrite: false, side: THREE.DoubleSide });
@@ -152,26 +152,30 @@ export function metalLadder(M, B, height) {
 }
 
 /** 碎石瓦礫堆 */
+const DARK = new WeakMap();
 export function rubble(M, n, sx, sz, maxH, seed = 1) {
   const g = new THREE.Group();
+  // 瓦礫用較暗的一份材質：原本的淺色混凝土在手電筒近照下會過曝成一團白
+  if (!DARK.has(M.debris)) { const d = M.debris.clone(); d.color.setHex(0x625e57); d.name = 'rubble_dark'; DARK.set(M.debris, d); }
+  const debrisMat = DARK.get(M.debris);
   let s = seed;
   const r = () => (s = (s * 16807) % 2147483647) / 2147483647;
   for (let i = 0; i < n; i++) {
     const size = 0.15 + r() * 0.55;
-    let geo = new THREE.DodecahedronGeometry(size, 1);
+    let geo = new THREE.DodecahedronGeometry(size, 3);
     geo.deleteAttribute('normal'); geo = mergeVertices(geo);
     const p = geo.attributes.position, sx = 0.7 + r() * 0.5, sy = 0.45 + r() * 0.4, sz = 0.7 + r() * 0.5;
-    for (let k = 0; k < p.count; k++) { const j = 0.85 + 0.3 * Math.sin(p.getX(k) * 23 + p.getZ(k) * 17 + i); p.setXYZ(k, p.getX(k) * sx * j, p.getY(k) * sy * j, p.getZ(k) * sz * j); }
+    for (let k = 0; k < p.count; k++) { const px = p.getX(k) / size, py = p.getY(k) / size, pz = p.getZ(k) / size; const j = 0.82 + 0.16 * Math.sin(px * 3.1 + pz * 2.3 + i) + 0.1 * Math.sin(py * 7.3 + px * 5.1 + i * 2) + 0.05 * Math.sin(pz * 13 + py * 11) + (Math.abs(py) > 0.6 ? -0.12 : 0); p.setXYZ(k, p.getX(k) * sx * j, p.getY(k) * sy * j, p.getZ(k) * sz * j); }
     geo.computeVertexNormals();
     const uv = new Float32Array(p.count * 2); for (let k = 0; k < p.count; k++) { uv[k * 2] = p.getX(k) + p.getY(k) * 0.5; uv[k * 2 + 1] = p.getZ(k) + p.getY(k) * 0.5; } geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
     const x = (r() - 0.5) * sx, z = (r() - 0.5) * sz;
     const y = Math.max(0, maxH * (1 - Math.hypot(x / sx, z / sz) * 1.6)) * r() + size * 0.3;
-    const m = mesh(geo, M.debris, x, y, z); m.rotation.set(r() * 3, r() * 3, r() * 3);
+    const m = mesh(geo, debrisMat, x, y, z); m.rotation.set(r() * 3, r() * 3, r() * 3);
     g.add(m);
   }
   // 斷裂的樓板與鋼筋
   for (let i = 0; i < 3; i++) {
-    const slab = mesh(new THREE.BoxGeometry(1.2 + r(), 0.18, 0.9 + r()), M.ceiling, (r() - 0.5) * sx * 0.6, maxH * 0.5, (r() - 0.5) * sz * 0.6);
+    const slab = mesh(new THREE.BoxGeometry(1.2 + r(), 0.18, 0.9 + r()), M.conc || M.ceiling, (r() - 0.5) * sx * 0.6, maxH * 0.5, (r() - 0.5) * sz * 0.6);
     slab.rotation.set((r() - 0.5) * 1.2, r() * 3, (r() - 0.5) * 1.0); g.add(slab);
     for (let k = 0; k < 4; k++) {
       const bar = mesh(cyl(0.008, 0.008, 1.2, 5), M.rusty, slab.position.x + (r() - 0.5), slab.position.y + 0.3, slab.position.z + (r() - 0.5));

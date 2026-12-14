@@ -10,6 +10,7 @@ import * as P from './ProcProps.js';
 import * as Q from './ProcProps2.js';
 import BOUNDS from './modelBounds.json';
 import { SurfaceDetail } from './SurfaceDetail.js';
+import { Exterior } from './Exterior.js';
 
 const W = 48, D = 20;
 const SE = [42, 48, 14.5, 20], SW = [0, 6, 14.5, 20];
@@ -189,13 +190,16 @@ export class HospitalBuilder {
   // ======================= 結構 =======================
   exterior(f, windowsS, windowsN, windowsW, windowsE, o = {}) {
     const k = this.kit, ext = { mat: o.mat || 'wallA', lower: o.lower, h: FH, t: 0.3 };
+    // 記錄外牆開口，給外觀模組（Exterior）做外牆皮與窗洞
+    const rec = (face, list) => list.forEach((x) => { const w = typeof x === 'object' ? x : { a: x }; (this.extOpen = this.extOpen || []).push({ f, face, a: w.a, w: w.w ?? 1.6, sill: w.sill ?? 0.9, h: w.h ?? 2.3, noFrame: !!w.noFrame, balcony: !!w.balcony }); });
+    rec('S', windowsS); rec('N', windowsN); rec('W', windowsW); rec('E', windowsE);
     const win = (a) => ({ a, w: 1.6, sill: 0.9, h: 2.3 });
     k.wall(f, 'x', -0.15, -0.3, W + 0.3, { ...ext, openings: windowsS.map((a) => (typeof a === 'object' ? a : win(a))) });
     k.wall(f, 'x', D + 0.15, -0.3, W + 0.3, { ...ext, openings: windowsN.map((a) => (typeof a === 'object' ? a : win(a))) });
     k.wall(f, 'z', -0.15, 0, D, { ...ext, openings: windowsW.map((a) => (typeof a === 'object' ? a : win(a))) });
     k.wall(f, 'z', W + 0.15, 0, D, { ...ext, openings: windowsE.map((a) => (typeof a === 'object' ? a : win(a))) });
     const addWin = (axis, at, list, side) => list.forEach((a) => {
-      const aa = typeof a === 'object' ? a.a : a; if (typeof a === 'object' && a.noFrame) return;
+      const aa = typeof a === 'object' ? a.a : a; if (typeof a === 'object' && (a.noFrame || a.balcony)) return;
       const y0 = f * FH;
       const [sx, sz] = axis === 'x' ? [1.7, 0.42] : [0.42, 1.7];
       const [cx, cz] = axis === 'x' ? [aa, at] : [at, aa];
@@ -333,10 +337,7 @@ export class HospitalBuilder {
     k.slab(1, [0, W, 0, D], [SE, SW], 'floorLobby', 'concCeil', { uv: 4.5 });
     for (let f = 2; f <= 6; f++) k.slab(f, [0, W, 0, D], [SE, SW], 'floorLino', 'ceiling');
     k.slab(ROOF, [-0.3, W + 0.3, -0.3, D + 0.3], [SE], 'roof', 'ceiling', { uv: 3 });
-    // 屋外地面（1F 地坪）
-    const g = new THREE.Mesh(new THREE.PlaneGeometry(260, 260), this.ctx.kM.ground);
-    g.rotation.x = -Math.PI / 2; g.position.set(24, FH - 0.13, 10); g.receiveShadow = true;
-    this.ctx.outside.add(g);
+    // 屋外地面改由 Exterior 建立
   }
 
   /**
@@ -348,7 +349,9 @@ export class HospitalBuilder {
   skeleton(f, c) {
     const k = this.kit, wall = c.wall || 'wallA', lower = c.lower || 'wallB';
     const winsFor = (rm) => { const len = rm.x1 - rm.x0, n = Math.max(1, Math.round(len / 6)); return Array.from({ length: n }, (_, i) => rm.x0 + (i + 0.5) * len / n); };
-    const winS = c.winS ?? c.south.flatMap((rm) => (rm.noWin ? [] : winsFor(rm)));
+    let winS = c.winS ?? c.south.flatMap((rm) => (rm.noWin ? [] : winsFor(rm)));
+    // 陽台：把該處的窗改成落地門洞（外觀模組會加陽台板與欄杆）
+    if (c.balcony) winS = [...winS.filter((a) => !c.balcony.some((bx) => Math.abs((a.a ?? a) - bx) < 2.2)), ...c.balcony.map((bx) => ({ a: bx, w: 1.1, sill: 0, h: 2.25, balcony: true }))];
     const winN = c.winN ?? c.north.flatMap((rm) => (rm.noWin ? [] : winsFor(rm)));
     this.exterior(f, winS, winN, c.winW ?? [{ a: 10, w: 1.4, sill: 0.9, h: 2.4 }], c.winE ?? [], { mat: wall, boarded: c.boarded, boardSome: c.boardSome ?? 0.3 });
     const dop = (rm) => [{ a: rm.door, w: rm.dw ?? 1, h: rm.dh ?? (rm.dw > 1.2 ? 2.4 : 2.15) }, ...(rm.door2 != null ? [{ a: rm.door2, w: 1 }] : [])];
@@ -852,7 +855,7 @@ export class HospitalBuilder {
   // ======================= 1F：門診大廳、急診、藥局、留觀區、行政室 =======================
   floor1() {
     const f = 1, k = this.kit, B = this.ctx.B, X = this.X, y0 = FH;
-    this.exterior(f, [{ a: 17.5, w: 3, sill: 0, h: 2.6 }, 5, 10, 25, 29, 36, 44], [10, 20, 26, 32, 38], [6], [6], { mat: 'wallC', lower: 'wallB' });
+    this.exterior(f, [{ a: 17.5, w: 3, sill: 0, h: 2.6 }, 5, 10, 25, 29, 36, 44], [10, 20, 26, 32, 38], [{ a: 6, w: 1.6, sill: 0.9, h: 2.3, noFrame: true }], [6], { mat: 'wallC', lower: 'wallB' });
     // 正門木板封住，縫隙透進月光
     for (let i = 0; i < 9; i++) { const pl = P.plank(this.ctx.kM, 3.3, 0.2, 0.04); pl.rotation.z = (this.r() - 0.5) * 0.18; this.add(f, pl, 17.5, 0.25 + i * 0.29 + this.r() * 0.05, 0.08, 0, false); }
     this.solid(f, 17.5, -0.1, 3.2, 0.4, 2.8);
@@ -1011,7 +1014,7 @@ export class HospitalBuilder {
     ];
     // 護理站開放櫃台：南牆在 x∈[36.8,41.2] 是半高櫃台
     S[6].door = 39; S[6].dh = 2.2;
-    this.skeleton(f, { south: S, north: N, links: [{ x: 24, side: 'S', a: 4.2, key: 'r2link', into: 1 }], hydrant: 13.5 });
+    this.skeleton(f, { south: S, north: N, balcony: [34.6], links: [{ x: 24, side: 'S', a: 4.2, key: 'r2link', into: 1 }], hydrant: 13.5 });
     this.stairs(f, 'E', 'open', { lamp: 'flicker', junk: 'wheelchair', hand: true });
     this.stairs(f, 'W', 'blocked', { lamp: 'off' });
     // 走廊：樣品走廊燈位（9、21、27、39 亮；15、33 垂落；33 即時閃爍）
@@ -1034,7 +1037,7 @@ export class HospitalBuilder {
     this.ward(f, 12, 18, true, 3, 2, { wins: [15] });
     this.treatment(f, 18, 24, 0, 8.5, 3);
     this.ward(f, 24, 30, true, 3, 4, { chaos: true, wins: [27] });
-    this.ward(f, 30, 36, true, 1, 5, { wins: [33] });
+    this.ward(f, 30, 36, true, 1, 5, { wins: [34.6] });
     // 護理站（環形櫃台、閃爍的監視器、斷線電話）
     this.kb(f, 'wood', 37.7, 41.8, 0, 1.0, 7.0, 7.8, { uv: 1.5 });
     this.kb(f, 'wood', 37.7, 38.4, 0, 1.0, 4.6, 7.0, { uv: 1.5 });
@@ -1179,7 +1182,7 @@ export class HospitalBuilder {
       { x0: 22, x1: 30, door: 26, floor: 'floorLino', key: 'nicu', locked: true },
       { x0: 30, x1: 42, door: 36, floor: 'floorTile', key: 'mat4' },
     ];
-    this.skeleton(f, { wall: 'paper', lower: 'tile', south: S, north: N, hydrant: 33 });
+    this.skeleton(f, { wall: 'paper', lower: 'tile', south: S, north: N, balcony: [37.1], hydrant: 33 });
     this.stairs(f, 'E', 'open', { lamp: 'on', junk: 'gurney', hand: true });
     this.stairs(f, 'W', 'blocked', { lamp: 'flicker' });
     this.corridorLights(f, [3, 27, 39], [15, 21], 33);
@@ -1249,7 +1252,7 @@ export class HospitalBuilder {
       { x0: 18, x1: 26, door: 22, floor: 'floorTile', key: 'meet5' },
       { x0: 26, x1: 42, door: 30, floor: 'floorTile', key: 'records5' },
     ];
-    this.skeleton(f, { wall: 'paper', lower: 'wood', south: S, north: N, links: [{ x: 24, side: 'S', a: 4.25, w: 1.4, h: 2.3, noDoor: true }], hydrant: 27.5 });
+    this.skeleton(f, { wall: 'paper', lower: 'wood', south: S, north: N, balcony: [40.9], links: [{ x: 24, side: 'S', a: 4.25, w: 1.4, h: 2.3, noDoor: true }], hydrant: 27.5 });
     this.stairs(f, 'E', 'blocked', { lamp: 'flicker', hand: true });
     this.stairs(f, 'W', 'open', { lamp: 'flicker', junk: 'wheelchair', graffiti: true });
     this.corridorLights(f, [3, 15, 39], [27], 9);
@@ -1400,10 +1403,10 @@ export class HospitalBuilder {
     this.lightSpot(f, 45, 2.4, 13.2, 0xffc890, 0.8, 'flicker', 5);
     const tower = P.waterTower(this.ctx.kM, B); this.add(f, tower, 34, 0, 7, 0, false);
     this.solid(f, 34, 7, 3, 3, 6);
-    this.prop('modular_airduct_rectangular_01', f, 14, 3, 0, { y: 0.6, scale: 0.8, cull: false });
-    this.prop('metal_trash_can', f, 24, 18.6, Math.PI);
-    this.prop('utility_box_01', f, 6, 18.8, Math.PI, { scale: 1.4 }); this.prop('portable_generator', f, 8, 18.6, 0.3);
-    for (let i = 0; i < 18; i++) this.decalFloor(i % 3 ? DECAL.puddle : DECAL.stain, f, 2 + this.r() * 38, 1 + this.r() * 18, 1 + this.r() * 3, 1 + this.r() * 3, this.r() * 6);
+    this.prop('modular_airduct_rectangular_01', f, 37, 3, 0, { y: 0.6, scale: 0.8, cull: false });
+    this.prop('metal_trash_can', f, 35, 18.6, Math.PI);
+    this.prop('utility_box_01', f, 30, 18.8, Math.PI, { scale: 1.4 }); this.prop('portable_generator', f, 32.5, 18.6, 0.3);
+    for (let i = 0; i < 12; i++) this.decalFloor(i % 3 ? DECAL.puddle : DECAL.stain, f, 29 + this.r() * 12, 1 + this.r() * 18, 1 + this.r() * 3, 1 + this.r() * 3, this.r() * 6);
     this.anchors.waters.push({ floor: f, x0: 20, x1: 30, z0: 8, z1: 14, roof: true });
     // 結局：水塔下的輪椅
     this.prop('wheelchair_01', f, 30.8, 7.4, Math.PI / 2 + 0.3, { cull: false });
@@ -1508,6 +1511,7 @@ export class HospitalBuilder {
     this.slabs();
     this.floorB1(); this.floor1(); this.floor2(); this.floor3(); this.floor4(); this.floor5(); this.floor6(); this.roof();
     this.surfaces();
+    this.anchors.exterior = new Exterior(this).build();
     this.validateDecals();
     const meshes = this.kit.finalize(this.ctx.kitMats, this.ctx.groups);
     this.ctx.decals.build(this.ctx.groups);

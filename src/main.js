@@ -29,7 +29,9 @@ const MODELS = [
   'hanging_industrial_lamp', 'industrial_pastic_container', 'industrial_wall_lamp', 'korean_public_payphone_01', 'metal_tool_chest', 'multi_cleaner_5_litre', 'old_tyre', 'painted_wooden_cabinet',
   'painted_wooden_nightstand', 'plastic_broom', 'plastic_crate_01', 'plastic_jerrycan', 'portable_generator', 'power_box_01', 'propane_tank', 'side_table_01', 'standing_chalkboard_01',
   'steel_frame_shelves_02', 'street_rat', 'television_02', 'tool_cart', 'trashbag', 'utility_box_01', 'vintage_microwave', 'vintage_radio_transceiver', 'vintage_suitcase', 'vintage_wooden_drawer_01',
-  'wall_clock', 'wooden_ladder'];
+  'wall_clock', 'wooden_ladder',
+  // 外場
+  'dead_tree_trunk_02', 'dead_tree_trunk', 'shrub_03', 'shrub_04', 'weed_plant_02', 'nettle_plant', 'dry_branches_medium_01', 'large_iron_gate', 'street_lamp_01', 'water_manhole_cover', 'concrete_road_barrier_02', 'tree_stump_01'];
 
 class Game {
   constructor() {
@@ -207,7 +209,10 @@ class Game {
     this.groups = Array.from({ length: LEVELS }, () => { const g = new THREE.Group(); scene.add(g); return g; });
     this.outside = new THREE.Group(); scene.add(this.outside);
     this.hemi = new THREE.HemisphereLight(0x2a3748, 0x0c0a08, 0.25); scene.add(this.hemi);
-    this.moon = new THREE.DirectionalLight(0x8fa6d8, 0.0); this.moon.position.set(-30, 60, -40); scene.add(this.moon);
+    this.moon = new THREE.DirectionalLight(0x8fa6d8, 0.0); this.moon.position.set(-6, 52, -48); scene.add(this.moon);
+    this.moon.target.position.set(24, 0, 3); scene.add(this.moon.target);
+    { const sc = this.moon.shadow.camera; sc.left = -50; sc.right = 50; sc.top = 50; sc.bottom = -50; sc.near = 10; sc.far = 140; this.moon.shadow.mapSize.set(2048, 2048); this.moon.shadow.bias = -0.0006; this.moon.shadow.normalBias = 0.04; }
+    this.moon.castShadow = this.quality.tex === '2k' && this.quality.shadows;
     this.eventLight = new THREE.PointLight(0xcfe0ff, 0, 7, 2); scene.add(this.eventLight);
     this.flash = new FlashlightRig(scene, this.camera, this.quality);
     this.controller = new FirstPersonController(this.camera, this.world, $('c'));
@@ -244,7 +249,8 @@ class Game {
       const p = this.controller.pos.clone(); p.y += 0.05;
       this.audio.footstep(p, this.atmo.inWater(this.controller.pos, this.floor) ? 'water' : 'concrete', run);
     };
-    this.controller.teleport(17.5, FH, 2.0, Math.PI);
+    // 開場：站在鐵門內的停車場，面向整棟醫院
+    this.controller.teleport(17.5, FH - 0.13, -27, Math.PI);
     this.bindInput();
   }
 
@@ -288,10 +294,11 @@ class Game {
     if (IS_MOBILE) { document.documentElement.requestFullscreen?.().catch(() => {}); screen.orientation?.lock?.('landscape').catch(() => {}); }
     else $('c').requestPointerLock?.();
     this.startTime = performance.now();
-    this.hud.objective(OBJECTIVES.start);
+    this.hud.objective(OBJECTIVES.outside);
     this.hud.floorLabel(1);
+    this.outdoor = true; this.updateVisibility();
     setTimeout(() => this.hud.subtitle('……聖瑪麗醫院。', 3), 1200);
-    this.audio.setZone(1, false);
+    this.audio.setZone(1, true);
   }
 
   setPause(on) {
@@ -336,6 +343,8 @@ class Game {
     if (e === 'crawled' && !this.flags.crawled) { this.flags.crawled = true; this.hud.objective(OBJECTIVES.crawled); }
     if (e === 'blocked') { this.hud.subtitle(this.floor === 1 ? '塌了……只能往下。' : '上不去了。', 2.2); if (this.floor === 1 && !this.flags.goB1) { this.flags.goB1 = true; this.hud.objective(OBJECTIVES.goB1); } }
     if (e === 'corridorBlocked') this.hud.subtitle('過不去……', 1.8);
+    if (e === 'frontBoarded') this.hud.subtitle('釘死了……繞過去看看。', 2.4);
+    if (e === 'enteredHospital' && !this.flags.entered) { this.flags.entered = true; this.hud.objective(OBJECTIVES.start); }
     if (e === 'gateLocked') this.hud.subtitle('鎖死了。', 1.8);
     if (e === 'shutterStuck') this.hud.subtitle('鏽死了。', 1.8);
     
@@ -387,20 +396,29 @@ class Game {
   updateVisibility(force) {
     const f = this.floor;
     this.groups.forEach((g, i) => { g.visible = Math.abs(i - f) <= 1 || (i === ROOF && f >= ROOF - 1); });
-    this.outside.visible = f === 1 || f === ROOF;
-    const roof = f === ROOF;
-    this.moon.intensity = roof ? 0.55 : 0.0;
-    this.R.scene.backgroundIntensity = roof ? 0.13 : 0.06;
-    this.R.scene.fog.density = roof ? 0.028 : 0.055;
-    this.R.scene.environmentIntensity = roof ? 0.45 : 0.3;
+    this.outside.visible = f >= 1; // 從樓上窗戶也看得到外場
+    const out = this.outdoor && f >= 1 && f < ROOF;
+    // 在室外（地面或陽台）：只畫所在樓層，其他樓層由外牆皮與窗內暗面代替
+    if (out) this.groups.forEach((g, i) => { g.visible = i === f; });
+    const roof = f === ROOF || out;
+    this.moon.intensity = out ? 1.5 : roof ? 0.55 : 0.0;
+    this.hemi.intensity = out ? 0.55 : 0.25;
+    // 月光陰影：桌機固定開（避免切換時重編 shader），只在室外更新陰影圖
+    this.moon.shadow.autoUpdate = out && this.moon.castShadow;
+    this.R.scene.backgroundIntensity = out ? 0.16 : roof ? 0.13 : 0.06;
+    this.R.scene.fog.density = out ? 0.02 : roof ? 0.028 : 0.055;
+    this.R.scene.environmentIntensity = out ? 0.5 : roof ? 0.45 : 0.3;
   }
 
   tick(dt, t) {
     if (this.state === 'playing' || this.state === 'ending') {
       this.controller.update(dt, t);
       const nf = Math.max(0, Math.min(ROOF, Math.floor((this.controller.pos.y + 0.6) / FH)));
+      const cp = this.controller.pos, od = nf >= 1 && nf < ROOF && (cp.x < -0.3 || cp.x > 48.3 || cp.z < -0.3 || cp.z > 20.3);
+      if (od !== !!this.outdoor && nf === this.floor) { this.outdoor = od; this.updateVisibility(); this.audio.setZone(nf, od); }
+      this.anchors.exterior?.update(dt, this.camera.position, nf);
       if (nf !== this.floor) {
-        this.floor = nf; this.updateVisibility(); this.hud.floorLabel(nf); this.audio.setZone(nf, nf === ROOF);
+        this.floor = nf; this.outdoor = nf >= 1 && nf < ROOF && (cp.x < -0.3 || cp.x > 48.3 || cp.z < -0.3 || cp.z > 20.3); this.updateVisibility(); this.hud.floorLabel(nf); this.audio.setZone(nf, nf === ROOF || this.outdoor);
         const key = 'fl' + nf;
         if (!this.flags[key] && OBJECTIVES.floors[nf]) { this.flags[key] = true; this.hud.objective(OBJECTIVES.floors[nf]); }
       }

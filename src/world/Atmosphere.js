@@ -121,6 +121,11 @@ export class Atmosphere {
         if (c < 1.4) { k = Math.random() < 0.45 ? 1 : 0.05; if (k > 0.5 && Math.random() < 0.08) this.g.audio.ctx && this.g.audio.buzz(s.pos, 0.15); }
         else if (c < 3.2) k = 0.85 + Math.random() * 0.15;
         else k = 0;
+      } else if (s.mode === 'sodium') {
+        // 老舊鈉燈：大多亮著，偶爾閃兩下
+        s.cycle = (s.cycle ?? 0) + dt;
+        const c = s.cycle % 6.5;
+        k = c < 0.6 ? (Math.random() < 0.5 ? 1 : 0.08) : 0.88 + Math.random() * 0.06;
       } else if (s.mode === 'monitor') k = 0.6 + 0.4 * Math.sin(t * 3.1) * Math.sin(t * 0.7) + (Math.random() < 0.03 ? -0.6 : 0);
       else if (s.mode === 'on') k = 1;
       else k = s.level ?? 0;

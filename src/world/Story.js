@@ -15,6 +15,7 @@ export const FINAL_NOTE = { title: '輪椅上的紙條', body: '謝謝你一路�
 
 export const OBJECTIVES = {
   start: '往深處走',
+  outside: '找路進去',
   crawled: '找樓梯',
   goB1: '往地下室',
   garbage: '找另一座樓梯',

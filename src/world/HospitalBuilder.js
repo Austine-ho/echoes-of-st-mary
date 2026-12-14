@@ -119,6 +119,20 @@ export class HospitalBuilder {
     this.solid(floor, x + dx * 0.05, z + dz * 0.05, Math.abs(dz) * 0.72 + Math.abs(dx) * 0.2, Math.abs(dx) * 0.72 + Math.abs(dz) * 0.2, 1.3);
     this.bakeLights.push({ floor, kind: 'point', p: [x + dx * 0.1, floor * FH + 1.4, z + dz * 0.1], power: 1.6, color: [1.0, 0.07, 0.03] });
   }
+  /** 地上的電池提燈（暖黃，烘焙成主要光源之一） */
+  lantern(floor, x, z) {
+    const g = new THREE.Group();
+    const body = new THREE.MeshStandardMaterial({ color: 0x3a3a36, roughness: 0.6, metalness: 0.5 });
+    const base = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.08, 0.1, 14), body); base.position.y = 0.05;
+    const glass = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.12, 14), new THREE.MeshStandardMaterial({ color: 0xffe2b0, emissive: 0xffa85a, emissiveIntensity: 2.2, roughness: 0.3 }));
+    glass.position.y = 0.16;
+    const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.07, 0.04, 14), body); cap.position.y = 0.24;
+    const handle = new THREE.Mesh(new THREE.TorusGeometry(0.05, 0.006, 6, 16, Math.PI), body); handle.position.y = 0.26;
+    g.add(base, glass, cap, handle);
+    g.traverse((o) => { if (o.isMesh) o.castShadow = false; });
+    this.add(floor, g, x, 0, z, 0, false);
+    this.bakeLights.push({ floor, kind: 'point', p: [x, floor * FH + 0.2, z], power: 18, color: [1.0, 0.6, 0.28] });
+  }
   bakePoint(floor, x, y, z, power, color) { this.bakeLights.push({ floor, kind: 'point', p: [x, floor * FH + y, z], power, color }); }
   lightSpot(floor, x, y, z, color, intensity, mode = 'flicker', dist = 8) {
     const s = { floor, pos: new THREE.Vector3(x, floor * FH + y, z), color: new THREE.Color(color), intensity, mode, dist, level: mode === 'off' ? 0 : 1 };
@@ -1414,6 +1428,17 @@ export class HospitalBuilder {
         { z: 11.5, side: -1, x0: 0.1, x1: 41.9, gaps: [...gaps(c.north), [3, 3.4]] },
       ]);
       S.floorEdges(f, [{ z: 8.5, side: 1, x0: 0, x1: 42 }, { z: 11.5, side: -1, x0: 0, x1: 42 }]);
+      // 遠方暖光：每層兩間房裡留著一盞電池提燈，暖光從門口灑到走廊（烘焙進光照）
+      const lr = (k) => ((Math.sin(f * 91.7 + k * 13.1) * 43758.5) % 1 + 1) % 1;
+      const cand = [...c.south.filter((rm) => rm.door != null).map((rm) => [rm, -1]), ...c.north.filter((rm) => rm.door != null).map((rm) => [rm, 1])];
+      const picks = new Set();
+      while (picks.size < Math.min(2, cand.length)) picks.add(Math.floor(lr(picks.size + 1 + picks.size * 7) * cand.length + picks.size) % cand.length);
+      for (const i of picks) {
+        const [rm, side] = cand[i];
+        // 放在走廊靠牆、門口旁邊（關著的門會擋光，放房內照不到走廊）
+        const lx = rm.door + (rm.door > 21 ? -1.1 : 1.1), lz = side < 0 ? 8.5 + 0.28 : 11.5 - 0.28;
+        this.lantern(f, lx, lz);
+      }
       S.hangingSign(f, 13, 10, SIGNS[f], Math.PI / 2);
       S.hangingSign(f, 35, 10, SIGNS[f], -Math.PI / 2);
     }

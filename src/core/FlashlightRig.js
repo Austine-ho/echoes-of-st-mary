@@ -91,7 +91,7 @@ export class FlashlightRig {
   constructor(scene, camera, quality) {
     this.scene = scene; this.camera = camera; this.quality = quality;
     this.on = true; this.focus = 0; this.flickerT = 0; this.dead = 0;
-    this.baseIntensity = 420; this.baseAngle = 0.64;
+    this.baseIntensity = 340; this.baseAngle = 0.64;
     this.holder = new THREE.Object3D(); // 手持位置，延遲跟隨鏡頭
     this.handOffset = [0.18, -0.2, -0.15];
     scene.add(this.holder);

@@ -24,7 +24,7 @@ export function makeMats2(M, B) {
   const green = paint(0x2f4a35, 0.7);
   const stainless = new THREE.MeshStandardMaterial({ color: 0x9a9d9e, metalness: 0.9, roughness: 0.38, roughnessMap: grime });
   const porcelain = new THREE.MeshStandardMaterial({ color: 0xd9d6cc, roughness: 0.18, metalness: 0 });
-  const sheet = new THREE.MeshStandardMaterial({ color: 0xc4c0b2, roughness: 0.88, side: THREE.DoubleSide, normalMap: M.carpet?.normalMap, normalScale: new THREE.Vector2(0.35, 0.35) });
+  const sheet = new THREE.MeshStandardMaterial({ color: 0x8f8a7d, roughness: 0.92, side: THREE.DoubleSide, normalMap: M.carpet?.normalMap, normalScale: new THREE.Vector2(0.35, 0.35) });
   const bag = new THREE.MeshStandardMaterial({ color: 0x0b0c0d, roughness: 0.28, metalness: 0 });
   const redBin = paint(0x7a1710, 0.5), yellowBin = paint(0x9a7a12, 0.5);
   const mattress = new THREE.MeshStandardMaterial({ color: 0x6f6a55, roughness: 0.75, normalMap: M.carpet?.normalMap, map: M.carpet?.map });

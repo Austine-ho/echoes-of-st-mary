@@ -1,5 +1,6 @@
 // 遊戲主循環與狀態管理（Title / Exploring / Interacting / Ending）
 import * as THREE from 'three';
+import { wearScene } from './core/Wear.js';
 import { ReflectionProbe } from './core/ReflectionProbe.js';
 import { getQuality, setQuality, IS_MOBILE } from './core/Quality.js';
 import { RealisticRenderer } from './core/RealisticRenderer.js';
@@ -51,33 +52,35 @@ class Game {
     const A = (this.assets = new Assets(this.R.renderer, this.quality, (v) => this.hud.progress(v * 0.92, `載入素材 ${Math.round(v * 100)}%`)));
     // 建築 PBR 材質（Poly Haven 4 通道：Albedo / Normal / AO-Roughness-Metal）
     const kM = (this.kM = {
-      wallA: A.pbr('mold_plaster', { key: 'wallA', color: 0xa3a99d }),
-      wallB: A.pbr('peeling_paint_teal', { key: 'wallB', color: 0xffffff }),
-      wallC: A.pbr('worn_cracked_plaster', { key: 'wallC', color: 0xb8b4aa, repeat: 1.8, normal: 0.7 }),
-      tile: A.pbr('rounded_square_tiled_wall', { key: 'tile', env: 1.6 }),
+      wallA: A.pbr('wall_paint_green', { key: 'wallA', color: 0xc4c8c0, repeat: 1.5 }),
+      wallB: A.pbr('wall_tile_teal', { key: 'wallB', color: 0xc8cccc, repeat: 2.5, env: 1.4 }),
+      wallC: A.pbr('wall_paint_cream', { key: 'wallC', color: 0xc2beb4, repeat: 1.5 }),
+      tile: A.pbr('wall_tile_white', { key: 'tile', env: 1.6, color: 0xc8c6c0, repeat: 2 }),
       tileWall: null,
       paper: A.pbr('decrepit_wallpaper', { key: 'paper' }),
       pad: A.pbr('dirty_carpet', { key: 'pad', color: 0xbdb29a, normal: 1.5 }),
-      floorLobby: A.pbr('marble_tiles', { key: 'floorLobby', env: 1.5, color: 0xbfbab0 }),
-      floorLino: A.pbr('checker_vinyl', { key: 'floorLino', env: 1.0, color: 0xa9a69c }),
-      floorTile: A.pbr('worn_tile_floor', { key: 'floorTile', env: 1.3 }),
-      floorBath: A.pbr('dirty_tiles', { key: 'floorBath', env: 1.6 }),
-      floorConc: A.pbr('concrete_floor_worn_001', { key: 'floorConc' }),
+      floorLobby: A.pbr('floor_terrazzo', { key: 'floorLobby', env: 1.5, color: 0xb0aca4, repeat: 2.25 }),
+      floorLino: A.pbr('floor_checker', { key: 'floorLino', env: 1.0, color: 0xa09d95 }),
+      floorTile: A.pbr('floor_tile_ward', { key: 'floorTile', env: 1.3, color: 0xbcb8b0 }),
+      floorBath: A.pbr('floor_hex_bath', { key: 'floorBath', env: 1.6, color: 0xb8b6b0, repeat: 2 }),
+      floorConc: A.pbr('floor_concrete_garage', { key: 'floorConc', repeat: 0.7 }),
       stair: A.pbr('concrete_floor_worn_001', { key: 'stair', color: 0xa8a49c }),
       roof: A.pbr('concrete_floor_worn_001', { key: 'roof', color: 0x5f5d58 }),
-      ceiling: A.pbr('ceiling_tiles', { key: 'ceiling', color: 0xd8d6cf, metal: true, metalness: 1 }),
-      frame: A.pbr('rusty_metal_02', { key: 'frame', metal: true, color: 0x8d9690 }),
+      ceiling: A.pbr('ceiling_tile', { key: 'ceiling', color: 0xc8c6c0, repeat: 2.5 }),
+      frame: A.pbr('metal_white_rust', { key: 'frame', color: 0xb8bab6, normal: 0.8 }),
       shutter: A.pbr('painted_metal_shutter', { key: 'shutter', metal: true }),
-      rustyK: A.pbr('rusty_metal_02', { key: 'rustyK', metal: true }),
+      rustyK: A.pbr('metal_rust', { key: 'rustyK' }),
       steelShelf: A.pbr('painted_metal_shutter', { key: 'steelShelf', metal: true, color: 0xcfd2d0 }),
-      wood: A.pbr('wood_peeling_paint_weathered', { key: 'wood' }),
+      wood: A.pbr('wood_door_paint', { key: 'wood', color: 0xc0c0bc }),
       debris: A.pbr('concrete_debris', { key: 'debris' }),
-      ground: A.pbr('concrete_floor_worn_001', { key: 'ground', color: 0x55524c }),
-      conc: A.pbr('concrete_floor_worn_001', { key: 'conc', color: 0x8c8981 }),
+      ground: A.pbr('floor_concrete_garage', { key: 'ground', color: 0x77746e, repeat: 0.7 }),
+      conc: A.pbr('wall_concrete_raw', { key: 'conc', color: 0xa8a59e, repeat: 1.5 }),
       concCeil: A.pbr('concrete_floor_worn_001', { key: 'concCeil', color: 0x6e6c66 }),
       lineW: A.pbr('concrete_floor_worn_001', { key: 'lineW', color: 0xd8d2bc }),
     });
     kM.tileWall = kM.tile;
+    // 磨損種類：建築面 0、金屬 1、油漆木頭 2（其餘道具 3）
+    for (const [k, m] of Object.entries(kM)) m.userData.wear = ['frame', 'shutter', 'rustyK', 'steelShelf'].includes(k) ? 1 : k === 'wood' ? 2 : k === 'debris' ? 3 : 0;
     // 道具用（不含頂點色）的材質
     this.M = { door: kM.wood.clone(), rusty: kM.rustyK.clone(), rustyPaint: kM.frame.clone(), wood: kM.wood.clone(), debris: kM.debris.clone(), ceiling: kM.ceiling.clone(), carpet: kM.pad.clone() };
     this.M.door.color = new THREE.Color(0xa9b5ab);
@@ -96,6 +99,7 @@ class Game {
       const man = await fetch(import.meta.env.BASE_URL + 'baked/manifest.json').then((r) => (r.ok ? r.json() : {})).catch(() => ({}));
       for (const [f, name] of Object.entries(man)) await this.applyBake(+f, name).catch((e) => console.warn('bake skipped', f, e));
     }
+    wearScene(this.scene, this.quality.key === 'mobile' || this.quality.key === 'low', [this.flash.hand]);
     this.hud.progress(0.98, '編譯著色器');
     await new Promise((r) => setTimeout(r, 30));
     // 預先編譯所有樓層的 shader，避免進入新樓層時卡頓
@@ -406,7 +410,7 @@ class Game {
       const dir = new THREE.Vector3(0, 0, -1).applyQuaternion(this.flash.holder.quaternion);
       const hit = this.world.raycast(this.flash.holder.position, dir, 12);
       // 近距離自動壓光（模擬相機自動曝光，避免貼牆時光斑過曝）
-      const nearK = THREE.MathUtils.clamp((hit - 0.25) / 2.0, 0.22, 1);
+      const nearK = THREE.MathUtils.clamp(Math.pow(Math.max(0, hit - 0.2) / 3.4, 1.5), 0.1, 1);
       this.flash.nearK = (this.flash.nearK ?? 1) + (nearK - (this.flash.nearK ?? 1)) * (1 - Math.exp(-dt * 8));
       this.flash.spot.intensity *= this.flash.nearK;
       this.flash.bounce.position.copy(this.flash.holder.position).addScaledVector(dir, Math.max(0.3, hit - 0.35));

@@ -287,5 +287,23 @@ export class SpatialAudioEngine {
   }
   click() { if (!this.ctx) return; const t = this.ctx.currentTime, out = this.flat(0.5, 0); this.burst(out, t, 0.02, 0.6, 'bandpass', 2500, 2); this.tone(out, 1900, t, 0.02, 0.1, 'square'); }
   paper() { const t = this.ctx.currentTime, out = this.flat(0.6, 0.1); for (let i = 0; i < 5; i++) this.burst(out, t + i * 0.05, 0.06, 0.25, 'highpass', 2500 + Math.random() * 2500); }
+  /** 監視器警報嗶聲 */
+  beep(pos) { if (!this.ctx) return; const t = this.ctx.currentTime, out = this.spatial(pos, { ref: 1.2, rolloff: 1.2, wet: 0.6 }); this.tone(out, 1046, t, 0.13, 0.22, 'square'); this.tone(out, 1046, t + 0.18, 0.13, 0.22, 'square'); }
+  /** 劃火柴 */
+  match() { if (!this.ctx) return; const t = this.ctx.currentTime, out = this.flat(0.6, 0.2); this.burst(out, t, 0.12, 0.5, 'highpass', 3200); this.burst(out, t + 0.08, 0.5, 0.2, 'bandpass', 600, 0.7); }
+  /** 吹熄 */
+  blowOut() { if (!this.ctx) return; const t = this.ctx.currentTime, out = this.flat(0.5, 0.6); this.burst(out, t, 0.45, 0.35, 'bandpass', 420, 0.8); }
+  /** 尖叫：pos 為空時貼臉（驚嚇） */
+  scream(pos, vol = 1) {
+    if (!this.ctx) return;
+    const C = this.ctx, t = C.currentTime, out = pos ? this.spatial(pos, { ref: 3, rolloff: 0.8, wet: 1.5 }) : this.flat(vol, 0.5);
+    for (const [f0, f1, det] of [[540, 1350, 0], [560, 1420, 7], [1080, 2600, -5]]) {
+      const o = C.createOscillator(), g = C.createGain(), fl = this.filt('bandpass', 1600, 1.2);
+      o.type = 'sawtooth'; o.detune.value = det * 10; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + 0.25); o.frequency.exponentialRampToValueAtTime(f0 * 1.4, t + 1.3);
+      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.22 * vol, t + 0.05); g.gain.exponentialRampToValueAtTime(0.0001, t + 1.4);
+      o.connect(fl).connect(g).connect(out); o.start(t); o.stop(t + 1.5);
+    }
+    this.burst(out, t, 1.1, 0.5 * vol, 'bandpass', 2200, 0.8);
+  }
   heartbeat(n = 6) { const t = this.ctx.currentTime, out = this.flat(0.9, 0); for (let i = 0; i < n; i++) { this.tone(out, 52, t + i * 0.75, 0.12, 0.6, 'sine', 38); this.tone(out, 48, t + i * 0.75 + 0.22, 0.12, 0.45, 'sine', 35); } }
 }

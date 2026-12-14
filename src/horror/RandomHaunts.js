@@ -134,7 +134,7 @@ export class RandomHaunts {
     if (this._v.dot(this._w) < Math.cos(maxAng)) return false;
     return this.g.world.raycast(cam.position, this._v, dist) > dist - 0.35;
   }
-  canFire() { const d = this.dir; return this.cool <= 0 && !this.ghostCtx && !this.app?.ghost && !d.busy() && d.cool < 14; }
+  canFire() { const d = this.dir; return this.cool <= 0 && !this.g.tasks?.busy() && !this.ghostCtx && !this.app?.ghost && !d.busy() && d.cool < 14; }
   fired(i, cool = [22, 40]) { this.cool = rnd(cool[0], cool[1]); this.dir.cool = Math.max(this.dir.cool, 9); this.dir.mark(i); this.log.push(i); }
   roomDir(d) { return d.axis === 'x' ? new THREE.Vector3(0, 0, d.into) : new THREE.Vector3(d.into, 0, 0); }
   once(key) { if (this.floorDone.has(key)) return false; this.floorDone.set(key, 1); return true; }

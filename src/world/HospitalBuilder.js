@@ -11,6 +11,7 @@ import * as Q from './ProcProps2.js';
 import BOUNDS from './modelBounds.json';
 import { SurfaceDetail } from './SurfaceDetail.js';
 import { Exterior } from './Exterior.js';
+import { buildTasks } from './TaskBuilder.js';
 
 const W = 48, D = 20;
 const SE = [42, 48, 14.5, 20], SW = [0, 6, 14.5, 20];
@@ -2059,6 +2060,7 @@ export class HospitalBuilder {
     this.anchors.extOpen = this.extOpen || [];
     this.validateDecals();
     this.settleNotes();
+    this.anchors.tasks = buildTasks(this);
     // 隨機靈異的點位（每次遊玩用 Math.random 重新挑選；被挑中的物件會受保護、不參與靜態合併）
     const curt = [], bodies = [], usable = [], swings = [], radios = [], beds = [];
     this.ctx.groups.forEach((g, f) => g.traverse((o) => {

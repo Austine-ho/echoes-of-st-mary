@@ -21,6 +21,7 @@ import { ParanormalDirector, EVENT_NAMES } from './horror/ParanormalDirector.js'
 import { RandomHaunts } from './horror/RandomHaunts.js';
 import { MinimalHUD } from './ui/MinimalHUD.js';
 import { NOTES, FINAL_NOTE, OBJECTIVES } from './world/Story.js';
+import { Tasks } from './world/Tasks.js';
 
 const $ = (id) => document.getElementById(id);
 const MODELS = [
@@ -290,6 +291,7 @@ class Game {
     this.director = new ParanormalDirector(this, anchors);
     this.omens = new AmbientOmens(this);
     this.haunts = new RandomHaunts(this, anchors);
+    this.tasks = new Tasks(this, anchors.tasks);
     // 互動：病歷、結局、資訊
     for (const it of this.interact.items) {
       if (it.type === 'note') it.action = () => this.readNote(it);
@@ -406,7 +408,7 @@ class Game {
   pressE() {
     if (this.state !== 'playing') return;
     if (this.hud.noteOpen) { this.closeNote(); return; }
-    if (this.controller.script) return;
+    if (this.controller.script || this.tasks?.scare) return;
     const fast = this.controller.run || Math.hypot(this.controller.joy.x, this.controller.joy.y) > 0.9;
     const it = this.interact.current;
     if (it?.cond && !it.cond(this.controller.pos)) return;
@@ -445,7 +447,7 @@ class Game {
     if (e === 'shutterStuck') this.hud.subtitle('鏽死了。', 1.8);
     
     if (e === 'crawledB1' && !this.flags.crawledB1) { this.flags.crawledB1 = true; this.hud.objective(OBJECTIVES.garbage); }
-    if (e === 'key') { this.hud.subtitle('拿到頂樓的鑰匙了。', 3); this.hud.objective(OBJECTIVES.gotKey); this.audio.click(); }
+    if (e === 'key') { this.tasks.keyTaken(); this.hud.subtitle('拿到頂樓的鑰匙了。', 3); this.hud.objective(OBJECTIVES.gotKey); this.audio.click(); }
     if (e === 'roof') { this.hud.objective(OBJECTIVES.roof); this.hud.subtitle('……風。', 2); }
   }
 
@@ -540,6 +542,7 @@ class Game {
       this.director.update(dt, t);
       this.omens.update(dt);
       this.haunts.update(dt, t);
+      this.tasks.update(dt, t);
       this.atmo.update(dt, t, this.floor, this.camera.position);
       this.audio.updateListener(this.camera);
       this.audio.tick(t, this.camera.position);

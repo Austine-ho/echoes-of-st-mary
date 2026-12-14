@@ -1,0 +1,208 @@
+// 樓層任務＋追人的鬼
+// 每層（2F～6F）有一件事要做，畫面上方顯示目前任務；做完後往上的鐵柵門自己打開，
+// 同時白衣女人從背後出現、一路追過來（穿牆），要跑上樓梯才甩得掉。被抓到：近距離驚嚇 → 黑畫面 → 回到本層樓梯口。
+import * as THREE from 'three';
+import { FH } from './BuildKit.js';
+import { UP_SIDE, sideX } from './TaskBuilder.js';
+
+const $ = (id) => document.getElementById(id);
+const carry = (s, unit) => (s.carry ? `（手上 ${s.carry} ${unit}）` : '');
+const TEXT = {
+  2: (s) => `找回小雨的布偶，放回她的病床　${s.placed}/3${carry(s, '隻')}`,
+  3: (s) => `找到保險絲，裝回走廊東邊的配電箱　${s.placed}/2${carry(s, '個')}`,
+  4: (s) => `關掉一直在響的監視器　${s.placed}/3`,
+  5: (s) => `找到蠟燭，拿到休息室點起來　${s.placed}/3${carry(s, '根')}`,
+  6: () => '到院長室找頂樓的鑰匙',
+};
+const OPPOSITE = { E: 'W', W: 'E' };
+
+export class Tasks {
+  constructor(game, T) {
+    this.g = game; this.T = T; this.s = {}; this.chase = null; this.text = '';
+    for (const f of Object.keys(T.floors)) this.s[f] = { carry: 0, placed: 0, done: false, caught: 0, escaped: false };
+    for (const [f, spec] of Object.entries(T.floors)) {
+      for (const it of spec.items) it.action = () => (spec.kind === 'switch' ? this.switchOff(+f, it) : this.pick(+f, it));
+      if (spec.deposit) spec.deposit.action = () => this.deposit(+f);
+    }
+    for (const [f, gt] of Object.entries(T.gates)) gt.info.action = () => this.gateLocked(+f);
+    this.beepT = 0;
+  }
+
+  busy() { return !!this.chase || !!this.scare; }
+
+  // ---------- 任務 ----------
+  pick(f, it) {
+    const s = this.s[f], spec = this.T.floors[f];
+    it.enabled = false; it.mesh.visible = false; s.carry++;
+    spec.deposit.enabled = true;
+    this.g.audio.cloth(); this.g.controller.impulse(0.05);
+    this.refresh(true);
+  }
+  deposit(f) {
+    const s = this.s[f], spec = this.T.floors[f], g = this.g;
+    if (s.carry <= 0) return;
+    s.carry--;
+    const obj = spec.placed[s.placed]; obj.visible = true;
+    if (f === 5) { obj.userData.flame.visible = true; g.audio.match?.(); }
+    else if (f === 3) { g.audio.click(); g.audio.buzz(spec.boxPos, 0.4); }
+    else g.audio.cloth();
+    s.placed++;
+    if (!s.carry) spec.deposit.enabled = false;
+    this.refresh(true);
+    if (s.placed >= spec.n) this.complete(f);
+  }
+  switchOff(f, it) {
+    const s = this.s[f];
+    it.enabled = false; it.off = true; it.screen.emissiveIntensity = 0; it.screen.emissive.setHex(0x000000);
+    this.g.audio.click(); s.placed++;
+    this.refresh(true);
+    if (s.placed >= this.T.floors[f].n) this.complete(f);
+  }
+  /** 6F 拿到鑰匙時由 main 呼叫 */
+  keyTaken() { this.s[6].placed = 1; this.complete(6); }
+
+  complete(f) {
+    const s = this.s[f], g = this.g, spec = this.T.floors[f];
+    if (s.done) return;
+    s.done = true; this.refresh(true);
+    let delay = 1.6;
+    if (f === 2) { g.audio.whisperSwell(spec.deposit.pos); delay = 2.2; }
+    if (f === 3) { g.flash.flicker(1.8); g.audio.spark?.(spec.boxPos); delay = 2.0; }
+    if (f === 4) { delay = 2.6; }
+    if (f === 5) { // 蠟燭一根一根被吹熄
+      spec.placed.forEach((c, i) => setTimeout(() => { c.userData.flame.visible = false; g.audio.blowOut?.(); }, 1400 + i * 350));
+      setTimeout(() => g.audio.whisperSwell(spec.tablePos), 1200);
+      delay = 2.8;
+    }
+    setTimeout(() => { if (f !== 6) this.unlock(f); this.startChase(f); }, delay * 1000);
+  }
+
+  unlock(f) {
+    const gt = this.T.gates[f]; if (!gt || gt.target) return;
+    gt.target = 1; gt.info.enabled = false; gt.dropT = 0;
+    const b = gt.box; b.minY = b.maxY = -1000; this.g.world.rehash?.(b);
+    const p = new THREE.Vector3(sideX(gt.side, 44.5), f * FH + 1, 14.35);
+    this.g.audio.crash(p, 'metal'); setTimeout(() => this.g.audio.doorCreak(p, 2.2), 500);
+  }
+  gateLocked(f) {
+    const gt = this.T.gates[f];
+    this.g.audio.doorRattle(gt.info.pos); this.g.controller.impulse(0.12);
+    this.refresh(true);
+  }
+
+  /** 畫面上方的任務文字 */
+  refresh(pulse) {
+    const g = this.g, f = g.floor, s = this.s[f];
+    let t = '';
+    if (this.chase && !this.scare) t = '快逃！跑上樓梯';
+    else if (s && !s.done) t = TEXT[f](s);
+    else if (s && s.done && f < 6 && !this.chase) t = '上樓';
+    else if (s && s.done && f === 6) t = '上頂樓';
+    if (g.outdoor || g.state !== 'playing') t = '';
+    if (t !== this.text || pulse) {
+      const el = $('task'); this.text = t;
+      $('task-text').textContent = t; el.classList.toggle('on', !!t);
+      if (pulse && t) { el.classList.remove('pulse'); void el.offsetWidth; el.classList.add('pulse'); }
+    }
+  }
+
+  // ---------- 追人的鬼 ----------
+  startChase(f) {
+    const g = this.g;
+    if (g.floor !== f || this.chase || g.state === 'ending') { this.s[f].escaped = true; this.refresh(); return; }
+    const map = g.haunts?.app?.ghostMaps?.[1] || g.haunts?.app?.ghostMaps?.[0];
+    const mat = new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false, fog: true, opacity: 0, color: 0xb4bab6 });
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(0.95, 1.9), mat);
+    const p = this.spawnPos(f); m.position.set(p.x, f * FH + 1.0, p.z); g.scene.add(m);
+    this.chase = { f, m, t: 0, beat: 0, wh: 1.5 };
+    g.audio.sting(1); g.audio.scream?.(m.position, 0.6); g.flash.flicker(1.2); g.controller.impulse(0.5);
+    this.refresh(true);
+  }
+  spawnPos(f) {
+    const cp = this.g.controller.pos, gx = sideX(UP_SIDE[f], 43.5), dir = Math.sign(cp.x - gx) || -1, arr = OPPOSITE[UP_SIDE[f]];
+    const cands = [
+      new THREE.Vector2(THREE.MathUtils.clamp(cp.x + dir * 9.5, 1, 47), 10),
+      new THREE.Vector2(sideX(arr, 46.5), 18.6), new THREE.Vector2(sideX(arr, 43.5), 18.6), new THREE.Vector2(sideX(arr, 45), 10),
+    ];
+    const d = (c) => Math.hypot(c.x - cp.x, c.y - cp.z);
+    const ok = cands.find((c) => d(c) >= 7.5) || cands.sort((a, b) => d(b) - d(a))[0];
+    return { x: ok.x, z: ok.y };
+  }
+  endChase(how) {
+    const C = this.chase; if (!C) return;
+    const g = this.g;
+    if (how === 'escaped') { this.s[C.f].escaped = true; g.audio.tinnitus(1.6); g.flash.flicker(0.6); }
+    C.m.removeFromParent(); C.m.geometry.dispose(); C.m.material.dispose();
+    this.chase = null; this.refresh(true);
+  }
+  checkpoint(f) {
+    const arr = OPPOSITE[UP_SIDE[f]];
+    return { x: sideX(arr, 46.5), y: f * FH, z: 13.0, yaw: 0 };
+  }
+  jumpscare() {
+    const C = this.chase, g = this.g, f = C.f;
+    this.endChase('caught'); this.scare = true;
+    const s = this.s[f]; s.caught++;
+    g.controller.enabled = false; g.controller.impulse(1.2);
+    g.audio.scream?.(null, 1.2); g.audio.sting(1.2);
+    $('jump').classList.add('on');
+    setTimeout(() => { g.hud.fade(true); }, 900);
+    setTimeout(() => {
+      $('jump').classList.remove('on');
+      const c = this.checkpoint(f); g.controller.teleport(c.x, c.y, c.z, c.yaw); g.flash.on = true; g.hud.battery(true);
+    }, 1700);
+    setTimeout(() => {
+      g.hud.fade(false); this.scare = false;
+      if (g.state === 'playing') g.controller.enabled = !g.hud.noteOpen;
+      this.refresh(true);
+      s.escaped = true; // 被抓到一次就放過你（回到樓梯口重新走過去）
+    }, 2600);
+  }
+
+  update(dt, t) {
+    const g = this.g;
+    // 鐵柵門
+    for (const gt of Object.values(this.T.gates)) {
+      if (!gt.target || gt.open >= 0.999) continue;
+      gt.open = Math.min(1, gt.open + dt * 0.55);
+      gt.pivot.rotation.y = gt.s * (1 - Math.pow(1 - gt.open, 2)) * 1.7;
+      gt.dropT += dt; gt.chain.position.y = Math.max(0.05, 1.05 - gt.dropT * gt.dropT * 4.9); gt.chain.rotation.z = Math.min(1.2, gt.dropT * 3);
+    }
+    // 4F 監視器警報聲（玩家在 4F 才響）
+    if (g.floor === 4 && !this.s[4].done) {
+      this.beepT -= dt;
+      if (this.beepT <= 0) { this.beepT = 0.9; this.T.floors[4].items.forEach((it, i) => { if (!it.off) setTimeout(() => g.audio.beep?.(it.pos), i * 230); }); }
+      const on = (t * 1.1) % 1 < 0.5;
+      for (const it of this.T.floors[4].items) if (!it.off) it.screen.emissiveIntensity = on ? 1.6 : 0.5;
+    }
+    // 任務物品與放置點的微光（只在本層、任務未完成時）
+    const sp = this.T.floors[g.floor], st = this.s[g.floor];
+    if (sp && !st.done) {
+      const k = 0.18 + 0.16 * Math.sin(t * 2.6);
+      for (const it of sp.items) if (it.glint && it.enabled) it.glint.material.opacity = k;
+      if (sp.deposit) { sp.deposit.glintObj ||= (() => { const o = this.T.glint(new THREE.Group(), 0, 0.8); o.parent.position.copy(sp.deposit.pos); g.scene.add(o.parent); return o; })(); sp.deposit.glintObj.visible = sp.deposit.enabled; sp.deposit.glintObj.material.opacity = k * 1.3; }
+    } else if (sp?.deposit?.glintObj) sp.deposit.glintObj.visible = false;
+    // 換樓層時更新任務文字
+    if (this.lastFloor !== g.floor || this.lastOut !== g.outdoor) { this.lastFloor = g.floor; this.lastOut = g.outdoor; this.refresh(true); }
+    // 追逐
+    const C = this.chase;
+    if (!C) return;
+    C.t += dt;
+    const m = C.m, cam = g.camera.position, cp = g.controller.pos;
+    m.lookAt(cam.x, m.position.y, cam.z);
+    m.material.opacity = Math.min(0.95, C.t / 0.8) * (Math.random() < 0.04 ? 0.3 : 1);
+    m.position.y = C.f * FH + 1.0 + Math.sin(C.t * 2.2) * 0.04;
+    const to = new THREE.Vector2(cp.x - m.position.x, cp.z - m.position.z), d = to.length();
+    if (C.t > 1.1) {
+      const sp = Math.min(2.6, 1.3 + (C.t - 1.1) * 0.55) + (d > 12 ? 0.6 : 0);
+      to.normalize(); m.position.x += to.x * sp * dt; m.position.z += to.y * sp * dt;
+    }
+    C.beat -= dt; if (C.beat <= 0) { g.audio.heartbeat(1); C.beat = d < 5 ? 0.5 : 0.75; }
+    C.wh -= dt; if (C.wh <= 0) { g.audio.whisperSwell(m.position); C.wh = 2 + Math.random() * 1.5; }
+    if (d < 6 && Math.random() < dt * 2) g.flash.flicker(0.2);
+    // 跑上樓梯（或離開這層）就甩掉；太久也放過
+    const up = cp.y > C.f * FH + 0.9 || cp.y < C.f * FH - 0.6 || g.floor !== C.f;
+    if (up || C.t > 45 || g.state === 'ending') { this.endChase('escaped'); return; }
+    if (d < 0.75) this.jumpscare();
+  }
+}

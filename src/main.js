@@ -18,6 +18,7 @@ import { FH } from './world/BuildKit.js';
 import { makeBasicMats } from './world/ProcProps.js';
 import { AmbientOmens } from './horror/AmbientOmens.js';
 import { ParanormalDirector, EVENT_NAMES } from './horror/ParanormalDirector.js';
+import { RandomHaunts } from './horror/RandomHaunts.js';
 import { MinimalHUD } from './ui/MinimalHUD.js';
 import { NOTES, FINAL_NOTE, OBJECTIVES } from './world/Story.js';
 
@@ -288,6 +289,7 @@ class Game {
     this.atmo = new Atmosphere(this, anchors);
     this.director = new ParanormalDirector(this, anchors);
     this.omens = new AmbientOmens(this);
+    this.haunts = new RandomHaunts(this, anchors);
     // 互動：病歷、結局、資訊
     for (const it of this.interact.items) {
       if (it.type === 'note') it.action = () => this.readNote(it);
@@ -537,6 +539,7 @@ class Game {
       this.cullT -= dt; if (this.cullT <= 0) { this.cullT = 0.2; this.cullProps(); }
       this.director.update(dt, t);
       this.omens.update(dt);
+      this.haunts.update(dt, t);
       this.atmo.update(dt, t, this.floor, this.camera.position);
       this.audio.updateListener(this.camera);
       this.audio.tick(t, this.camera.position);

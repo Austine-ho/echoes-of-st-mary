@@ -4,7 +4,10 @@ import { GhostClothEntity } from './GhostClothEntity.js';
 import { GlassSilhouette, PropDrop, PhoneEvent, CRTEvent, Knocker } from './ScriptedScares.js';
 import { FH } from '../world/BuildKit.js';
 
-export const EVENT_NAMES = ['白衣飄浮靈體', '毛玻璃白影', '開門瞬間消散', '身後物體墜落', '門後敲門聲', '斷線電話鈴響', 'CRT 電視自啟'];
+export const EVENT_NAMES = ['白衣飄浮靈體', '毛玻璃白影', '開門瞬間消散', '身後物體墜落', '門後敲門聲', '斷線電話鈴響', 'CRT 電視自啟',
+  // 隨機靈異（RandomHaunts）
+  '窗內白衣人影', '漂浮後掉落的東西', '亮著燈的房間', '滾下樓梯的東西', '窗外白影閃過', '自己打開的門', '身後甩上的門', '自己在動的物品', '白布下的空床', '遠處跑過的白影', '無風飄動的簾子', '手電筒熄滅',
+  '點燃的蠟燭', '燃著的香', '鼓起的棉被', '櫃子裡的東西', '自己打開的收音機', '鬼火', '具現化的鬼'];
 
 export class ParanormalDirector {
   constructor(game, anchors) {
@@ -13,9 +16,14 @@ export class ParanormalDirector {
     this.ghost = new GhostClothEntity(scene);
     this.silhouette = new GlassSilhouette(scene);
     this.eventLight = game.eventLight;
-    this.drops = anchors.drops.map((d) => new PropDrop(d, audio));
+    // 每次遊玩隨機：只有部分地點會出事（最後的天台靈體一定保留）
+    anchors.ghostSpots = anchors.ghostSpots.filter((s) => s.final || Math.random() < 0.65);
+    this.drops = anchors.drops.filter(() => Math.random() < 0.75).map((d) => new PropDrop(d, audio));
     this.phones = anchors.phones.map((p) => new PhoneEvent(p, audio));
+    this.phones.forEach((ph) => { ph.skip = Math.random() < 0.3; ph.wait = 10 + Math.random() * 35; });
     this.tvs = anchors.tvs.map((t) => new CRTEvent(t, audio, this.eventLight));
+    // 電視：一半「走近才自己打開」，一半「遠遠就聽到在播，走近就關掉」
+    this.tvs.forEach((tv) => { tv.mode = Math.random() < 0.5 ? 'near' : 'playing'; });
     this.knockers = anchors.knockDoors.map((d) => new Knocker(d, audio));
     this.cool = 12; this.witnessed = new Set(); this.floorTime = 0; this.lastFloor = 0;
     this.ghostSpotDone = new Set(); this.glassDone = new Set(); this.dissolveFloors = new Set(); this.phoneFloors = new Set();
@@ -31,7 +39,7 @@ export class ParanormalDirector {
 
   mark(i) { if (!this.witnessed.has(i)) { this.witnessed.add(i); } }
   ready() { return this.cool <= 0 && !this.busy(); }
-  busy() { return this.ghostCtx || this.tvs.some((t) => t.state === 'on'); }
+  busy() { return this.ghostCtx || this.tvs.some((t) => t.state === 'on' && t.dur < 999); }
   spend(c = 22) { this.cool = c + Math.random() * 14; }
 
   onDoorOpen(door) {
@@ -101,15 +109,22 @@ export class ParanormalDirector {
     }
 
     // ---- 事件 6：斷線電話 ----
-    if (this.ready() && this.floorTime > 18 && !this.phoneFloors.has(floor)) {
-      const ph = this.phones.find((x) => x.a.floor === floor && !x.done);
+    if (this.ready() && !this.phoneFloors.has(floor)) {
+      const ph = this.phones.find((x) => x.a.floor === floor && !x.done && !x.skip && this.floorTime > x.wait);
       if (ph && ph.a.pos.distanceTo(cam.position) > 7) { this.phoneFloors.add(floor); ph.ring(); this.mark(5); this.spend(30); g.hud.subtitle('……遠處傳來電話鈴聲', 3); }
     }
 
     // ---- 事件 7：CRT 電視 ----
     for (const tv of this.tvs) {
-      if (tv.a.floor !== floor || tv.state !== 'off') continue;
+      if (tv.a.floor !== floor) continue;
       const d = tv.a.pos.distanceTo(cam.position);
+      if (tv.mode === 'playing') {
+        // 遠遠就聽到電視在播雜訊，一走近（或照到）就啪一聲關掉
+        if (tv.state === 'off' && d > 6 && d < 18 && this.floorTime > 2 && !this.ghostCtx) { tv.turnOn(9999); this.mark(6); }
+        else if (tv.state === 'on' && tv.dur > 999 && (d < 2.8 || (d < 9 && g.flash.illuminates(tv.a.pos, 10)))) { tv.dur = tv.t + 0.2; g.controller.impulse(0.3); this.spend(16); }
+        continue;
+      }
+      if (tv.state !== 'off') continue;
       if (d < 4.2 && this.cool < 10 && !this.ghostCtx) { tv.turnOn(3.2); this.mark(6); this.spend(20); g.controller.impulse(0.3); }
     }
   }

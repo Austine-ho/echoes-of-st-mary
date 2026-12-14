@@ -67,6 +67,7 @@ export function lockers(X, B, n = 5, seed = 1) {
     for (let k = 0; k < 4; k++) piv.add(box(0.2, 0.012, 0.004, B.rubber, (w - 0.02) / 2, 1.5 + k * 0.035, 0.012));
     piv.add(box(0.025, 0.1, 0.02, B.chrome, w - 0.06, 1.0, 0.02));
     if (open) piv.rotation.y = -(0.5 + r() * 1.4);
+    piv.userData.swing = { open: -1.7, c: [(w - 0.02) / 2, 1.0, 0.05], label: '打開置物櫃' };
     g.add(piv);
   }
   return g;
@@ -117,6 +118,7 @@ export function fridge(X, B, ajar = 0) {
   piv.add(rbox(0.7, 0.52, 0.06, 0.03, X.cream, 0.35, 1.37, 0.03));
   piv.add(box(0.03, 0.3, 0.04, B.chrome, 0.64, 0.95, 0.08));
   piv.rotation.y = -ajar;
+  piv.userData.swing = { open: -1.6, c: [0.35, 0.95, 0.06], label: '打開冰箱' };
   return g;
 }
 
@@ -177,6 +179,7 @@ export function coveredBody(X, mat, seed = 0.5, y = 0) {
   }
   geo.computeVertexNormals();
   const m = mesh(geo, mat, 0, y + 0.02, 0); m.receiveShadow = true;
+  m.userData.body = mat === X.sheet ? 'sheet' : 'bag';
   return m;
 }
 
@@ -333,6 +336,7 @@ export function screenPartition(X, B, seed = 1) {
     const c = mesh(new THREE.PlaneGeometry(0.56, 1.35), B.curtain, 0, 1.0, 0); c.castShadow = true; p.add(c);
     g.add(p);
   }
+  g.userData.screen = true;
   return g;
 }
 
@@ -428,7 +432,8 @@ export function mattress(X, seed = 1) {
   { const geo = new RoundedBoxGeometry(0.86, 0.14, 1.9, 3, 0.05), p = geo.attributes.position;
     for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i); if (y > 0) p.setY(i, y - 0.03 * Math.exp(-(x * x) / 0.08 - ((z + 0.2) ** 2) / 0.4) + 0.006 * Math.cos(x * 22) * Math.cos(z * 11)); }
     geo.computeVertexNormals(); g.add(mesh(geo, X.mattress, 0, 0.07, 0)); }
-  if (r() < 0.7) { const s = coveredBody(X, X.sheet, r(), 0.0); s.scale.set(1.1, 0.25, 0.9); s.position.y = 0.13; g.add(s); }
+  if (r() < 0.7) { const s = coveredBody(X, X.sheet, r(), 0.0); s.scale.set(1.1, 0.25, 0.9); s.position.y = 0.13; s.userData.body = 'flat'; g.add(s); }
+  g.userData.mattress = true;
   return g;
 }
 

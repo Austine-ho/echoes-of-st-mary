@@ -17,6 +17,8 @@ const SE = [42, 48, 14.5, 20], SW = [0, 6, 14.5, 20];
 export const LEVELS = 8, ROOF = 7;
 export const FLOOR_NAMES = ['B1 地下停車場', '1F 門診大廳', '2F 住院病房', '3F 手術部', '4F 加護病房', '5F 員工區', '6F 精神科', 'RF 頂樓'];
 
+// 隨機靈異「自己在動的物品」：每個這類道具被挑中的機率
+const USABLE = { wheelchair_01: 0.6, metal_stool_01: 0.5, SchoolChair_01: 0.25, plastic_monobloc_chair_01: 0.05, dining_chair_02: 0.2, tool_cart: 0.4, industrial_storage_cart: 0.4 };
 function rng(seed) { let s = seed; return () => (s = (s * 16807) % 2147483647) / 2147483647; }
 
 export class HospitalBuilder {
@@ -25,7 +27,7 @@ export class HospitalBuilder {
     this.kit = new BuildKit(ctx.world);
     this.r = rng(1234);
     this.X = Q.makeMats2(ctx.M, ctx.B);
-    this.anchors = { tvs: [], phones: [], ghostSpots: [], drops: [], glassDoors: [], knockDoors: [], dissolveDoors: [], lights: [], waters: [], moon: [], vend: [], screens: [] };
+    this.anchors = { tvs: [], phones: [], ghostSpots: [], drops: [], glassDoors: [], knockDoors: [], dissolveDoors: [], lights: [], waters: [], moon: [], vend: [], screens: [], stairs: [] };
     this.doors = {};
     this.bakeLights = [];
     this.decalChecks = [];
@@ -43,6 +45,8 @@ export class HospitalBuilder {
     m.rotation.y = rotY;
     if (o.tilt) { m.rotation.z = o.tilt[0]; m.rotation.x = o.tilt[1]; }
     m.userData.cull = o.cull ?? true;
+    if (USABLE[name] && Math.random() < USABLE[name]) m.userData.usable = name;
+    if (name === 'vintage_radio_transceiver') m.userData.radio = true; // 隨機靈異：自己在動的物品（每次遊玩隨機挑）
     this.ctx.groups[floor].add(m);
     const b = BOUNDS[name];
     if (b && o.collide !== false) {
@@ -252,6 +256,8 @@ export class HospitalBuilder {
   stairs(f, side, mode = 'open', dress = {}) {
     const w = this.ctx.world, y0 = f * FH, half = FH / 2, steps = 12, run = 3.5 / steps, rise = half / steps;
     const X = (x) => (side === 'E' ? x : W - x);
+    // 隨機靈異：東西從樓梯滾下來（從平台沿第一段樓梯滾到本層）
+    if (f <= 6) this.anchors.stairs.push({ floor: f, side, bottom: new THREE.Vector3(X(43.5), y0, 14.3), top: new THREE.Vector3(X(43.5), y0 + half, 18.9) });
     const bx = (mat, xa, xb, ya, yb, za, zb, o) => { const a = X(xa), b = X(xb); this.kit.box(f, mat, Math.min(a, b), Math.max(a, b), ya, yb, za, zb, o); };
     const so = { solid: false, ray: true, uv: 1.2, grime: false, tint: 0.7 };
     for (let i = 0; i < steps; i++) {
@@ -1570,7 +1576,26 @@ export class HospitalBuilder {
     this.floorB1(); this.floor1(); this.floor2(); this.floor3(); this.floor4(); this.floor5(); this.floor6(); this.roof();
     this.surfaces();
     this.anchors.exterior = new Exterior(this).build();
+    this.anchors.extOpen = this.extOpen || [];
     this.validateDecals();
+    // 隨機靈異的點位（每次遊玩用 Math.random 重新挑選；被挑中的物件會受保護、不參與靜態合併）
+    const curt = [], bodies = [], usable = [], swings = [], radios = [], beds = [];
+    this.ctx.groups.forEach((g, f) => g.traverse((o) => {
+      if (o.userData.curtain || o.userData.screen) curt.push({ floor: f, obj: o, kind: o.userData.curtain ? 'curtain' : 'screen' });
+      if (o.userData.body === 'sheet') bodies.push({ floor: f, obj: o });
+      if (o.userData.usable) usable.push({ floor: f, obj: o, name: o.userData.usable });
+      if (o.userData.swing) swings.push({ floor: f, obj: o });
+      if (o.userData.radio) radios.push({ floor: f, obj: o });
+      if (o.userData.mattress && f <= 6 && Math.abs(o.rotation.x) < 0.01) beds.push({ floor: f, obj: o, x: o.position.x, y: o.position.y, z: o.position.z, ry: o.rotation.y });
+    }));
+    this.anchors.curtains = curt.filter(() => Math.random() < 0.4);
+    this.anchors.bodies = bodies.filter(() => Math.random() < 0.5); // 只挑一半，減少不能合併的物件
+    this.anchors.usable = usable;
+    // 可互動的櫃門（置物櫃每組最多挑兩扇、冰箱一半）與收音機；床（鼓起的棉被用）
+    const perGroup = new Map();
+    this.anchors.swings = swings.filter((s) => { const k = s.obj.parent; const n = perGroup.get(k) || 0; if (n >= 2 || Math.random() > 0.45) return false; perGroup.set(k, n + 1); return true; });
+    this.anchors.radios = radios;
+    this.anchors.beds = beds;
     const meshes = this.kit.finalize(this.ctx.kitMats, this.ctx.groups);
     this.ctx.decals.build(this.ctx.groups);
     return { meshes, anchors: this.anchors, doors: this.doors, bakeLights: this.bakeLights };

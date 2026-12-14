@@ -148,6 +148,7 @@ export function curtain(B, w, h) {
   const m = mesh(geo, B.curtain); m.position.y = h / 2;
   const g = new THREE.Group(); g.add(m);
   g.add(mesh(cyl(0.012, 0.012, w, 6).rotateZ(Math.PI / 2), B.chrome, 0, h + 0.03, 0));
+  g.userData.curtain = true; m.userData.h = h;
   return g;
 }
 

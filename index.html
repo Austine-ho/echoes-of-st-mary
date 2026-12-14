@@ -46,16 +46,17 @@
   #hud { position: fixed; inset: 0; z-index: 10; pointer-events: none; }
   #crosshair { position: absolute; left: 50%; top: 50%; width: 4px; height: 4px; margin: -2px 0 0 -2px; border-radius: 50%; background: rgba(255,255,255,.7); transition: all .18s; box-shadow: 0 0 4px rgba(0,0,0,.8); }
   #crosshair.active { width: 14px; height: 14px; margin: -7px 0 0 -7px; background: transparent; border: 1.5px solid rgba(255,255,255,.85); }
-  #prompt { position: absolute; left: 50%; top: calc(50% + 22px); transform: translateX(-50%); display: flex; align-items: center; gap: 8px; opacity: 0; transition: opacity .2s; font-size: 14px; letter-spacing: .12em; text-shadow: 0 1px 4px #000; white-space: nowrap; }
-  #prompt.on { opacity: .95; }
+  #prompt { position: absolute; left: 50%; top: calc(50% + 20px); transform: translateX(-50%); display: flex; align-items: center; gap: 6px; opacity: 0; transition: opacity .25s; font-size: 12px; letter-spacing: .12em; color: rgba(255,255,255,.7); text-shadow: 0 1px 4px #000; white-space: nowrap; }
+  #prompt.on { opacity: .8; }
+  body.mobile #prompt-text { display: none; }
   #prompt svg { width: 18px; height: 18px; stroke: #fff; fill: none; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
-  #objective { position: absolute; left: max(18px, env(safe-area-inset-left)); top: 54px; font-size: 13px; letter-spacing: .1em; color: rgba(232,228,218,.75); text-shadow: 0 1px 3px #000; max-width: 60vw; }
-  #objective.flash { animation: obj 4s ease; }
-  @keyframes obj { 0% { opacity: 0; transform: translateY(-6px); } 10% { opacity: 1; transform: none; color: #fff; } 70% { color: #fff; } 100% { color: rgba(232,228,218,.75); } }
-  #subtitle { position: absolute; left: 50%; bottom: 16vh; transform: translateX(-50%); font-size: 16px; letter-spacing: .1em; padding: 6px 14px; background: rgba(0,0,0,.45); opacity: 0; transition: opacity .5s; text-align: center; max-width: 86vw; }
+  #objective { position: absolute; left: max(18px, env(safe-area-inset-left)); top: 40px; font-size: 12px; letter-spacing: .12em; color: rgba(232,228,218,.8); text-shadow: 0 1px 3px #000; max-width: 52vw; opacity: 0; }
+  #objective.flash { animation: obj 5s ease forwards; }
+  @keyframes obj { 0% { opacity: 0; } 12% { opacity: .85; } 70% { opacity: .85; } 100% { opacity: 0; } }
+  #subtitle { position: absolute; left: 50%; bottom: 9vh; transform: translateX(-50%); font-size: 14px; letter-spacing: .1em; padding: 4px 10px; color: rgba(240,236,226,.88); text-shadow: 0 1px 4px #000, 0 0 10px #000; opacity: 0; transition: opacity .8s; text-align: center; max-width: 80vw; }
   #subtitle.on { opacity: 1; }
   /* Body-Cam 疊層 */
-  #cam { position: absolute; inset: 14px; font-family: "SF Mono", Menlo, Consolas, monospace; font-size: 12px; color: rgba(255,255,255,.78); text-shadow: 0 0 3px rgba(0,0,0,.9); letter-spacing: .08em; }
+  #cam { position: absolute; inset: 14px; font-family: "SF Mono", Menlo, Consolas, monospace; font-size: 11px; color: rgba(255,255,255,.55); text-shadow: 0 0 3px rgba(0,0,0,.9); letter-spacing: .08em; }
   #cam .tl { position: absolute; left: max(4px, env(safe-area-inset-left)); top: 0; }
   #cam .tr { position: absolute; right: max(4px, env(safe-area-inset-right)); top: 0; text-align: right; line-height: 1.6; }
   #cam .rec::before { content: ''; display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: var(--red); margin-right: 7px; animation: blink 1.2s steps(2) infinite; vertical-align: 0; }
@@ -75,15 +76,20 @@
   /* 手機控制 */
   .mbtn { display: none; }
   body.mobile .mbtn { display: flex; }
-  #joy-base { position: absolute; width: 120px; height: 120px; margin: -60px 0 0 -60px; border-radius: 50%; border: 1.5px solid rgba(255,255,255,.18); background: rgba(255,255,255,.03); left: 18vw; top: 72vh; opacity: .5; transition: opacity .2s; pointer-events: none; }
-  #joy-base.active { opacity: 1; }
+  #joy-base { position: absolute; width: 120px; height: 120px; margin: -60px 0 0 -60px; border-radius: 50%; border: 1.5px solid rgba(255,255,255,.18); background: rgba(255,255,255,.03); left: 18vw; top: 72vh; opacity: 0; transition: opacity .25s; pointer-events: none; }
+  #joy-base.active { opacity: .7; }
   #joy-knob { position: absolute; left: 50%; top: 50%; width: 50px; height: 50px; margin: -25px 0 0 -25px; border-radius: 50%; background: rgba(255,255,255,.22); }
   .rbtn { position: absolute; pointer-events: auto; border-radius: 50%; border: 1.5px solid rgba(255,255,255,.35); background: rgba(10,10,10,.35); color: #fff; align-items: center; justify-content: center; font-size: 15px; letter-spacing: .05em; backdrop-filter: blur(2px); }
-  #btn-e { right: calc(26px + env(safe-area-inset-right)); bottom: calc(110px + env(safe-area-inset-bottom)); width: 76px; height: 76px; opacity: .35; flex-direction: column; font-size: 20px; transition: .2s; }
-  #btn-e.on { opacity: 1; border-color: #fff; background: rgba(40,40,40,.55); }
-  #btn-e-label { font-size: 9px; opacity: .8; margin-top: 2px; max-width: 70px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-  #btn-f { right: calc(118px + env(safe-area-inset-right)); bottom: calc(40px + env(safe-area-inset-bottom)); width: 58px; height: 58px; }
-  #btn-p { right: calc(14px + env(safe-area-inset-right)); top: 64px; width: 40px; height: 40px; font-size: 14px; }
+  /* 互動鈕：只有能互動時才淡入，平常完全不擋畫面 */
+  #btn-e { right: calc(22vw + env(safe-area-inset-right)); top: calc(50% + 34px); width: 58px; height: 58px; opacity: 0; pointer-events: none; transform: scale(.8); transition: opacity .25s, transform .25s; }
+  #btn-e.on { opacity: .9; pointer-events: auto; transform: none; background: rgba(20,20,20,.35); }
+  #btn-e svg { width: 24px; height: 24px; stroke: #fff; fill: none; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+  #btn-e-label { display: none; }
+  /* 手電筒與暫停：縮小放在上緣 */
+  #btn-f { right: calc(60px + env(safe-area-inset-right)); top: 34px; width: 36px; height: 36px; opacity: .55; }
+  #btn-f svg { width: 18px; height: 18px; stroke: #fff; fill: none; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+  #btn-f.off { opacity: .3; }
+  #btn-p { right: calc(14px + env(safe-area-inset-right)); top: 34px; width: 36px; height: 36px; font-size: 12px; opacity: .55; }
   body:not(.mobile) #btn-p { display: flex; }
   /* 病歷 */
   #note { position: fixed; inset: 0; z-index: 30; display: flex; align-items: center; justify-content: center; background: rgba(0,0,0,.6); opacity: 0; pointer-events: none; transition: opacity .35s; }
@@ -128,15 +134,15 @@
 <div id="hud" class="hidden">
   <div id="cam">
     <div class="tl rec">REC <span id="cam-time"></span></div>
-    <div class="tr"><span id="cam-floor"></span><br><span id="cam-light">燈 ●</span></div>
+    <div class="tr"><span id="cam-floor"></span><span id="cam-light" style="display:none"></span></div>
   </div>
   <div id="objective"></div>
   <div id="crosshair"></div>
   <div id="prompt"><svg id="prompt-icon" viewBox="0 0 24 24"></svg><span id="prompt-text"></span></div>
   <div id="subtitle"></div>
   <div id="joy-base" class="mbtn"><div id="joy-knob"></div></div>
-  <div id="btn-e" class="rbtn mbtn">E<span id="btn-e-label"></span></div>
-  <div id="btn-f" class="rbtn mbtn">燈</div>
+  <div id="btn-e" class="rbtn mbtn"><svg id="btn-e-icon" viewBox="0 0 24 24"></svg><span id="btn-e-label"></span></div>
+  <div id="btn-f" class="rbtn mbtn"><svg viewBox="0 0 24 24"><path d="M9 2h6v5l-1.5 3v11h-3V10L9 7z M12 13v3"/></svg></div>
   <div id="btn-p" class="rbtn mbtn">Ⅱ</div>
 </div>
 

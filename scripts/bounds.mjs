@@ -6,8 +6,8 @@ import fs from 'node:fs';
 await MeshoptDecoder.ready;
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.decoder': MeshoptDecoder });
 const out = {};
-for (const f of fs.readdirSync('public/models')) {
-  const doc = await io.read('public/models/' + f);
+for (const f of fs.readdirSync('public/props')) {
+  const doc = await io.read('public/props/' + f);
   const scene = doc.getRoot().getDefaultScene() || doc.getRoot().listScenes()[0];
   const b = getBounds(scene);
   const r = (v) => v.map((x) => +x.toFixed(2));

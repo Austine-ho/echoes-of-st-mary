@@ -9,7 +9,7 @@ import { FirstPersonController } from './core/FirstPersonController.js';
 import { SpatialAudioEngine } from './core/SpatialAudioEngine.js';
 import { CollisionWorld } from './world/Collision.js';
 import { DecalPopulator } from './world/DecalPopulator.js';
-import { HospitalBuilder } from './world/HospitalBuilder.js';
+import { HospitalBuilder, LEVELS, ROOF } from './world/HospitalBuilder.js';
 import { InteractionManager } from './world/InteractionManager.js';
 import { Atmosphere } from './world/Atmosphere.js';
 import { FH } from './world/BuildKit.js';
@@ -19,10 +19,16 @@ import { MinimalHUD } from './ui/MinimalHUD.js';
 import { NOTES, FINAL_NOTE, OBJECTIVES } from './world/Story.js';
 
 const $ = (id) => document.getElementById(id);
-const MODELS = ['hand_flashlight', 'wheelchair_01', 'old_bed_frame', 'Television_01', 'metal_office_desk', 'medical_box', 'WetFloorSign_01', 'drawer_cabinet', 'steel_frame_shelves_01', 'industrial_storage_cart',
-  'vintage_crutches_01', 'vintage_cabinet_01', 'metal_trash_can', 'cardboard_box_01', 'old_gas_mask', 'clipboard', 'chemistry_set', 'vintage_microscope', 'SchoolChair_01', 'plastic_monobloc_chair_01',
-  'ceiling_fan', 'security_camera_01', 'korean_fire_extinguisher_01', 'binder_notebook', 'wooden_crate_01', 'metal_stool_01', 'modular_airduct_rectangular_01', 'vintage_telephone_wall_clock',
-  'office_notepads', 'worn_metal_rack', 'wooden_bookshelf_worn', 'rollershutter_door'];
+const MODELS = [
+  'hand_flashlight', 'wheelchair_01', 'old_bed_frame', 'Television_01', 'metal_office_desk', 'medical_box', 'WetFloorSign_01', 'drawer_cabinet', 'steel_frame_shelves_01', 'industrial_storage_cart',
+  'vintage_crutches_01', 'vintage_cabinet_01', 'metal_trash_can', 'cardboard_box_01', 'old_gas_mask', 'clipboard', 'chemistry_set', 'vintage_microscope', 'SchoolChair_01',
+  'plastic_monobloc_chair_01', 'ceiling_fan', 'security_camera_01', 'korean_fire_extinguisher_01', 'binder_notebook', 'wooden_crate_01', 'metal_stool_01', 'modular_airduct_rectangular_01',
+  'vintage_telephone_wall_clock', 'office_notepads', 'worn_metal_rack', 'wooden_bookshelf_worn', 'rollershutter_door', 'ArmChair_01', 'Barrel_01', 'Barrel_02', 'ClassicNightstand_01',
+  'CoffeeTable_01', 'Shelf_01', 'Sofa_01', 'WoodenTable_01', 'bleach_bottle', 'concrete_road_barrier', 'covered_car', 'desk_lamp_arm_01', 'dining_chair_02', 'electric_stove', 'hand_truck',
+  'hanging_industrial_lamp', 'industrial_pastic_container', 'industrial_wall_lamp', 'korean_public_payphone_01', 'metal_tool_chest', 'multi_cleaner_5_litre', 'old_tyre', 'painted_wooden_cabinet',
+  'painted_wooden_nightstand', 'plastic_broom', 'plastic_crate_01', 'plastic_jerrycan', 'portable_generator', 'power_box_01', 'propane_tank', 'side_table_01', 'standing_chalkboard_01',
+  'steel_frame_shelves_02', 'street_rat', 'television_02', 'tool_cart', 'trashbag', 'utility_box_01', 'vintage_microwave', 'vintage_radio_transceiver', 'vintage_suitcase', 'vintage_wooden_drawer_01',
+  'wall_clock', 'wooden_ladder'];
 
 class Game {
   constructor() {
@@ -37,7 +43,7 @@ class Game {
     this.scene = this.R.scene; this.camera = this.R.camera;
     this.audio = new SpatialAudioEngine();
     this.world = new CollisionWorld();
-    this.state = 'title'; this.floor = 0; this.found = new Set(); this.flags = {};
+    this.state = 'title'; this.floor = 1; this.found = new Set(); this.flags = {};
     this.load().catch((e) => { console.error(e); this.hud.progress(1, '載入失敗：' + e.message); });
   }
 
@@ -67,6 +73,9 @@ class Game {
       wood: A.pbr('wood_peeling_paint_weathered', { key: 'wood' }),
       debris: A.pbr('concrete_debris', { key: 'debris' }),
       ground: A.pbr('concrete_floor_worn_001', { key: 'ground', color: 0x55524c }),
+      conc: A.pbr('concrete_floor_worn_001', { key: 'conc', color: 0x8c8981 }),
+      concCeil: A.pbr('concrete_floor_worn_001', { key: 'concCeil', color: 0x6e6c66 }),
+      lineW: A.pbr('concrete_floor_worn_001', { key: 'lineW', color: 0xd8d2bc }),
     });
     kM.tileWall = kM.tile;
     // 道具用（不含頂點色）的材質
@@ -82,7 +91,11 @@ class Game {
     await new Promise((r) => setTimeout(r, 30));
     this.setupScene(envHdr, skyHdr);
     if (A.models.hand_flashlight) this.flash.attachHand(A.models.hand_flashlight);
-    if (!new URLSearchParams(location.search).has('nobake')) await this.applyBake(1, 'f2').catch((e) => console.warn('bake skipped', e));
+    if (!new URLSearchParams(location.search).has('nobake')) {
+      // 各樓層烘焙光照清單（baked/manifest.json：{ "2": "L2", ... }）
+      const man = await fetch(import.meta.env.BASE_URL + 'baked/manifest.json').then((r) => (r.ok ? r.json() : {})).catch(() => ({}));
+      for (const [f, name] of Object.entries(man)) await this.applyBake(+f, name).catch((e) => console.warn('bake skipped', f, e));
+    }
     this.hud.progress(0.98, '編譯著色器');
     await new Promise((r) => setTimeout(r, 30));
     // 預先編譯所有樓層的 shader，避免進入新樓層時卡頓
@@ -131,25 +144,28 @@ class Game {
       this.groups[f].add(mesh); n++;
     });
     if (n) old.forEach((o) => this.groups[f].remove(o));
-    this.baked = { f, info, n, mats: Object.values(cache) };
+    (this.baked = this.baked || {})[f] = { info, n, mats: Object.values(cache) };
     // 走廊濕地板：盒狀投影反射探針
     if (cache.floorLino) {
       const y = f * FH;
-      this.probe = new ReflectionProbe(this.R.renderer, this.scene, {
+      const probe = new ReflectionProbe(this.R.renderer, this.scene, {
         pos: new THREE.Vector3(21, y + 1.4, 10), min: new THREE.Vector3(0, y - 0.05, 8.5), max: new THREE.Vector3(42, y + 3.3, 11.5),
         size: this.quality.tex === '2k' ? 256 : 128,
       });
-      cache.floorLino.roughness = 0.35; this.probe.apply(cache.floorLino, 0.7, 12);
-      this.probe.floor = f; this.probe.mats = [cache.floorLino];
+      cache.floorLino.roughness = 0.35; probe.apply(cache.floorLino, 0.7, 12);
+      probe.floor = f; probe.mats = [cache.floorLino];
+      (this.probes = this.probes || []).push(probe);
     }
   }
 
   /** 拍攝反射探針：只顯示該層、關掉手電筒，隱藏使用探針的地板避免回饋迴圈 */
   captureProbe() {
-    const pr = this.probe; if (!pr) return;
+    for (const pr of this.probes || []) this.captureOne(pr);
+  }
+  captureOne(pr) {
     const vis = this.groups.map((g) => g.visible);
     this.groups.forEach((g, i) => (g.visible = i === pr.floor));
-    const hide = [this.flash.cone, this.flash.dust];
+    const hide = [this.flash.cone, this.flash.dust, this.flash.beam, this.flash.glow, this.flash.hand].filter(Boolean);
     this.groups[pr.floor].traverse((o) => { if (o.isMesh && pr.mats.includes(o.material)) hide.push(o); });
     const I = this.flash.spot.intensity, bI = this.flash.bounce.intensity; this.flash.spot.intensity = 0; this.flash.bounce.intensity = 0;
     pr.capture(hide);
@@ -176,7 +192,7 @@ class Game {
     for (const d of Object.values(this.doors)) if (d.floor === f) blk(d.leaf, 'blk_door');
     const glb = await new GLTFExporter().parseAsync(root, { binary: true });
     const b64 = btoa(new Uint8Array(glb).reduce((a, c) => a + String.fromCharCode(c), ''));
-    return { b64, mats };
+    return { b64, mats, lights: this.bakeLights.filter((l) => l.floor === f) };
   }
 
   setupScene(envHdr, skyHdr) {
@@ -184,7 +200,7 @@ class Game {
     this.R.setEnvironment(envHdr, 0.3);
     this.skyTex = skyHdr;
     this.R.setBackground(skyHdr, 0.06);
-    this.groups = [0, 1, 2, 3, 4].map(() => { const g = new THREE.Group(); scene.add(g); return g; });
+    this.groups = Array.from({ length: LEVELS }, () => { const g = new THREE.Group(); scene.add(g); return g; });
     this.outside = new THREE.Group(); scene.add(this.outside);
     this.hemi = new THREE.HemisphereLight(0x2a3748, 0x0c0a08, 0.25); scene.add(this.hemi);
     this.moon = new THREE.DirectionalLight(0x8fa6d8, 0.0); this.moon.position.set(-30, 60, -40); scene.add(this.moon);
@@ -204,8 +220,15 @@ class Game {
       kM: new Proxy(this.kM, { get: (t, k) => this.propM[k] || t[k] }), // 程序道具（無頂點色）
       onEvent: (e) => this.onEvent(e), crawl: (o) => this.crawl(o), climb: (o) => this.climb(o),
     };
-    const { anchors, doors } = new HospitalBuilder(ctx).build();
+    const { anchors, doors, bakeLights } = new HospitalBuilder(ctx).build();
+    this.bakeLights = bakeLights;
     this.anchors = anchors; this.doors = doors;
+    // 距離剔除：每層把道具中心算好，只畫目前樓層附近的道具；上下層只留樓梯間的
+    this.cullList = this.groups.map((g, f) => g.children.filter((o) => o.userData.cull).map((o) => {
+      const b = new THREE.Box3().setFromObject(o), c = b.getCenter(new THREE.Vector3());
+      return { o, c, r: b.getSize(new THREE.Vector3()).length() / 2, f };
+    }));
+    this.cullT = 0;
     this.atmo = new Atmosphere(this, anchors);
     this.director = new ParanormalDirector(this, anchors);
     // 互動：病歷、結局、資訊
@@ -217,7 +240,7 @@ class Game {
       const p = this.controller.pos.clone(); p.y += 0.05;
       this.audio.footstep(p, this.atmo.inWater(this.controller.pos, this.floor) ? 'water' : 'concrete', run);
     };
-    this.controller.teleport(17.5, 0, 2.0, Math.PI);
+    this.controller.teleport(17.5, FH, 2.0, Math.PI);
     this.bindInput();
   }
 
@@ -262,9 +285,9 @@ class Game {
     else $('c').requestPointerLock?.();
     this.startTime = performance.now();
     this.hud.objective(OBJECTIVES.start);
-    this.hud.floorLabel(0);
-    setTimeout(() => this.hud.subtitle('……這裡就是聖瑪麗醫院。大門已經被木板封死了。', 4.5), 1200);
-    this.audio.setZone(0, false);
+    this.hud.floorLabel(1);
+    setTimeout(() => this.hud.subtitle('……聖瑪麗醫院。', 3), 1200);
+    this.audio.setZone(1, false);
   }
 
   setPause(on) {
@@ -286,8 +309,8 @@ class Game {
   useDoor(d, fast) {
     if (d.locked) {
       this.audio.doorRattle(d.center); this.controller.impulse(0.15);
-      if (d.needsKey) { this.hud.subtitle('通往頂樓的鐵門鎖住了。需要鑰匙。', 3); if (!this.flags.needKey) { this.flags.needKey = true; this.hud.objective(OBJECTIVES.needKey); } }
-      else this.hud.subtitle('從另一側鎖住了。', 2.2);
+      if (d.needsKey) { this.hud.subtitle('鎖住了……要鑰匙。', 2.2); if (!this.flags.needKey) { this.flags.needKey = true; this.hud.objective(OBJECTIVES.needKey); } }
+      else if (d === this.doors.w1chain) this.hud.subtitle('鐵鍊纏死了。', 1.8);
       return;
     }
     if (d.needsKey && !this.flags.roofOpened) { this.flags.roofOpened = true; this.hud.objective(OBJECTIVES.gotKey); }
@@ -307,10 +330,14 @@ class Game {
 
   onEvent(e) {
     if (e === 'crawled' && !this.flags.crawled) { this.flags.crawled = true; this.hud.objective(OBJECTIVES.crawled); }
-    if (e === 'blocked') { this.hud.subtitle('天花板整片塌下來，往四樓的樓梯完全被堵死了。', 3.5); if (!this.flags.f3) { this.flags.f3 = true; this.hud.objective(OBJECTIVES.f3); } }
-    if (e === 'f4') { this.hud.subtitle('……四樓。窗戶全被木板封死了。', 3); this.hud.objective(OBJECTIVES.f4); this.director.pulse(); }
-    if (e === 'key') { this.hud.subtitle('取得「頂樓」鑰匙。', 2.5); this.hud.objective(OBJECTIVES.gotKey); this.audio.click(); }
-    if (e === 'roof') { this.hud.objective(OBJECTIVES.roof); this.hud.subtitle('冷風灌了進來。', 2.5); }
+    if (e === 'blocked') { this.hud.subtitle(this.floor === 1 ? '塌了……只能往下。' : '上不去了。', 2.2); if (this.floor === 1 && !this.flags.goB1) { this.flags.goB1 = true; this.hud.objective(OBJECTIVES.goB1); } }
+    if (e === 'corridorBlocked') this.hud.subtitle('過不去……', 1.8);
+    if (e === 'gateLocked') this.hud.subtitle('鎖死了。', 1.8);
+    if (e === 'shutterStuck') this.hud.subtitle('鏽死了。', 1.8);
+    
+    if (e === 'crawledB1' && !this.flags.crawledB1) { this.flags.crawledB1 = true; this.hud.objective(OBJECTIVES.garbage); }
+    if (e === 'key') { this.hud.subtitle('頂樓的鑰匙。', 2); this.hud.objective(OBJECTIVES.gotKey); this.audio.click(); }
+    if (e === 'roof') { this.hud.objective(OBJECTIVES.roof); this.hud.subtitle('……風。', 2); }
   }
 
   readNote(it) {
@@ -342,11 +369,22 @@ class Game {
     }, 1600);
   }
 
+  cullProps() {
+    const cam = this.camera.position, f = this.floor, R = IS_MOBILE ? 15 : 24;
+    for (let i = Math.max(0, f - 1); i <= Math.min(this.groups.length - 1, f + 1); i++) {
+      for (const it of this.cullList[i]) {
+        const d = it.c.distanceTo(cam) - it.r;
+        const stair = (it.c.x < 6.5 || it.c.x > 41.5) && it.c.z > 11;
+        it.o.visible = d < R && (i === f || stair);
+      }
+    }
+  }
+
   updateVisibility(force) {
     const f = this.floor;
-    this.groups.forEach((g, i) => { g.visible = Math.abs(i - f) <= 1 || (i === 4 && f >= 3); });
-    this.outside.visible = f === 0 || f === 4;
-    const roof = f === 4;
+    this.groups.forEach((g, i) => { g.visible = Math.abs(i - f) <= 1 || (i === ROOF && f >= ROOF - 1); });
+    this.outside.visible = f === 1 || f === ROOF;
+    const roof = f === ROOF;
     this.moon.intensity = roof ? 0.55 : 0.0;
     this.R.scene.backgroundIntensity = roof ? 0.13 : 0.06;
     this.R.scene.fog.density = roof ? 0.028 : 0.055;
@@ -356,11 +394,11 @@ class Game {
   tick(dt, t) {
     if (this.state === 'playing' || this.state === 'ending') {
       this.controller.update(dt, t);
-      const nf = Math.max(0, Math.min(4, Math.floor((this.controller.pos.y + 0.6) / FH)));
+      const nf = Math.max(0, Math.min(ROOF, Math.floor((this.controller.pos.y + 0.6) / FH)));
       if (nf !== this.floor) {
-        this.floor = nf; this.updateVisibility(); this.hud.floorLabel(nf); this.audio.setZone(nf, nf === 4);
-        if (nf === 1 && !this.flags.f2) { this.flags.f2 = true; this.hud.objective(OBJECTIVES.f2); }
-        if (nf === 2 && !this.flags.f3seen) { this.flags.f3seen = true; this.hud.objective('繼續往上：四樓'); }
+        this.floor = nf; this.updateVisibility(); this.hud.floorLabel(nf); this.audio.setZone(nf, nf === ROOF);
+        const key = 'fl' + nf;
+        if (!this.flags[key] && OBJECTIVES.floors[nf]) { this.flags[key] = true; this.hud.objective(OBJECTIVES.floors[nf]); }
       }
       this.flash.focus += ((this.focusing ? 1 : 0) - this.flash.focus) * (1 - Math.exp(-dt * 6));
       this.flash.update(dt, t, this.controller.bob, null);
@@ -377,6 +415,7 @@ class Game {
       const it = this.interact.current;
       this.interact.update(dt, this.floor, !!this.controller.script || this.hud.noteOpen);
       if (this.interact.current?.cond && !this.interact.current.cond(this.controller.pos)) this.interact.setCurrent(null);
+      this.cullT -= dt; if (this.cullT <= 0) { this.cullT = 0.2; this.cullProps(); }
       this.director.update(dt, t);
       this.atmo.update(dt, t, this.floor, this.camera.position);
       this.audio.updateListener(this.camera);
@@ -389,7 +428,7 @@ class Game {
       this.controller.yaw = Math.PI + Math.sin(t * 0.1) * 0.5;
       this.controller.update(dt, t);
       this.flash.update(dt, t, this.controller.bob, null);
-      this.atmo?.update(dt, t, 0, this.camera.position);
+      this.atmo?.update(dt, t, 1, this.camera.position);
     }
     this.R.render(dt);
   }

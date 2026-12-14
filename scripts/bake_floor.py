@@ -1,5 +1,5 @@
 # Blender 烘焙光照：匯入遊戲匯出的樓層網格 → 佈光 → 產生 Lightmap UV → Cycles 烘焙（直接＋間接漫射）→ 降噪 → 輸出 GLB 與光照貼圖
-# 用法：Blender -b --factory-startup --python scripts/bake_floor.py -- <in.glb> <mats.json> <public_dir> <out_dir> <res> <samples>
+# 用法：Blender -b --factory-startup --python scripts/bake_floor.py -- <in.glb> <mats.json> <public_dir> <out_dir> <res> <samples> <lights.json> <name>
 import bpy, bmesh, sys, json, math, os
 import numpy as np
 from mathutils import Vector
@@ -8,7 +8,8 @@ argv = sys.argv[sys.argv.index('--') + 1:]
 IN, MATS, PUB, OUT, RES, SPP = argv[0], argv[1], argv[2], argv[3], int(argv[4]), int(argv[5])
 os.makedirs(OUT, exist_ok=True)
 FH, CEIL = 3.6, 3.3
-F = 1  # 2F
+LIGHTS = json.load(open(argv[6])) if len(argv) > 6 else []
+NAME = argv[7] if len(argv) > 7 else 'f2'
 
 def B(x, y, z):
     """three.js 座標 (x, y, z) → Blender (x, -z, y)"""
@@ -80,20 +81,21 @@ bpy.ops.uv.smart_project(angle_limit=math.radians(60), island_margin=0.0025, are
 bpy.ops.object.mode_set(mode='OBJECT')
 
 # ---------- 燈光 ----------
-y0 = F * FH
 def area(name, loc, size, power, color, rot=(0, 0, 0)):
     d = bpy.data.lights.new(name, 'AREA'); d.shape = 'RECTANGLE'; d.size, d.size_y = size; d.energy = power; d.color = color
     o = bpy.data.objects.new(name, d); o.location = loc; o.rotation_euler = rot; bpy.context.collection.objects.link(o); return o
 def point(name, loc, power, color, r=0.05):
     d = bpy.data.lights.new(name, 'POINT'); d.energy = power; d.color = color; d.shadow_soft_size = r
     o = bpy.data.objects.new(name, d); o.location = loc; bpy.context.collection.objects.link(o); return o
-TUBE = (0.82, 0.97, 1.0)
-for x, pw in ((9, 45), (21, 38), (27, 45), (39, 22)):  # 仍亮著的日光燈（與 HospitalBuilder.floor2 一致）
-    area('fluo%d' % x, B(x, y0 + CEIL - 0.1, 10), (0.22, 1.18), pw, TUBE)
-GREEN = (0.15, 1.0, 0.35)
-area('exitW', B(0.36, y0 + 2.7, 10), (0.42, 0.16), 2.2, GREEN, (0, math.radians(-90), 0))
-area('exitE', B(41.7, y0 + 2.55, 10), (0.42, 0.16), 2.2, GREEN, (0, math.radians(90), 0))
-point('hydrant', B(19.5, y0 + 0.35 + 1.05, 8.72), 1.6, (1.0, 0.07, 0.03))
+# 燈位由遊戲的 HospitalBuilder 記錄並隨樓層匯出（亮著的日光燈、安全門燈、消防栓、販賣機…）
+for i, L in enumerate(LIGHTS):
+    loc = B(*L['p'])
+    if L['kind'] == 'area':
+        dv = L.get('dir', [0, -1, 0]); rot = B(*dv).normalized().to_track_quat('-Z', 'Y').to_euler()
+        area('a%d' % i, loc, (L['size'], L['size']), L['power'], tuple(L['color']), rot)
+    else:
+        point('p%d' % i, loc, L['power'], tuple(L['color']))
+print('lights', len(LIGHTS))
 # 月光：方向與遊戲 moon 方向一致（從 (-30,60,-40) 照向原點）
 sun = bpy.data.lights.new('moon', 'SUN'); sun.energy = 0.16; sun.color = (0.55, 0.66, 1.0); sun.angle = math.radians(1.5)
 so = bpy.data.objects.new('moon', sun); bpy.context.collection.objects.link(so)
@@ -164,6 +166,6 @@ bpy.ops.object.select_all(action='DESELECT'); obj.select_set(True); bpy.context.
 bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.select_all(action='SELECT'); bpy.ops.mesh.separate(type='MATERIAL'); bpy.ops.object.mode_set(mode='OBJECT')
 for o in bpy.data.objects:
     o.name = 'kit__' + o.material_slots[0].material.name
-bpy.ops.export_scene.gltf(filepath=os.path.join(OUT, 'f2_baked.glb'), export_format='GLB', export_materials='PLACEHOLDER',
+bpy.ops.export_scene.gltf(filepath=os.path.join(OUT, NAME + '_baked.glb'), export_format='GLB', export_materials='PLACEHOLDER',
                           export_texcoords=True, export_normals=True, export_vertex_color='ACTIVE', export_all_vertex_colors=True, export_yup=True)
 print('DONE')

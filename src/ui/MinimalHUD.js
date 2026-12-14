@@ -28,18 +28,22 @@ export class MinimalHUD {
       $('prompt-text').textContent = (this.isMobile ? '' : '[E] ') + label;
       $('prompt-icon').innerHTML = ICONS[icon] || ICONS.hand;
       p.classList.add('on'); ch.classList.add('active'); be.classList.add('on');
-      $('btn-e-label').textContent = label;
+      $('btn-e-label').textContent = label; $('btn-e-icon').innerHTML = ICONS[icon] || ICONS.hand;
     } else { p.classList.remove('on'); ch.classList.remove('active'); be.classList.remove('on'); }
   }
   objective(text) {
-    const o = $('objective'); o.textContent = '◆ ' + text; o.classList.remove('flash'); void o.offsetWidth; o.classList.add('flash');
+    if (!text) return;
+    const o = $('objective'); o.textContent = text; o.classList.remove('flash'); void o.offsetWidth; o.classList.add('flash');
   }
   subtitle(text, sec = 3) {
+    const now = performance.now(); this._seen = this._seen || {};
+    if (this._seen[text] && now - this._seen[text] < 25000) return; // 同一句不重複洗版
+    this._seen[text] = now;
     const s = $('subtitle'); s.textContent = text; s.classList.add('on');
     clearTimeout(this._st); this._st = setTimeout(() => s.classList.remove('on'), sec * 1000);
   }
-  floorLabel(f) { $('cam-floor').textContent = ['1F 門診大廳', '2F 住院病房', '3F 手術部', '4F 精神科', 'RF 頂樓'][f] || ''; }
-  battery(on) { $('cam-light').textContent = on ? '燈 ●' : '燈 ○'; }
+  floorLabel(f) { $('cam-floor').textContent = ['B1 地下停車場', '1F 門診大廳', '2F 住院病房', '3F 手術部', '4F 加護病房', '5F 員工區', '6F 精神科', 'RF 頂樓'][f] || ''; }
+  battery(on) { $('btn-f').classList.toggle('off', !on); }
   tickRec() {
     const s = Math.floor((performance.now() - this.recStart) / 1000);
     const d = new Date(1987, 10, 13, 2, 47, s);

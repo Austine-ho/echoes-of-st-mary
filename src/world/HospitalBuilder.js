@@ -1,16 +1,19 @@
-// 4 層樓廢棄聖瑪麗醫院：結構、樓梯、房間、道具、貼花、互動點與恐怖事件錨點
-// 座標：建築內部 x∈[0,48]、z∈[0,20]，南側 z=0 為正門；每層高 3.6m（0=1F … 3=4F，4=頂樓）
+// 廢棄聖瑪麗醫院（B1＋1F～6F＋頂樓）：結構、雙樓梯、繞行路線、各科室佈景、互動點、恐怖事件錨點、烘焙用燈位
+// 座標：建築內部 x∈[0,48]、z∈[0,20]，南側 z=0 為正門。樓層索引 0=B1、1=1F … 6=6F、7=頂樓；地面高 y = 索引 × 3.6
+// 路線：1F 大廳 →（東梯往上塌）→ 東梯下 B1 → 停車場 → 垃圾場 → 西梯（1F 鐵鍊封住）→ 2F → 東梯 → 3F → 西梯 → 4F → 東梯 → 5F → 西梯 → 6F → 東梯 → 頂樓
+// 每層走廊中段都被坍塌或路障擋住，必須穿過房間（連通門）繞過去
 import * as THREE from 'three';
 import { BuildKit, FH, CEIL } from './BuildKit.js';
 import { DECAL } from './DecalPopulator.js';
 import { Door } from './InteractionManager.js';
 import * as P from './ProcProps.js';
+import * as Q from './ProcProps2.js';
 import BOUNDS from './modelBounds.json';
 
 const W = 48, D = 20;
-const STAIR_HOLE = [42, 48, 14.5, 20];
-const LADDER_HOLE = [20, 22.4, 17, 19.5];
-const HATCH = [2.2, 3.8, 17, 18.6];
+const SE = [42, 48, 14.5, 20], SW = [0, 6, 14.5, 20];
+export const LEVELS = 8, ROOF = 7;
+export const FLOOR_NAMES = ['B1 地下停車場', '1F 門診大廳', '2F 住院病房', '3F 手術部', '4F 加護病房', '5F 員工區', '6F 精神科', 'RF 頂樓'];
 
 function rng(seed) { let s = seed; return () => (s = (s * 16807) % 2147483647) / 2147483647; }
 
@@ -19,11 +22,16 @@ export class HospitalBuilder {
     this.ctx = ctx; // { assets, world, decals, interact, groups, M, B, kM, hud }
     this.kit = new BuildKit(ctx.world);
     this.r = rng(1234);
-    this.anchors = { tvs: [], phones: [], ghostSpots: [], drops: [], glassDoors: [], knockDoors: [], dissolveDoors: [], lights: [], waters: [], moon: [] };
+    this.X = Q.makeMats2(ctx.M, ctx.B);
+    this.anchors = { tvs: [], phones: [], ghostSpots: [], drops: [], glassDoors: [], knockDoors: [], dissolveDoors: [], lights: [], waters: [], moon: [], vend: [], screens: [] };
     this.doors = {};
+    this.bakeLights = [];
+    this.decalChecks = [];
   }
 
-  // ---------- 工具 ----------
+  // ======================= 基本工具 =======================
+  y0(f) { return f * FH; }
+  kb(f, mat, x0, x1, y0, y1, z0, z1, o = {}) { this.kit.box(f, mat, x0, x1, f * FH + y0, f * FH + y1, z0, z1, o); }
   prop(name, floor, x, z, rotY = 0, o = {}) {
     const m = this.ctx.assets.clone(name);
     if (!m) return null;
@@ -32,6 +40,7 @@ export class HospitalBuilder {
     m.position.set(x, floor * FH + (o.y ?? 0), z);
     m.rotation.y = rotY;
     if (o.tilt) { m.rotation.z = o.tilt[0]; m.rotation.x = o.tilt[1]; }
+    m.userData.cull = o.cull ?? true;
     this.ctx.groups[floor].add(m);
     const b = BOUNDS[name];
     if (b && o.collide !== false) {
@@ -45,8 +54,17 @@ export class HospitalBuilder {
     }
     return m;
   }
-  add(floor, obj, x, y, z, rotY = 0) { obj.position.set(x, floor * FH + y, z); obj.rotation.y = rotY; this.ctx.groups[floor].add(obj); return obj; }
-  solid(floor, cx, cz, sx, sz, h = 1.2, y = 0) { this.ctx.world.addBox(cx - sx / 2, cx + sx / 2, floor * FH + y, floor * FH + y + h, cz - sz / 2, cz + sz / 2); }
+  add(floor, obj, x, y, z, rotY = 0, cull = true) { obj.position.set(x, floor * FH + y, z); obj.rotation.y = rotY; obj.userData.cull = cull; this.ctx.groups[floor].add(obj); return obj; }
+  /** 程序道具＋旋轉後的碰撞盒（foot=[寬, 深, 高]） */
+  put(floor, obj, x, z, rotY = 0, foot = null, y = 0) {
+    this.add(floor, obj, x, y, z, rotY);
+    if (foot) {
+      const c = Math.abs(Math.cos(rotY)), s = Math.abs(Math.sin(rotY));
+      this.solid(floor, x, z, c * foot[0] + s * foot[1], s * foot[0] + c * foot[1], foot[2], y);
+    }
+    return obj;
+  }
+  solid(floor, cx, cz, sx, sz, h = 1.2, y = 0) { this.ctx.world.addBox(cx - sx / 2, cx + sx / 2, floor * FH + y, floor * FH + y + h, cz - sz / 2, cz + sz / 2, 'prop'); }
   decalWall(type, floor, axis, at, side, a, y, w, h, rot = 0) {
     const off = 0.1 * side;
     const p = axis === 'x' ? new THREE.Vector3(a, floor * FH + y, at + off) : new THREE.Vector3(at + off, floor * FH + y, a);
@@ -58,9 +76,7 @@ export class HospitalBuilder {
     const d = new Door(this.ctx, opts);
     this.doors[key] = d;
     this.ctx.interact.addDoor(d, { onLocked: opts.onLocked });
-    // 門框
-    const f = opts.floor, y0 = f * FH, w = opts.w ?? 1, h = opts.h ?? 2.1, fm = 'frame';
-    const k = this.kit;
+    const f = opts.floor, w = opts.w ?? 1, h = opts.h ?? 2.1, fm = 'frame', k = this.kit, y0 = f * FH;
     if (opts.axis === 'x') {
       k.box(f, fm, opts.a - w / 2 - 0.07, opts.a - w / 2, y0, y0 + h + 0.07, opts.at - 0.13, opts.at + 0.13, { solid: false, grime: false, uv: 1 });
       k.box(f, fm, opts.a + w / 2, opts.a + w / 2 + 0.07, y0, y0 + h + 0.07, opts.at - 0.13, opts.at + 0.13, { solid: false, grime: false, uv: 1 });
@@ -77,24 +93,37 @@ export class HospitalBuilder {
     const paper = new THREE.Mesh(new THREE.PlaneGeometry(0.21, 0.29), this.ctx.paperMat);
     paper.rotation.x = -Math.PI / 2; paper.rotation.z = rotY + (this.r() - 0.5) * 0.4; paper.receiveShadow = true;
     g.add(paper);
-    this.add(floor, g, x, y + 0.004, z);
-    const it = this.ctx.interact.add({ type: 'note', id, pos: new THREE.Vector3(x, floor * FH + y, z), floor, label: '檢視病歷', icon: 'eye', size: 0.3, reach: 2.2, mesh: g, noOcclude: true });
-    return it;
+    this.add(floor, g, x, y + 0.004, z, 0, false);
+    return this.ctx.interact.add({ type: 'note', id, pos: new THREE.Vector3(x, floor * FH + y, z), floor, label: '檢視病歷', icon: 'eye', size: 0.3, reach: 2.2, mesh: g, noOcclude: true });
   }
-  fluo(floor, x, z, rot = 0, broken = false, lit = false) {
+  info(floor, x, y, z, label, ev, size = 0.8) {
+    return this.ctx.interact.add({ type: 'info', pos: new THREE.Vector3(x, floor * FH + y, z), floor, label, icon: 'eye', size, reach: 2.8, noOcclude: true, action: () => this.ctx.onEvent(ev) });
+  }
+  // ---- 燈具（亮著的燈同時記錄成 Blender 烘焙燈位）----
+  fluo(floor, x, z, rot = 0, broken = false, lit = false, power = 40) {
     const l = P.fluoLamp(this.ctx.B, lit ? this.ctx.B.tubeLit : this.ctx.B.tubeLight);
-    this.add(floor, l, x, CEIL - 0.01, z, rot);
+    this.add(floor, l, x, CEIL - 0.01, z, rot, false);
     if (broken) { l.rotation.z = 0.35; l.position.y -= 0.25; this.add(floor, P.hangingWires(this.ctx.B, 2, 0.4, Math.floor(x * 7 + z)), x - 0.5, CEIL, z); }
+    if (lit) this.bakeLights.push({ floor, kind: 'area', p: [x, floor * FH + CEIL - 0.12, z], size: 0.75, power, color: [0.82, 0.97, 1.0], dir: [0, -1, 0] });
     return l;
   }
+  exitSign(floor, x, y, z, rotY) {
+    const e = P.exitSign(this.ctx.B); this.add(floor, e, x, y, z, rotY, false);
+    this.bakeLights.push({ floor, kind: 'area', p: [x + Math.sin(rotY) * 0.04, floor * FH + y, z + Math.cos(rotY) * 0.04], size: 0.32, power: 2.2, color: [0.15, 1.0, 0.35], dir: [Math.sin(rotY), 0, Math.cos(rotY)] });
+    return e;
+  }
+  hydrant(floor, x, z, rotY) {
+    const h = P.hydrantBox(this.ctx.kM, this.ctx.B); this.add(floor, h, x, 0.35, z, rotY, false);
+    const dx = Math.sin(rotY), dz = Math.cos(rotY);
+    this.solid(floor, x + dx * 0.05, z + dz * 0.05, Math.abs(dz) * 0.72 + Math.abs(dx) * 0.2, Math.abs(dx) * 0.72 + Math.abs(dz) * 0.2, 1.3);
+    this.bakeLights.push({ floor, kind: 'point', p: [x + dx * 0.1, floor * FH + 1.4, z + dz * 0.1], power: 1.6, color: [1.0, 0.07, 0.03] });
+  }
+  bakePoint(floor, x, y, z, power, color) { this.bakeLights.push({ floor, kind: 'point', p: [x, floor * FH + y, z], power, color }); }
   lightSpot(floor, x, y, z, color, intensity, mode = 'flicker', dist = 8) {
     const s = { floor, pos: new THREE.Vector3(x, floor * FH + y, z), color: new THREE.Color(color), intensity, mode, dist, level: mode === 'off' ? 0 : 1 };
     this.anchors.lights.push(s); return s;
   }
-  /** 從窗戶灑進的月光（體積光束＋地面光斑） */
-  moonShaft(floor, x, z, dirZ, w = 1.4) {
-    this.anchors.moon.push({ floor, x, z, dirZ, w });
-  }
+  moonShaft(floor, x, z, dirZ, w = 1.4) { this.anchors.moon.push({ floor, x, z, dirZ, w }); }
   scatterRoomDecals(floor, x0, x1, z0, z1, dens = 1, posters = true) {
     const r = this.r;
     const walls = [['x', z0, 1, x0, x1], ['x', z1, -1, x0, x1], ['z', x0, 1, z0, z1], ['z', x1, -1, z0, z1]];
@@ -121,8 +150,28 @@ export class HospitalBuilder {
       this.add(floor, t, x0 + this.r() * (x1 - x0), 0.02, z0 + this.r() * (z1 - z0), this.r() * 3);
     }
   }
+  papers(floor, x0, x1, z0, z1, n) { this.add(floor, Q.papers(this.ctx.B, n, x1 - x0, z1 - z0, Math.floor(x0 * 31 + z0 * 7 + floor * 101) + 1), (x0 + x1) / 2, 0, (z0 + z1) / 2); }
+  addBottles(f, x, z, n, y) {
+    const mat = this.bottleMat || (this.bottleMat = new THREE.MeshPhysicalMaterial({ color: 0x5a3312, roughness: 0.1, transparent: true, opacity: 0.75 }));
+    const geo = this.bottleGeo || (this.bottleGeo = new THREE.CylinderGeometry(0.035, 0.035, 0.14, 12));
+    for (let i = 0; i < n * 5; i++) {
+      const m = new THREE.Mesh(geo, mat);
+      if (this.r() < 0.2) m.rotation.z = Math.PI / 2;
+      this.add(f, m, x - 0.4 + this.r() * 0.8, y + 0.07, z - 0.15 + this.r() * 0.1);
+    }
+  }
+  /** 樓層牆面大字（樓梯間樓層標示，噴漆模版字） */
+  wallText(floor, text, x, y, z, rotY, size = 0.9, color = '#c9c4b4') {
+    const c = document.createElement('canvas'); c.width = 256; c.height = 128; const g = c.getContext('2d');
+    g.fillStyle = color; g.font = 'bold 96px "Helvetica Neue",Arial,sans-serif'; g.textAlign = 'center'; g.fillText(text, 128, 100);
+    g.globalCompositeOperation = 'destination-out';
+    for (let i = 0; i < 260; i++) { g.fillStyle = `rgba(0,0,0,${Math.random() * 0.8})`; g.fillRect(Math.random() * 256, Math.random() * 128, 2 + Math.random() * 10, 1 + Math.random() * 4); }
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(size * 2, size), new THREE.MeshStandardMaterial({ map: t, transparent: true, roughness: 0.9, polygonOffset: true, polygonOffsetFactor: -2 }));
+    return this.add(floor, m, x, y, z, rotY, false);
+  }
 
-  // ---------- 結構 ----------
+  // ======================= 結構 =======================
   exterior(f, windowsS, windowsN, windowsW, windowsE, o = {}) {
     const k = this.kit, ext = { mat: o.mat || 'wallA', lower: o.lower, h: FH, t: 0.3 };
     const win = (a) => ({ a, w: 1.6, sill: 0.9, h: 2.3 });
@@ -130,566 +179,1274 @@ export class HospitalBuilder {
     k.wall(f, 'x', D + 0.15, -0.3, W + 0.3, { ...ext, openings: windowsN.map((a) => (typeof a === 'object' ? a : win(a))) });
     k.wall(f, 'z', -0.15, 0, D, { ...ext, openings: windowsW.map((a) => (typeof a === 'object' ? a : win(a))) });
     k.wall(f, 'z', W + 0.15, 0, D, { ...ext, openings: windowsE.map((a) => (typeof a === 'object' ? a : win(a))) });
-    // 窗框與破玻璃／木板
     const addWin = (axis, at, list, side) => list.forEach((a) => {
       const aa = typeof a === 'object' ? a.a : a; if (typeof a === 'object' && a.noFrame) return;
       const y0 = f * FH;
-      const p = (x, z) => (axis === 'x' ? [x, z] : [z, x]);
-      // 窗台
       const [sx, sz] = axis === 'x' ? [1.7, 0.42] : [0.42, 1.7];
-      const [cx, cz] = p(aa, at);
+      const [cx, cz] = axis === 'x' ? [aa, at] : [at, aa];
       k.box(f, 'frame', cx - sx / 2, cx + sx / 2, y0 + 0.86, y0 + 0.92, cz - sz / 2, cz + sz / 2, { solid: false, grime: false, uv: 1 });
-      if (o.boarded) {
+      if (o.boarded || (o.boardSome && this.r() < o.boardSome)) {
         for (let i = 0; i < 6; i++) {
           const pl = P.plank(this.ctx.kM, 1.85 + this.r() * 0.2);
           pl.rotation.z = (this.r() - 0.5) * 0.25;
           const yy = 1.0 + i * 0.23 + this.r() * 0.04;
-          if (axis === 'x') this.add(f, pl, aa, yy, at + side * 0.18);
-          else this.add(f, pl, at + side * 0.18, yy, aa, Math.PI / 2);
+          if (axis === 'x') this.add(f, pl, aa, yy, at + side * 0.18, 0, false);
+          else this.add(f, pl, at + side * 0.18, yy, aa, Math.PI / 2, false);
         }
       } else {
-        // 殘破窗格（金屬窗框 + 一兩片剩餘玻璃）
-        const g = new THREE.Group();
-        const fr = this.ctx.B.steel;
+        const g = new THREE.Group(), fr = this.ctx.B.steel;
         const bar = (w, h, x, y) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.04), fr); m.position.set(x, y, 0); g.add(m); };
         bar(1.6, 0.05, 0, 0.92); bar(1.6, 0.05, 0, 2.28); bar(0.05, 1.4, -0.78, 1.6); bar(0.05, 1.4, 0.78, 1.6); bar(0.04, 1.4, 0, 1.6); bar(1.6, 0.04, 0, 1.6);
         if (this.r() < 0.7) { const gl = new THREE.Mesh(new THREE.PlaneGeometry(0.74, 0.64), this.ctx.B.glass); gl.position.set(-0.39, 1.27, 0); g.add(gl); }
-        if (axis === 'x') this.add(f, g, aa, 0, at); else this.add(f, g, at, 0, aa, Math.PI / 2);
+        if (axis === 'x') this.add(f, g, aa, 0, at, 0, false); else this.add(f, g, at, 0, aa, Math.PI / 2, false);
       }
     });
     addWin('x', -0.15, windowsS, 1); addWin('x', D + 0.15, windowsN, -1); addWin('z', -0.15, windowsW, 1); addWin('z', W + 0.15, windowsE, -1);
   }
 
-  stairs(f, blocked = false) {
-    // f → f+1 的折返樓梯（樓梯間 x∈[42,48] z∈[12,20]）
-    const k = this.kit, w = this.ctx.world, y0 = f * FH, half = FH / 2;
-    const steps = 12, run = 3.5 / steps, rise = half / steps;
+  /**
+   * 折返樓梯：f → f+1。side 'E'（x∈[42,48]）或 'W'（x∈[0,6]，鏡像）
+   * 梯段底面是階梯狀梯板（不再是整塊平板），下層走到頂端不會穿過上層梯段
+   * mode：'open' 可通行、'blocked' 往上被瓦礫堵死
+   */
+  stairs(f, side, mode = 'open', dress = {}) {
+    const w = this.ctx.world, y0 = f * FH, half = FH / 2, steps = 12, run = 3.5 / steps, rise = half / steps;
+    const X = (x) => (side === 'E' ? x : W - x);
+    const bx = (mat, xa, xb, ya, yb, za, zb, o) => { const a = X(xa), b = X(xb); this.kit.box(f, mat, Math.min(a, b), Math.max(a, b), ya, yb, za, zb, o); };
+    const so = { solid: false, ray: true, uv: 1.2, grime: false, tint: 0.7 };
     for (let i = 0; i < steps; i++) {
-      const za = 14.5 + i * run;
-      k.box(f, 'stair', 42.1, 44.9, y0, y0 + rise * (i + 1), za, za + run, { solid: false, ray: true, uv: 1.2, grime: false });
-      const zb = 18 - (i + 1) * run;
-      k.box(f, 'stair', 45.1, 47.9, y0 + half, y0 + half + rise * (i + 1), zb, zb + run, { solid: false, ray: true, uv: 1.2, grime: false });
+      const za = 14.5 + i * run, ta = y0 + rise * (i + 1);
+      bx('stair', 42.1, 44.9, Math.max(y0, ta - rise - 0.26), ta, za, za + run, so);
+      bx('rustyK', 42.1, 44.9, ta - 0.015, ta + 0.004, za - 0.005, za + 0.035, { solid: false, grime: false, uv: 1 });
+      const zb = 18 - (i + 1) * run, tb = y0 + half + rise * (i + 1);
+      bx('stair', 45.1, 47.9, tb - rise - 0.26, tb, zb, zb + run, so);
+      bx('rustyK', 45.1, 47.9, tb - 0.015, tb + 0.004, zb + run - 0.035, zb + run + 0.005, { solid: false, grime: false, uv: 1 });
     }
-    // B 段樓梯下方的實心斜面（看起來像混凝土梯板）
-    k.box(f, 'stair', 45.1, 47.9, y0, y0 + half, 14.5, 18, { solid: false, ray: true, uv: 2, grime: false });
-    w.addRamp(42.1, 44.9, 14.5, 18, 'z', 14.5, y0, 18, y0 + half);
-    w.addRamp(45.1, 47.9, 14.5, 18, 'z', 18, y0 + half, 14.5, y0 + FH);
-    // 中間平台
-    k.box(f, 'stair', 42, 48, y0 + half - 0.25, y0 + half, 18, 20, { solid: false, ray: true, uv: 2, grime: false });
-    w.addFlat(42, 48, 18, 20, y0 + half);
-    // 中央隔牆與扶手
-    k.box(f, 'wallB', 44.9, 45.1, y0, y0 + FH, 14.5, 18, { uv: 2.4 });
-    const rail = this.ctx.B.steel;
-    for (const [x, za, zb, ya, yb] of [[44.8, 14.5, 18, y0 + 0.95, y0 + half + 0.95], [45.2, 18, 14.5, y0 + half + 0.95, y0 + FH + 0.95]]) {
-      const a = new THREE.Vector3(x, ya, za), b = new THREE.Vector3(x, yb, zb);
-      const m = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, a.distanceTo(b), 8), rail);
+    const ra = [X(42.1), X(44.9)].sort((a, b) => a - b), rb = [X(45.1), X(47.9)].sort((a, b) => a - b);
+    w.addRamp(ra[0], ra[1], 14.5, 18, 'z', 14.5, y0, 18, y0 + half);
+    w.addRamp(rb[0], rb[1], 14.5, 18, 'z', 18, y0 + half, 14.5, y0 + FH);
+    // 中間平台（底下加梁）
+    bx('stair', 42, 48, y0 + half - 0.28, y0 + half, 18, 20, { solid: false, ray: true, uv: 2, grime: false, tint: 0.7 });
+    const lf = [X(42), X(48)].sort((a, b) => a - b);
+    w.addFlat(lf[0], lf[1], 18, 20, y0 + half);
+    // 中央隔牆（剝落、霉斑）與兩側扶手
+    bx('wallB', 44.9, 45.1, y0, y0 + FH, 14.5, 18, { uv: 2.4 });
+    const rail = this.ctx.M.rusty;
+    const railTo = (xa, za, ya, xb, zb, yb) => {
+      const a = new THREE.Vector3(X(xa), ya, za), b = new THREE.Vector3(X(xb), yb, zb);
+      const m = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, a.distanceTo(b), 8), rail);
       m.position.copy(a).add(b).multiplyScalar(0.5); m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), b.clone().sub(a).normalize());
-      this.ctx.groups[f].add(m);
+      m.castShadow = true; this.ctx.groups[f].add(m);
+    };
+    railTo(44.82, 14.5, y0 + 0.95, 44.82, 18, y0 + half + 0.95); railTo(45.18, 18, y0 + half + 0.95, 45.18, 14.5, y0 + FH + 0.95);
+    railTo(42.12, 14.5, y0 + 0.95, 42.12, 18, y0 + half + 0.95); railTo(47.88, 18, y0 + half + 0.95, 47.88, 14.5, y0 + FH + 0.95);
+    for (let i = 0; i <= 6; i++) { // 扶手立柱（只有中間一側，帶鏽）
+      const t = i / 6; railTo(44.82, 14.5 + t * 3.5, y0 + t * half, 44.82, 14.5 + t * 3.5, y0 + t * half + 0.95);
     }
-    if (blocked) {
-      const rb = P.rubble(this.ctx.kM, 26, 3.2, 3.2, 1.8, 77);
-      this.add(f, rb, 43.4, 0, 15.6);
-      const rb2 = P.rubble(this.ctx.kM, 14, 3, 2, 1.2, 91);
-      this.add(f, rb2, 46.5, half, 18.8);
-      this.solid(f, 43.5, 15.4, 3.0, 2.2, 2.6);
-      this.add(f, P.hangingWires(this.ctx.B, 4, 1.4, 55), 43.5, CEIL, 14.6);
-      this.ctx.interact.add({ type: 'info', pos: new THREE.Vector3(43.5, y0 + 1.0, 14.3), floor: f, label: '瓦礫堵死了', icon: 'eye', size: 0.8, reach: 2.6, action: () => this.ctx.onEvent('blocked') });
+    // ---- 陰森佈置：平台壁燈（多數故障）、牆面髒污手印、樓層大字、垃圾、積水 ----
+    const r = rng(f * 13 + (side === 'E' ? 3 : 7));
+    const lx = X(45), ly = half + 2.15, lz = 19.82;
+    const lamp = this.prop('industrial_wall_lamp', f, lx, lz, Math.PI, { y: ly, collide: false, cull: false });
+    if (dress.lamp === 'flicker') this.lightSpot(f, lx, ly - 0.15, lz - 0.3, 0xffd2a0, 2.2, 'flicker', 7);
+    if (dress.lamp === 'on') { this.lightSpot(f, lx, ly - 0.15, lz - 0.3, 0xffc890, 1.1, 'on', 6); this.bakePoint(f, lx, ly - 0.2, lz - 0.25, 9, [1.0, 0.72, 0.45]); }
+    // 樓層大字：到達樓層（f+1）的數字噴在平台牆上，往上的箭頭
+    const names = ['B1', '1F', '2F', '3F', '4F', '5F', '6F', 'RF'];
+    this.wallText(f, '↑ ' + names[f + 1], X(45.9), half + 1.35, 19.84, Math.PI, 0.55);
+    this.wallText(f, names[f], X(45), 1.9, 14.58, 0, 0.0001).visible = false;
+    // 牆面：滲水、霉斑、拖行的血手印
+    const wz = 19.99;
+    const dz = (type, x, yy, ww, hh, rot = 0) => this.ctx.decals.add(type, f, new THREE.Vector3(X(x), y0 + yy, wz), 'z-', ww, hh, rot);
+    dz(DECAL.leak, 43.2, half + 1.6, 1.3, 2.2); dz(DECAL.mold, 46.6, half + 2.3, 1.4, 1.0, r() * 6); dz(DECAL.mold, 44, half + 0.3, 1.6, 0.6, r() * 6);
+    if (dress.hand) dz(DECAL.hand, 46.8, half + 1.2, 0.8, 0.8, 0.3);
+    if (dress.graffiti) this.ctx.decals.add(DECAL.graffiti, f, new THREE.Vector3(X(44.89), y0 + 1.5, 16.4), side === 'E' ? 'x-' : 'x+', 1.5, 1.5);
+    const cw = (type, yy, zz, ww, hh, rot = 0) => this.ctx.decals.add(type, f, new THREE.Vector3(X(45.11), y0 + yy, zz), side === 'E' ? 'x+' : 'x-', ww, hh, rot);
+    cw(DECAL.leak, half + 2.0, 15.8, 1.2, 1.8); cw(DECAL.peel, half + 1.0, 17.0, 0.9, 0.7, r() * 6);
+    // 平台垃圾與積水
+    this.ctx.decals.add(r() < 0.5 ? DECAL.puddle : DECAL.stain, f, new THREE.Vector3(X(45 + (r() - 0.5) * 2), y0 + half, 19), 'y+', 1.6, 1.2, r() * 6);
+    this.add(f, Q.papers(this.ctx.B, 7, 4.5, 1.4, f * 17 + 3), X(45), half + 0.002, 19.0);
+    if (dress.junk === 'wheelchair') this.prop('wheelchair_01', f, X(46.2), 19.0, side === 'E' ? 2.1 : -2.1, { y: half, tilt: [0.0, 1.45], collide: false });
+    if (dress.junk === 'gurney') { this.add(f, Q.gurney(this.X, this.ctx.B, 'sheet', f), X(43.6), half, 19.05, Math.PI / 2 + 0.15); }
+    if (dress.junk === 'mattress') { const m = Q.mattress(this.X, 3); m.rotation.x = -1.2; this.add(f, m, X(47.2), half + 0.85, 19.6, 0.1); }
+    if (dress.junk === 'bags') for (let i = 0; i < 4; i++) this.prop('trashbag', f, X(42.6 + r() * 1.8), 18.6 + r() * 1.1, r() * 6, { y: half, collide: false });
+    this.add(f, P.hangingWires(this.ctx.B, 2, 0.9, f * 5 + 1), X(46), CEIL + half - 0.05 + 0.3, 19.2);
+    if (mode === 'blocked') {
+      const rb1 = P.rubble(this.ctx.kM, 26, 3.0, 3.2, 1.9, 77 + f); this.add(f, rb1, X(43.5), 0, 15.6);
+      const rb2 = P.rubble(this.ctx.kM, 12, 2.8, 1.8, 1.1, 91 + f); this.add(f, rb2, X(44.6), half, 18.9);
+      const sx = [X(42.1), X(44.9)].sort((a, b) => a - b);
+      this.solid(f, (sx[0] + sx[1]) / 2, 15.3, sx[1] - sx[0], 2.0, 2.8);
+      this.add(f, P.hangingWires(this.ctx.B, 4, 1.4, 55 + f), X(43.5), CEIL, 14.6);
+      this.info(f, X(43.5), 1.0, 14.2, '瓦礫堵死了', 'blocked');
     }
   }
 
+  /** 頂層樓梯井護欄（沒有再往上的樓梯時，避免從梯井洞口掉下去） */
+  stairTop(f, side) {
+    const X = (x) => (side === 'E' ? x : W - x);
+    const bx = (mat, xa, xb, ya, yb, za, zb, o) => { const a = X(xa), b = X(xb); this.kb(f, mat, Math.min(a, b), Math.max(a, b), ya, yb, za, zb, o); };
+    bx('wallB', 44.9, 45.1, 0, 1.05, 14.5, 18, { uv: 2.4 });
+    bx('rustyK', 42.05, 45, 0.95, 1.05, 14.45, 14.55, { uv: 1 });
+    for (let x = 42.2; x < 45; x += 0.55) bx('rustyK', x - 0.02, x + 0.02, 0, 0.95, 14.48, 14.52, { solid: false, uv: 1 });
+    this.solid(f, X(43.5), 14.5, 2.9, 0.12, 1.05);
+  }
+
+  /** 走廊坍塌／路障：完全擋住，玩家必須從房間繞 */
+  blockade(f, x, seed = 1, kind = 'collapse', z0 = 8.5, z1 = 11.5) {
+    const zc = (z0 + z1) / 2, r = rng(seed * 11 + 5);
+    const rb = P.rubble(this.ctx.kM, 20, 2.4, z1 - z0, 1.6, seed); this.add(f, rb, x, 0, zc, 0, false);
+    if (kind === 'collapse' || kind === 'beds') {
+      this.prop('old_bed_frame', f, x - 0.6, zc - 0.3, Math.PI / 2 + 0.3, { tilt: [1.3, 0], y: 0.45, collide: false, cull: false });
+      this.prop('wheelchair_01', f, x + 0.9, zc + 0.8, 2.6, { tilt: [0.4, 1.2], y: 0.3, collide: false, cull: false });
+      this.prop('plastic_monobloc_chair_01', f, x + 1.1, zc - 0.9, 1, { tilt: [1.5, 0], y: 0.3, collide: false });
+    }
+    if (kind === 'tables') {
+      for (let i = 0; i < 3; i++) { const t = Q.cafeteriaTable(this.X, this.ctx.B); t.rotation.set((r() - 0.5) * 1.2, r() * 3, 1.2 + r() * 0.4); this.add(f, t, x + (r() - 0.5) * 1.2, 0.5 + i * 0.25, zc + (r() - 0.5) * 2, t.rotation.y, false); }
+      const vm = Q.vendingMachine(this.X, this.ctx.B, false); vm.rotation.set(0, 0.4, -1.35); this.add(f, vm, x + 0.6, 0.45, zc, 0.4, false);
+    }
+    // 懸垂的天花板骨架、斷裂的礦纖板與電線
+    for (let i = 0; i < 3; i++) { const t = P.ceilingTile(this.ctx.kM); t.rotation.set(0.6 + r() * 0.6, r() * 3, (r() - 0.5)); this.add(f, t, x + (r() - 0.5) * 2, CEIL - 0.4 - r() * 0.8, zc + (r() - 0.5) * 2); }
+    this.add(f, P.hangingWires(this.ctx.B, 5, 1.6, seed * 3), x, CEIL, zc);
+    this.ceilingDebris(f, x - 3, x + 3, z0 + 0.2, z1 - 0.2, 6);
+    this.solid(f, x, zc, 1.8, z1 - z0 + 0.2, 2.6);
+    this.info(f, x - 1.4, 1.0, zc, '走廊被堵死了', 'corridorBlocked');
+    this.info(f, x + 1.4, 1.0, zc, '走廊被堵死了', 'corridorBlocked');
+  }
+
+  /** 樓板：每層扣掉樓梯洞（東梯 B1～6F 通到頂樓；西梯 B1～5F 通到 6F） */
   slabs() {
     const k = this.kit;
-    k.slab(0, [0, W, 0, D], [], 'floorLobby', null, { uv: 4.5 });
-    k.slab(1, [0, W, 0, D], [STAIR_HOLE], 'floorLino', 'ceiling');
-    k.slab(2, [0, W, 0, D], [STAIR_HOLE], 'floorLino', 'ceiling');
-    k.slab(3, [0, W, 0, D], [STAIR_HOLE, LADDER_HOLE], 'floorConc', 'ceiling');
-    k.slab(4, [-0.3, W + 0.3, -0.3, D + 0.3], [HATCH], 'roof', 'ceiling', { uv: 3 });
-    // 屋外地面
+    k.slab(0, [0, W, 0, D], [], 'conc', null, { uv: 3.5 });
+    k.slab(1, [0, W, 0, D], [SE, SW], 'floorLobby', 'concCeil', { uv: 4.5 });
+    for (let f = 2; f <= 6; f++) k.slab(f, [0, W, 0, D], [SE, SW], 'floorLino', 'ceiling');
+    k.slab(ROOF, [-0.3, W + 0.3, -0.3, D + 0.3], [SE], 'roof', 'ceiling', { uv: 3 });
+    // 屋外地面（1F 地坪）
     const g = new THREE.Mesh(new THREE.PlaneGeometry(260, 260), this.ctx.kM.ground);
-    g.rotation.x = -Math.PI / 2; g.position.set(24, -0.13, 10); g.receiveShadow = true;
+    g.rotation.x = -Math.PI / 2; g.position.set(24, FH - 0.13, 10); g.receiveShadow = true;
     this.ctx.outside.add(g);
   }
 
-  // ---------- 1F 門診大廳與急診部 ----------
-  floor1() {
-    const f = 0, k = this.kit, B = this.ctx.B;
-    this.exterior(f, [{ a: 17.5, w: 3, sill: 0, h: 2.6 }, 5, 10, 25, 29, 36, 44], [7, 20, 26, 32, 38], [6, 17.5], [6], { mat: 'wallC', lower: 'wallB' });
-    // 正門木板封住，縫隙透進月光
-    for (let i = 0; i < 9; i++) {
-      const pl = P.plank(this.ctx.kM, 3.3, 0.2, 0.04); pl.rotation.z = (this.r() - 0.5) * 0.18;
-      this.add(f, pl, 17.5, 0.25 + i * 0.29 + this.r() * 0.05, 0.08);
+  /**
+   * 醫院標準樓層骨架：中央走廊 z∈[8.5,11.5]、南側房間 x∈[0,42]、北側房間 x∈[6,42]、
+   * 西梯廳 x∈[0,6]×z∈[11.5,14.5]、東梯廳 x∈[42,48]×z∈[8.5,14.5]、東南角公共廁所
+   * south/north：[{ x0, x1, door: 門中心 x（null＝無門）, dw, floor, key, locked, metal, glass, open }]
+   * links：房間之間的連通門 [{ x: 隔牆 x, side: 'S'|'N', a: 門中心 z, locked }]
+   */
+  skeleton(f, c) {
+    const k = this.kit, wall = c.wall || 'wallA', lower = c.lower || 'wallB';
+    const winsFor = (rm) => { const len = rm.x1 - rm.x0, n = Math.max(1, Math.round(len / 6)); return Array.from({ length: n }, (_, i) => rm.x0 + (i + 0.5) * len / n); };
+    const winS = c.winS ?? c.south.flatMap((rm) => (rm.noWin ? [] : winsFor(rm)));
+    const winN = c.winN ?? c.north.flatMap((rm) => (rm.noWin ? [] : winsFor(rm)));
+    this.exterior(f, winS, winN, c.winW ?? [{ a: 10, w: 1.4, sill: 0.9, h: 2.4 }], c.winE ?? [], { mat: wall, boarded: c.boarded, boardSome: c.boardSome ?? 0.3 });
+    const dop = (rm) => [{ a: rm.door, w: rm.dw ?? 1, h: rm.dh ?? (rm.dw > 1.2 ? 2.4 : 2.15) }, ...(rm.door2 != null ? [{ a: rm.door2, w: 1 }] : [])];
+    k.wall(f, 'x', 8.5, 0, 42, { mat: wall, lower, openings: c.south.filter((rm) => rm.door != null).flatMap(dop) });
+    k.wall(f, 'x', 11.5, 6, 42, { mat: wall, lower, openings: c.north.filter((rm) => rm.door != null).flatMap(dop) });
+    k.wall(f, 'x', 11.5, 0, 6, { mat: wall, lower, openings: [{ a: 3, w: 3.4, h: 2.6 }] });
+    k.wall(f, 'z', 6, 11.5, D, { mat: wall, lower });
+    k.wall(f, 'z', 42, 11.5, D, { mat: wall, lower });
+    k.wall(f, 'z', 42, 0, 8.5, { mat: wall, lower });
+    k.wall(f, 'x', 8.5, 42, W, { mat: wall, lower, openings: [{ a: 45, w: 1 }] });
+    const links = c.links || [];
+    const dividers = (list, z0, z1, sideKey) => {
+      for (let i = 1; i < list.length; i++) {
+        const x = list[i].x0; if (Math.abs(list[i - 1].x1 - x) > 0.01) continue;
+        if (list[i].noDivider) continue;
+        const ops = links.filter((l) => l.side === sideKey && Math.abs(l.x - x) < 0.01).map((l) => ({ a: l.a, w: l.w ?? 1, h: l.h }));
+        k.wall(f, 'z', x, z0, z1, { mat: list[i].wall || wall, lower: list[i].lower ?? lower, openings: ops });
+      }
+    };
+    dividers(c.south, 0, 8.5, 'S'); dividers(c.north, 11.5, D, 'N');
+    // 地坪
+    k.overlay(f, 'floorConc', 42.05, W - 0.05, 8.55, 14.45);
+    k.overlay(f, 'floorConc', 0.05, 5.95, 11.55, 14.45);
+    for (const rm of c.south) if (rm.floor) k.overlay(f, rm.floor, rm.x0 + 0.1, rm.x1 - 0.1, 0.1, 8.4, { uv: rm.floorUv });
+    for (const rm of c.north) if (rm.floor) k.overlay(f, rm.floor, rm.x0 + 0.1, rm.x1 - 0.1, 11.6, D - 0.1, { uv: rm.floorUv });
+    // 門
+    const mk = (rm, south) => {
+      if (rm.door == null || rm.noDoor || (rm.dw ?? 1) > 1.2) return null;
+      return this.door(rm.key || `d${f}${south ? 's' : 'n'}${rm.x0}`, { floor: f, axis: 'x', at: south ? 8.5 : 11.5, a: rm.door, into: south ? -1 : 1, locked: !!rm.locked, metal: !!rm.metal, glass: rm.glass ?? !rm.metal });
+    };
+    c.south.forEach((rm) => (rm.doorObj = mk(rm, true)));
+    c.north.forEach((rm) => (rm.doorObj = mk(rm, false)));
+    for (const [list, south] of [[c.south, true], [c.north, false]]) for (const rm of list) if (rm.door2 != null)
+      this.door((rm.key || `d${f}${rm.x0}`) + '_2', { floor: f, axis: 'x', at: south ? 8.5 : 11.5, a: rm.door2, into: south ? -1 : 1, glass: rm.glass ?? true });
+    for (const l of links) if (!l.noDoor) l.doorObj = this.door(l.key || `l${f}${l.side}${l.x}`, { floor: f, axis: 'z', at: l.x, a: l.a, into: l.into ?? 1, locked: !!l.locked, glass: false });
+    // 房號牌
+    for (const rm of c.south) if (rm.door != null && !rm.noPlate) this.decalWall(DECAL.plate, f, 'x', 8.5, 1, rm.door + 0.9, 1.75, 0.3, 0.3);
+    for (const rm of c.north) if (rm.door != null && !rm.noPlate) this.decalWall(DECAL.plate, f, 'x', 11.5, -1, rm.door - 0.9, 1.75, 0.3, 0.3);
+    // 梯廳：安全門燈、防火門框、電梯
+    this.exitSign(f, 3, 2.75, 11.65, 0);
+    this.exitSign(f, 42.15, 2.75, 10, Math.PI / 2);
+    for (const x of [1.2, 4.8]) k.box(f, 'frame', x - 0.04, x + 0.04, f * FH, f * FH + 2.6, 11.38, 11.62, { solid: false, grime: false, uv: 1 });
+    this.add(f, Q.elevatorDoors(this.X, this.ctx.B, f % 2 ? 0.18 : 0.06), 47.83, 0, 10.6, -Math.PI / 2, false);
+    this.solid(f, 47.8, 10.6, 0.2, 1.5, 2.3);
+    this.wallText(f, FLOOR_NAMES[f].split(' ')[0], 47.82, 2.75, 12.6, -Math.PI / 2, 0.42);
+    this.wallText(f, FLOOR_NAMES[f].split(' ')[0], 0.18, 2.75, 12.9, Math.PI / 2, 0.42);
+    // 消防栓
+    if (c.hydrant !== false) this.hydrant(f, c.hydrant ?? 19.5, 8.62, 0);
+  }
+
+  /** 走廊日光燈（亮著的位置做烘焙光源）＋走廊雜物 */
+  corridorLights(f, lit, broken = [], flick = null) {
+    for (let x = 3; x < 42; x += 6) this.fluo(f, x, 10, Math.PI / 2, broken.includes(x), lit.includes(x));
+    this.fluo(f, 45, 11.5, 0, false, lit.includes(45));
+    if (flick != null) this.lightSpot(f, flick, CEIL - 0.45, 10, 0xd8f0ff, 7, 'flicker', 7);
+  }
+
+  /** 公共衛浴（東南角 x∈[42,48]×z∈[0,8.5]） */
+  bathroom(f, seed = 1) {
+    const k = this.kit, r = rng(seed);
+    k.overlay(f, 'floorBath', 42.1, 47.9, 0.1, 8.4, { uv: 1.2 });
+    for (const [ax, at, a0, a1] of [['x', 0.25, 42.1, 47.9], ['z', 42.25, 0.1, 8.4], ['z', 47.75, 0.1, 8.4]]) {
+      if (ax === 'x') this.kb(f, 'tile', a0, a1, 0, 2.0, at - 0.06, at + 0.06, { solid: false, uv: 1.2 });
+      else this.kb(f, 'tile', at - 0.06, at + 0.06, 0, 2.0, a0, a1, { solid: false, uv: 1.2 });
     }
+    for (let i = 0; i < 3; i++) {
+      const x = 43.3 + i * 1.6;
+      this.put(f, Q.sink(this.X, this.ctx.B), x, 0.32, 0, [0.6, 0.45, 0.9]);
+      const mir = new THREE.Mesh(new THREE.PlaneGeometry(0.6, 0.8), this.ctx.mirrorMat); this.add(f, mir, x, 1.55, 0.33);
+      this.decalWall(DECAL.crack, f, 'x', 0.23, 1, x, 1.55, 0.6, 0.7, r() * 6);
+    }
+    for (let i = 0; i < 3; i++) this.put(f, Q.toiletStall(this.X, this.ctx.B, this.ctx.M, 0.3 + r() * 1.0), 43.0 + i * 1.02, 7.6, Math.PI);
+    for (let i = 0; i < 4; i++) this.solid(f, 42.5 + i * 1.02, 7.6, 0.06, 1.5, 2.0);
+    this.prop('plastic_broom', f, 47.5, 4, -Math.PI / 2, { collide: false });
+    this.prop('bleach_bottle', f, 47.6, 3.3, 0.3);
+    this.scatterRoomDecals(f, 42, W, 0, 8.5, 1.4, false);
+    this.papers(f, 43, 47, 2, 5, 6);
+  }
+
+  // ======================= 房間佈景 =======================
+  /** 病房：床頭靠外牆、床間圍簾、床頭櫃、點滴架、床上桌、氧氣面板、牆上電視、輪椅與雜物 */
+  ward(f, x0, x1, south, beds = 3, seed = 1, o = {}) {
+    const r = rng(seed * 97 + f * 7), B = this.ctx.B, X = this.X;
+    const z0 = south ? 0 : 11.5, z1 = south ? 8.5 : D, s = south ? 1 : -1, outer = south ? 0.15 : D - 0.15, rot = south ? 0 : Math.PI;
+    const len = x1 - x0, xs = beds === 1 ? [x0 + len * 0.45] : Array.from({ length: beds }, (_, i) => x0 + 1.0 + i * (len - 2.0) / (beds - 1));
+    xs.forEach((bx, i) => {
+      const bz = outer + s * 1.25;
+      if (o.empty && r() < 0.4) { this.decalFloor(DECAL.stain, f, bx, bz, 1.2, 2, r()); return; }
+      const tipped = o.chaos && r() < 0.35;
+      this.prop('old_bed_frame', f, bx + (r() - 0.5) * 0.15, bz, rot + (r() - 0.5) * (tipped ? 0.9 : 0.15), tipped ? { tilt: [0.12, 0], collide: true } : {});
+      if (!tipped && r() < 0.8) { const m = Q.mattress(X, seed * 5 + i); this.add(f, m, bx, 0.44, bz, rot + (r() - 0.5) * 0.08); }
+      this.add(f, Q.oxygenPanel(X, B, 1.2), bx, 0, outer + s * 0.05, rot);
+      if (r() < 0.75) this.prop(r() < 0.5 ? 'painted_wooden_nightstand' : 'ClassicNightstand_01', f, bx + 0.85, outer + s * 0.45, rot + (r() - 0.5) * 0.3);
+      if (r() < 0.5) this.add(f, P.ivStand(B), bx - 0.7, 0, outer + s * 0.6);
+      if (r() < 0.45) this.put(f, Q.overbedTable(X, B), bx - 0.2, bz + s * 1.15, rot + (r() - 0.5) * 0.6, [0.85, 0.45, 0.9]);
+      if (r() < 0.25) this.put(f, Q.monitorStand(X, B), bx - 0.75, outer + s * 0.5, rot, [0.4, 0.4, 1.6]);
+      if (i < xs.length - 1 && r() < 0.8) { const cx = (bx + xs[i + 1]) / 2; this.add(f, P.curtain(B, 2.3, 2.25), cx, 0.25, bz, Math.PI / 2); }
+    });
+    if (r() < 0.6) this.prop('television_02', f, x0 + 0.35, z0 + (z1 - z0) / 2, Math.PI / 2, { y: 2.05, collide: false });
+    if (r() < 0.5) this.prop('wheelchair_01', f, x1 - 1.0, south ? 6.0 : 14.0, r() * 6);
+    if (r() < 0.6) this.prop(r() < 0.5 ? 'plastic_monobloc_chair_01' : 'SchoolChair_01', f, x0 + 1.4 + r() * (len - 2.8), south ? 5.6 : 14.4, r() * 6, r() < 0.3 ? { tilt: [1.5, 0], y: 0.28, collide: false } : {});
+    if (r() < 0.5) this.prop('vintage_crutches_01', f, x1 - 0.3, south ? 3 : 17, -Math.PI / 2, { tilt: [0.12, 0], collide: false });
+    if (r() < 0.5) this.prop('cardboard_box_01', f, x0 + 0.5, south ? 7.4 : 12.6, r() * 3);
+    if (r() < 0.4) this.prop('vintage_suitcase', f, x1 - 0.6, south ? 7.6 : 12.4, r() * 3, { scale: 0.5 });
+    this.papers(f, x0 + 0.5, x1 - 0.5, z0 + 3, z1 - 1, 8 + Math.floor(r() * 10));
+    this.scatterRoomDecals(f, x0, x1, z0, z1, 0.8, false);
+    this.ceilingDebris(f, x0 + 1, x1 - 1, z0 + 1, z1 - 1, 2 + Math.floor(r() * 3));
+    for (const wx of (o.wins ?? [x0 + len / 2])) this.moonShaft(f, wx, south ? 0.2 : D - 0.2, south ? 1 : -1, 1.5);
+  }
+
+  /** 辦公室／醫師室 */
+  office(f, x0, x1, z0, z1, seed = 1, o = {}) {
+    const r = rng(seed * 31 + f), B = this.ctx.B, X = this.X;
+    const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, back = o.back ?? (z0 < 9 ? 1 : -1); // 桌子靠哪側
+    const dz = back > 0 ? z0 + 2.2 : z1 - 2.2;
+    this.prop('metal_office_desk', f, cx, dz, back > 0 ? 0 : Math.PI);
+    this.prop(r() < 0.5 ? 'SchoolChair_01' : 'dining_chair_02', f, cx + 0.2, dz + (back > 0 ? 0.9 : -0.9), (back > 0 ? 0 : Math.PI) + (r() - 0.5) * 0.8);
+    this.prop('desk_lamp_arm_01', f, cx - 0.7, dz, 0.4, { y: 0.79, collide: false });
+    this.prop(r() < 0.5 ? 'binder_notebook' : 'office_notepads', f, cx + 0.3, dz, r() * 3, { y: 0.79, collide: false });
+    if (r() < 0.6) { const ph = P.rotaryPhone(B, true); this.add(f, ph, cx + 0.75, 0.79, dz, Math.PI + 0.3); }
+    this.prop('drawer_cabinet', f, x0 + 0.62, (z0 + z1) / 2 + 1, Math.PI / 2);
+    this.prop('wooden_bookshelf_worn', f, x1 - 0.32, cz, -Math.PI / 2);
+    if (r() < 0.6) this.prop('vintage_wooden_drawer_01', f, x0 + 2.4, back > 0 ? z0 + 0.6 : z1 - 0.6, back > 0 ? 0 : Math.PI, { scale: 0.8 });
+    if (r() < 0.5) this.prop('standing_chalkboard_01', f, x1 - 1.3, back > 0 ? z1 - 1.5 : z0 + 1.5, r() * 3);
+    this.prop('wall_clock', f, cx, back > 0 ? z0 + 0.16 : z1 - 0.16, back > 0 ? 0 : Math.PI, { y: 2.3, collide: false });
+    if (r() < 0.7) this.prop('metal_trash_can', f, x0 + 0.5, back > 0 ? z1 - 0.8 : z0 + 0.8, 0, { scale: 0.5 });
+    if (r() < 0.5) this.add(f, Q.xrayViewer(X, B, false), x0 + 0.12, 0, cz - 1.2, Math.PI / 2);
+    this.papers(f, x0 + 0.5, x1 - 0.5, z0 + 0.5, z1 - 0.5, 18);
+    this.scatterRoomDecals(f, x0, x1, z0, z1, 0.8, true);
+    this.ceilingDebris(f, x0 + 1, x1 - 1, z0 + 1, z1 - 1, 2);
+  }
+
+  /** 倉庫／布草間：四周鐵架、紙箱、布草車 */
+  storage(f, x0, x1, z0, z1, seed = 1, o = {}) {
+    const r = rng(seed * 53 + f);
+    const racks = ['worn_metal_rack', 'steel_frame_shelves_02', 'Shelf_01'];
+    for (let x = x0 + 0.7; x < x1 - 0.6; x += 1.05) {
+      const outerZ = z0 < 9 ? z0 + 0.35 : z1 - 0.35;
+      const n = racks[Math.floor(r() * racks.length)];
+      this.prop(n, f, x, outerZ + (n === 'Shelf_01' ? (z0 < 9 ? -0.13 : 0.13) : 0), z0 < 9 ? 0 : Math.PI);
+      if (r() < 0.6) this.prop(r() < 0.5 ? 'cardboard_box_01' : 'medical_box', f, x + (r() - 0.5) * 0.3, outerZ, r() * 3, { y: 0.95 + Math.floor(r() * 2) * 0.5, collide: false });
+    }
+    for (let z = z0 + 1.2; z < z1 - 1.0; z += 0.95) this.prop('worn_metal_rack', f, x1 - 0.35, z, -Math.PI / 2);
+    for (let i = 0; i < 7; i++) this.prop(['cardboard_box_01', 'plastic_crate_01', 'wooden_crate_01', 'industrial_pastic_container'][Math.floor(r() * 4)], f, x0 + 0.8 + r() * (x1 - x0 - 2.5), z0 + 2.2 + r() * (z1 - z0 - 4.4), r() * 3);
+    if (o.linen !== false) this.put(f, Q.linenCart(this.X, this.ctx.B, seed), x0 + 1.2, (z0 + z1) / 2, r() * 0.5, [0.65, 0.95, 1.0]);
+    if (r() < 0.5) this.prop('hand_truck', f, x0 + 0.5, z0 < 9 ? z1 - 0.8 : z0 + 0.8, 1.2);
+    this.prop('multi_cleaner_5_litre', f, x0 + 0.4, z0 < 9 ? z0 + 1.2 : z1 - 1.2, 0.2);
+    this.papers(f, x0 + 0.5, x1 - 0.5, z0 + 1, z1 - 1, 8);
+    this.scatterRoomDecals(f, x0, x1, z0, z1, 1, false);
+  }
+
+  /** 處置室／治療室 */
+  treatment(f, x0, x1, z0, z1, seed = 1) {
+    const r = rng(seed * 17 + f), B = this.ctx.B, X = this.X;
+    const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, outer = z0 < 9 ? z0 : z1, s = z0 < 9 ? 1 : -1;
+    this.put(f, Q.gurney(X, B, r() < 0.3 ? 'sheet' : null, seed), cx - 0.5, outer + s * 2.4, Math.PI / 2 + (r() - 0.5) * 0.3, [2.0, 0.7, 0.9]);
+    this.prop('tool_cart', f, cx + 0.6, outer + s * 3.9, r() * 0.6);
+    this.prop('vintage_cabinet_01', f, x0 + 1.2, outer + s * 0.35, s > 0 ? 0 : Math.PI);
+    this.put(f, Q.sink(X, B), x1 - 0.32, outer + s * 6.6, -Math.PI / 2, [0.45, 0.6, 0.9]);
+    this.add(f, Q.xrayViewer(X, B, r() < 0.3), x0 + 0.12, 0, cz + 0.5, Math.PI / 2);
+    this.put(f, Q.screenPartition(X, B, seed), cx + 0.9, outer + s * 1.2, (r() - 0.5) * 0.4, [1.6, 0.5, 1.7]);
+    this.prop('metal_stool_01', f, cx - 1.6, outer + s * 3.4, 0);
+    this.add(f, P.ivStand(B), cx - 1.8, 0, outer + s * 1.4);
+    this.prop('medical_box', f, cx + 0.6, outer + s * 3.9, 0.4, { y: 0.96, collide: false });
+    this.addBottles(f, x0 + 1.2, outer + s * 0.35, 2, 1.05);
+    this.papers(f, x0 + 0.5, x1 - 0.5, z0 + 0.5, z1 - 0.5, 10);
+    this.decalFloor(DECAL.blood, f, cx - 0.4, outer + s * 3.3, 1.2, 0.9, r() * 6);
+    this.scatterRoomDecals(f, x0, x1, z0, z1, 1, false);
+  }
+
+  /** 污物間：洗手台、廢棄物桶、布草車、拖把桶 */
+  utility(f, x0, x1, z0, z1, seed = 1) {
+    const r = rng(seed * 7 + f), B = this.ctx.B, X = this.X;
+    const outer = z0 < 9 ? z0 + 0.32 : z1 - 0.32;
+    this.put(f, Q.sink(X, B), x0 + 1.2, outer - (z0 < 9 ? 0.2 : -0.2), z0 < 9 ? 0 : Math.PI, [0.6, 0.45, 0.9]);
+    for (let i = 0; i < 3; i++) this.put(f, Q.wasteBin(X, B, i !== 1, r() < 0.4), x0 + 2.6 + i * 0.75, outer + (z0 < 9 ? 0.15 : -0.15), z0 < 9 ? Math.PI : 0, [0.58, 0.7, 1.0]);
+    this.put(f, Q.linenCart(X, B, seed), x1 - 1.0, (z0 + z1) / 2, 0.3, [0.65, 0.95, 1.0]);
+    this.prop('plastic_broom', f, x1 - 0.35, outer, -Math.PI / 2, { collide: false });
+    for (let i = 0; i < 4; i++) this.prop('trashbag', f, x0 + 1 + r() * 3, (z0 + z1) / 2 + (r() - 0.5) * 2, r() * 6);
+    this.prop('bleach_bottle', f, x0 + 0.9, outer, 0.4, { y: 0.9, collide: false });
+    this.decalFloor(DECAL.puddle, f, x0 + 1.5, (z0 + z1) / 2, 2, 1.6, r() * 6);
+    this.scatterRoomDecals(f, x0, x1, z0, z1, 1.3, false);
+  }
+
+  /** 休息室：沙發、茶几、電視、販賣機、流理台、冰箱、微波爐、餐桌 */
+  lounge(f, x0, x1, z0, z1, seed = 1, o = {}) {
+    const r = rng(seed * 13 + f), B = this.ctx.B, X = this.X;
+    const outer = z0 < 9 ? z0 : z1, s = z0 < 9 ? 1 : -1, rot = s > 0 ? 0 : Math.PI;
+    this.prop('Sofa_01', f, x0 + 2.0, outer + s * 0.65, rot);
+    this.prop('ArmChair_01', f, x0 + 3.6, outer + s * 2.0, rot - s * 1.2);
+    this.prop('CoffeeTable_01', f, x0 + 2.0, outer + s * 2.0, rot + 0.1);
+    this.prop('television_02', f, x0 + 2.0, outer + s * 3.6, rot + Math.PI, { y: 0.55 });
+    this.prop('side_table_01', f, x0 + 2.0, outer + s * 3.6, 0);
+    this.add(f, Q.kitchenCounter(X, B, 2.4), x1 - 0.32, outer + s * 2.2, -Math.PI / 2);
+    this.solid(f, x1 - 0.32, outer + s * 2.2, 0.62, 2.4, 0.95);
+    this.prop('vintage_microwave', f, x1 - 0.35, outer + s * 1.6, -Math.PI / 2, { y: 0.89, scale: 0.45, collide: false });
+    this.put(f, Q.fridge(X, B, r() < 0.5 ? 0.6 : 0), x1 - 0.4, outer + s * 3.9, -Math.PI / 2, [0.7, 0.7, 1.7]);
+    if (o.vend !== false) {
+      const vm = Q.vendingMachine(X, B, true); this.put(f, vm, x0 + 0.5, (z0 + z1) / 2 + s * 1.6, Math.PI / 2, [0.95, 0.8, 1.9]);
+      this.anchors.vend.push({ floor: f, mat: vm.userData.panel });
+      this.bakeLights.push({ floor: f, kind: 'area', p: [x0 + 0.95, f * FH + 1.2, (z0 + z1) / 2 + s * 1.6], size: 0.6, power: 5, color: [1.0, 0.85, 0.65], dir: [1, 0, 0] });
+      this.lightSpot(f, x0 + 1.2, 1.2, (z0 + z1) / 2 + s * 1.6, 0xffd8a8, 0.9, 'flicker', 4);
+    }
+    this.prop('WoodenTable_01', f, (x0 + x1) / 2 + 0.6, outer + s * 6.0, 0, { scale: 1 });
+    for (let i = 0; i < 4; i++) this.prop('dining_chair_02', f, (x0 + x1) / 2 - 0.2 + i * 0.55, outer + s * (5.4 + (i % 2) * 1.2), (i % 2 ? 0 : Math.PI) + (r() - 0.5) * 0.7, r() < 0.2 ? { tilt: [1.4, 0], y: 0.25, collide: false } : {});
+    this.prop('wall_clock', f, x0 + 2, outer + s * 0.16, rot, { y: 2.3, collide: false });
+    this.prop('metal_trash_can', f, x1 - 0.6, z0 < 9 ? z1 - 0.6 : z0 + 0.6, 0, { scale: 0.5 });
+    this.papers(f, x0 + 0.5, x1 - 0.5, z0 + 0.5, z1 - 0.5, 10);
+    this.scatterRoomDecals(f, x0, x1, z0, z1, 0.9, true);
+    this.ceilingDebris(f, x0 + 1, x1 - 1, z0 + 1, z1 - 1, 3);
+  }
+
+  /** 更衣室：兩排置物櫃＋長凳 */
+  lockerRoom(f, x0, x1, z0, z1, seed = 1) {
+    const r = rng(seed * 41 + f), B = this.ctx.B, X = this.X;
+    const outer = z0 < 9 ? z0 + 0.3 : z1 - 0.3, rot = z0 < 9 ? 0 : Math.PI;
+    const n = Math.floor((x1 - x0 - 1.2) / 0.4);
+    this.put(f, Q.lockers(X, B, n, seed), (x0 + x1) / 2, outer, rot, [n * 0.4, 0.45, 1.9]);
+    const mid = (z0 + z1) / 2 + (z0 < 9 ? 0.6 : -0.6);
+    const n2 = Math.floor((x1 - x0 - 3.2) / 0.4);
+    this.put(f, Q.lockers(X, B, n2, seed + 5), (x0 + x1) / 2 + 0.6, mid, rot + Math.PI, [n2 * 0.4, 0.45, 1.9]);
+    this.prop('WoodenTable_01', f, (x0 + x1) / 2, (outer + mid) / 2, 0, { scale: 0.9 });
+    for (let i = 0; i < 3; i++) this.prop(['vintage_suitcase', 'cardboard_box_01', 'trashbag'][i], f, x0 + 1 + r() * (x1 - x0 - 2), (outer + mid) / 2 + (r() - 0.5), r() * 3, { scale: i === 0 ? 0.5 : 1, collide: false });
+    this.papers(f, x0 + 0.5, x1 - 0.5, z0 + 0.5, z1 - 0.5, 6);
+    this.scatterRoomDecals(f, x0, x1, z0, z1, 1, true);
+  }
+
+  /** 值班室：上下舖、床頭櫃、檯燈、行李箱 */
+  onCall(f, x0, x1, z0, z1, seed = 1) {
+    const r = rng(seed * 23 + f), B = this.ctx.B, X = this.X;
+    const outer = z0 < 9 ? z0 : z1, s = z0 < 9 ? 1 : -1;
+    this.put(f, Q.bunkBed(X, B, this.ctx.M), x0 + 1.0, outer + s * 1.15, 0, [1.0, 2.1, 1.8]);
+    this.put(f, Q.bunkBed(X, B, this.ctx.M), x1 - 1.0, outer + s * 1.15, 0, [1.0, 2.1, 1.8]);
+    this.prop('painted_wooden_nightstand', f, (x0 + x1) / 2, outer + s * 0.45, 0);
+    this.prop('desk_lamp_arm_01', f, (x0 + x1) / 2, outer + s * 0.45, 0.5, { y: 0.62, collide: false });
+    this.prop('vintage_suitcase', f, x0 + 1.0, outer + s * 3.0, 0.2, { scale: 0.5, collide: false });
+    this.prop('vintage_radio_transceiver', f, (x0 + x1) / 2 + 0.1, outer + s * 0.45, 2.8, { y: 0.62, collide: false, scale: 0.5 });
+    this.prop('painted_wooden_cabinet', f, x1 - 0.7, outer + s * 3.6, -Math.PI / 2);
+    this.prop('SchoolChair_01', f, x0 + 1.5, outer + s * 3.8, r() * 6);
+    this.papers(f, x0 + 0.5, x1 - 0.5, z0 + 0.5, z1 - 0.5, 6);
+    this.scatterRoomDecals(f, x0, x1, z0, z1, 1, true);
+    this.moonShaft(f, (x0 + x1) / 2, s > 0 ? 0.2 : D - 0.2, s, 1.4);
+  }
+
+  /** 恢復室／加護病房床位：床＋監視器＋點滴＋圍簾 */
+  bays(f, x0, x1, south, n, seed = 1, o = {}) {
+    const r = rng(seed * 19 + f), B = this.ctx.B, X = this.X;
+    const outer = south ? 0.15 : D - 0.15, s = south ? 1 : -1, rot = south ? 0 : Math.PI;
+    const step = (x1 - x0) / n;
+    for (let i = 0; i < n; i++) {
+      const bx = x0 + step * (i + 0.5);
+      if (o.missing && r() < 0.25) { this.decalFloor(DECAL.stain, f, bx, outer + s * 1.3, 1.3, 2.2, r()); continue; }
+      this.prop('old_bed_frame', f, bx, outer + s * 1.3, rot + (r() - 0.5) * 0.2);
+      if (r() < 0.85) this.add(f, Q.mattress(X, seed * 7 + i), bx, 0.44, outer + s * 1.3, rot);
+      const mon = Q.monitorStand(X, B); this.put(f, mon, bx + 0.8, outer + s * 0.55, rot, [0.42, 0.42, 1.6]);
+      this.anchors.screens.push({ floor: f, mat: mon.userData.screen, pos: new THREE.Vector3(bx + 0.8, f * FH + 1.4, outer + s * 0.55) });
+      if (o.vent && r() < 0.6) this.put(f, Q.anesthesiaMachine(X, B), bx - 0.85, outer + s * 0.55, rot, [0.6, 0.55, 1.5]);
+      else this.add(f, P.ivStand(B), bx - 0.75, 0, outer + s * 0.6);
+      this.add(f, Q.oxygenPanel(X, B, 1.4), bx, 0, outer + s * 0.05, rot);
+      if (i < n - 1) this.add(f, P.curtain(B, 2.6, 2.3), x0 + step * (i + 1), 0.2, outer + s * 1.6, Math.PI / 2);
+      if (o.front !== false && r() < 0.6) { const c = P.curtain(B, step * 0.6, 2.3); c.children[0].geometry.translate(step * 0.2, 0, 0); this.add(f, c, bx - step * 0.15, 0.2, outer + s * 3.0, 0); }
+    }
+  }
+
+  /** 手術室：手術台、無影燈、麻醉機、器械車、櫃子、血跡 */
+  operatingRoom(f, x0, x1, z0, z1, seed = 1, o = {}) {
+    const r = rng(seed * 29 + f), B = this.ctx.B, X = this.X;
+    const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
+    for (const [ax, at, a0, a1] of [['x', z0 + 0.25, x0 + 0.1, x1 - 0.1], ['x', z1 - 0.25, x0 + 0.1, x1 - 0.1], ['z', x0 + 0.25, z0 + 0.1, z1 - 0.1], ['z', x1 - 0.25, z0 + 0.1, z1 - 0.1]]) {
+      if (ax === 'x') this.kb(f, 'tile', a0, a1, 0, 2.6, at - 0.06, at + 0.06, { solid: false, uv: 1.2 });
+      else this.kb(f, 'tile', at - 0.06, at + 0.06, 0, 2.6, a0, a1, { solid: false, uv: 1.2 });
+    }
+    const table = P.operatingTable(B, this.ctx.kM); this.add(f, table, cx, 0, cz, Math.PI / 2);
+    this.solid(f, cx, cz, 2.0, 0.7, 1.0);
+    const lamp = P.surgicalLamp(B); this.add(f, lamp, cx - 0.6, CEIL, cz, 0, false);
+    this.put(f, Q.anesthesiaMachine(X, B), cx - 1.6, cz - 0.9, Math.PI / 2, [0.6, 0.6, 1.5]);
+    const mon = Q.monitorStand(X, B); this.put(f, mon, cx - 1.5, cz + 1.0, Math.PI / 2, [0.42, 0.42, 1.6]);
+    this.anchors.screens.push({ floor: f, mat: mon.userData.screen, pos: new THREE.Vector3(cx - 1.5, f * FH + 1.4, cz + 1.0) });
+    this.prop('tool_cart', f, cx + 1.7, cz + 1.4, r() * 0.8);
+    this.prop('vintage_cabinet_01', f, x0 + 1.4, z0 + 0.6, 0);
+    this.prop('drawer_cabinet', f, x1 - 1.0, z0 + 0.6, 0);
+    this.add(f, P.ivStand(B), cx - 0.8, 0, cz + 1.3);
+    this.add(f, Q.xrayViewer(X, B, o.lit), x1 - 0.32, 0, cz, -Math.PI / 2);
+    this.decalFloor(DECAL.blood, f, cx + 0.8, cz + 0.8, 1.4, 1.0, r() * 6);
+    this.decalFloor(DECAL.stain, f, cx - 0.6, cz - 0.4, 1.8, 1.8, r() * 6);
+    this.papers(f, x0 + 0.8, x1 - 0.8, z0 + 0.8, z1 - 0.8, 6);
+    this.scatterRoomDecals(f, x0, x1, z0, z1, 0.6, false);
+    return { table, lamp, cx, cz };
+  }
+
+  /** 餐廳：成排長桌與椅子、配餐檯 */
+  cafeteria(f, x0, x1, z0, z1, seed = 1) {
+    const r = rng(seed * 37 + f), B = this.ctx.B, X = this.X;
+    for (let x = x0 + 1.6; x < x1 - 1.2; x += 2.6) for (let z = z0 + 1.6; z < z1 - 2.2; z += 2.2) {
+      if (r() < 0.15) continue;
+      const t = Q.cafeteriaTable(X, B); const tip = r() < 0.15;
+      if (tip) { t.rotation.z = 1.4; this.add(f, t, x, 0.4, z, r()); } else this.put(f, t, x, z, (r() - 0.5) * 0.2, [1.6, 0.8, 0.8]);
+      for (let k = 0; k < 4; k++) if (r() < 0.75) this.prop(r() < 0.6 ? 'plastic_monobloc_chair_01' : 'dining_chair_02', f, x - 0.5 + (k % 2) * 1.0, z + (k < 2 ? -0.75 : 0.75), (k < 2 ? 0 : Math.PI) + (r() - 0.5) * 0.9, r() < 0.15 ? { tilt: [1.5, 0], y: 0.28, collide: false } : {});
+    }
+    this.papers(f, x0 + 0.5, x1 - 0.5, z0 + 0.5, z1 - 0.5, 14);
+    this.scatterRoomDecals(f, x0, x1, z0, z1, 0.8, true);
+    this.ceilingDebris(f, x0 + 1, x1 - 1, z0 + 1, z1 - 1, 5);
+  }
+
+  /** 廚房：流理台、爐台、冰箱、層架 */
+  kitchen(f, x0, x1, z0, z1, seed = 1) {
+    const r = rng(seed * 43 + f), B = this.ctx.B, X = this.X;
+    const outer = z0 < 9 ? z0 + 0.32 : z1 - 0.32, rot = z0 < 9 ? 0 : Math.PI;
+    this.add(f, Q.kitchenCounter(X, B, x1 - x0 - 1.6), (x0 + x1) / 2 + 0.2, 0, outer, rot); this.solid(f, (x0 + x1) / 2 + 0.2, outer, x1 - x0 - 1.6, 0.62, 0.95);
+    for (let i = 0; i < 2; i++) this.prop('electric_stove', f, x0 + 1.2 + i * 0.6, (z0 + z1) / 2 - 0.5, Math.PI / 2);
+    this.put(f, Q.fridge(X, B, 0.9), x0 + 0.45, outer + (z0 < 9 ? 6.2 : -6.2), Math.PI / 2, [0.7, 0.7, 1.7]);
+    this.put(f, Q.fridge(X, B, 0), x0 + 0.45, outer + (z0 < 9 ? 5.4 : -5.4), Math.PI / 2, [0.7, 0.7, 1.7]);
+    this.prop('steel_frame_shelves_02', f, x1 - 0.35, (z0 + z1) / 2 + 1.2, -Math.PI / 2);
+    for (let i = 0; i < 5; i++) this.prop(['plastic_crate_01', 'cardboard_box_01', 'plastic_jerrycan', 'trashbag'][Math.floor(r() * 4)], f, x0 + 1.5 + r() * (x1 - x0 - 3), (z0 + z1) / 2 + (r() - 0.5) * 3, r() * 6);
+    this.prop('street_rat', f, x0 + 2.2, (z0 + z1) / 2 + 1.5, 1.2, { collide: false });
+    this.decalFloor(DECAL.puddle, f, (x0 + x1) / 2, (z0 + z1) / 2, 2.4, 1.8, r() * 6);
+    this.scatterRoomDecals(f, x0, x1, z0, z1, 1.2, false);
+  }
+
+  /** 會議室／教室：長桌、椅子、黑板 */
+  meeting(f, x0, x1, z0, z1, seed = 1) {
+    const r = rng(seed * 59 + f), B = this.ctx.B, X = this.X;
+    const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
+    for (let i = 0; i < 2; i++) this.put(f, Q.cafeteriaTable(X, B), cx - 0.8 + i * 1.6, cz, 0, [1.6, 0.8, 0.8]);
+    for (let i = 0; i < 8; i++) this.prop(r() < 0.7 ? 'SchoolChair_01' : 'dining_chair_02', f, cx - 1.9 + (i % 4) * 1.25, cz + (i < 4 ? -0.85 : 0.85), (i < 4 ? 0 : Math.PI) + (r() - 0.5) * 0.8, r() < 0.15 ? { tilt: [1.5, 0], y: 0.3, collide: false } : {});
+    this.prop('standing_chalkboard_01', f, x0 + 0.9, cz, Math.PI / 2);
+    this.prop('ceiling_fan', f, cx, cz, 0.3, { y: CEIL, collide: false });
+    this.prop('wall_clock', f, x1 - 0.16, cz, -Math.PI / 2, { y: 2.3, collide: false });
+    this.prop('binder_notebook', f, cx - 0.4, cz, r() * 3, { y: 0.76, collide: false });
+    this.papers(f, x0 + 0.5, x1 - 0.5, z0 + 0.5, z1 - 0.5, 14);
+    this.scatterRoomDecals(f, x0, x1, z0, z1, 0.8, true);
+  }
+
+  /** 病歷室：成排檔案架 */
+  records(f, x0, x1, z0, z1, seed = 1) {
+    const r = rng(seed * 61 + f);
+    for (let x = x0 + 1.2; x < x1 - 1.6; x += 1.8) for (let z = z0 + 1.0; z < z1 - 1.4; z += 0.95) {
+      this.prop(r() < 0.6 ? 'worn_metal_rack' : 'wooden_bookshelf_worn', f, x, z, Math.PI / 2 * (r() < 0.5 ? 1 : -1));
+      if (r() < 0.5) this.prop('cardboard_box_01', f, x + 0.3, z, r() * 3, { y: 1.0, collide: false });
+    }
+    for (let i = 0; i < 3; i++) this.prop('drawer_cabinet', f, x1 - 0.32, z0 + 1.5 + i * 1.3, -Math.PI / 2);
+    for (let i = 0; i < 6; i++) this.prop(r() < 0.5 ? 'binder_notebook' : 'cardboard_box_01', f, x0 + 1 + r() * (x1 - x0 - 2), z0 + 0.6 + r() * (z1 - z0 - 1.2), r() * 6, { collide: false });
+    this.papers(f, x0 + 0.5, x1 - 0.5, z0 + 0.5, z1 - 0.5, 30);
+    this.scatterRoomDecals(f, x0, x1, z0, z1, 0.8, false);
+  }
+
+  // ======================= B1：停車場、垃圾處理場、太平間、鍋爐室 =======================
+  floorB1() {
+    const f = 0, k = this.kit, B = this.ctx.B, X = this.X, r = rng(808);
+    // 外牆（地下室無窗；南側車道出口鐵捲門）
+    this.exterior(f, [{ a: 36, w: 3.2, sill: 0, h: 2.6, noFrame: true }], [], [], [], { mat: 'conc', lower: 'wallB' });
+    this.prop('rollershutter_door', f, 34.5, 0.05, 0, { scale: 1.0, collide: false, cull: false });
+    this.solid(f, 36, -0.05, 3.4, 0.4, 2.8);
+    this.info(f, 36, 1.2, 0.6, '車道鐵捲門鏽死了', 'shutterStuck');
+    // 內牆
+    k.wall(f, 'z', 18, 0, 8.5, { mat: 'conc', lower: 'wallB', openings: [{ a: 4.5, w: 2.6, h: 2.4 }] });
+    k.wall(f, 'z', 18, 8.5, 11.5, { mat: 'conc', lower: 'wallB', openings: [{ a: 10, w: 1 }] });
+    k.wall(f, 'z', 18, 11.5, D, { mat: 'conc', lower: 'wallB' });
+    k.wall(f, 'x', 8.5, 0, 18, { mat: 'conc', lower: 'wallB', openings: [{ a: 3, w: 1 }, { a: 12, w: 1 }] });
+    k.wall(f, 'x', 11.5, 6, 18, { mat: 'tile', openings: [{ a: 12, w: 1.6, h: 2.3 }] });
+    k.wall(f, 'x', 11.5, 0, 6, { mat: 'conc', lower: 'wallB', openings: [{ a: 3, w: 3.4, h: 2.6 }] });
+    k.wall(f, 'z', 6, 0, 8.5, { mat: 'conc', lower: 'wallB' });
+    k.wall(f, 'z', 6, 11.5, D, { mat: 'conc', lower: 'wallB' });
+    k.wall(f, 'z', 42, 0, 8.5, { mat: 'conc', lower: 'wallB' });
+    k.wall(f, 'x', 8.5, 42, W, { mat: 'conc', lower: 'wallB', openings: [{ a: 45, w: 1 }] });
+    k.wall(f, 'z', 42, 14.5, D, { mat: 'conc', lower: 'wallB' });
+    this.stairs(f, 'E', 'open', { lamp: 'flicker', junk: 'bags', hand: true });
+    this.stairs(f, 'W', 'open', { lamp: 'on', junk: 'gurney', graffiti: true });
+    this.exitSign(f, 42.15, 2.5, 11.5, Math.PI / 2);
+    this.exitSign(f, 3, 2.75, 11.65, 0);
+    this.wallText(f, 'B1', 47.82, 2.6, 12.0, -Math.PI / 2, 0.45);
+    this.wallText(f, 'B1', 0.18, 2.6, 12.9, Math.PI / 2, 0.45);
+    this.add(f, Q.elevatorDoors(X, B, 0.35), 47.83, 0, 10.6, -Math.PI / 2, false); this.solid(f, 47.8, 10.6, 0.2, 1.5, 2.3);
+
+    // ---- 停車場 x∈[18,42] ----
+    k.overlay(f, 'conc', 42.05, 47.95, 8.55, 14.45);
+    for (const x of [24, 30, 36]) for (const z of [6.5, 13.5]) {
+      this.kb(f, 'conc', x - 0.32, x + 0.32, 0, CEIL, z - 0.32, z + 0.32, { uv: 2 });
+      this.add(f, new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.9, 0.66), X.hazard), x, 0.45, z, 0, false);
+      if (r() < 0.6) this.decalWall(DECAL.leak, f, 'x', z - 0.33, -1, x, 2.2, 0.6, 1.4);
+    }
+    // 車位白線（舊漆）
+    for (let x = 18.5; x <= 41.6; x += 2.6) { this.kb(f, 'lineW', x - 0.05, x + 0.05, 0, 0.008, 0.3, 5.2, { solid: false, grime: false, uv: 2 }); this.kb(f, 'lineW', x - 0.05, x + 0.05, 0, 0.008, 14.8, 19.7, { solid: false, grime: false, uv: 2 }); }
+    this.kb(f, 'lineW', 18.5, 41.6, 0, 0.008, 9.95, 10.05, { solid: false, grime: false, uv: 2 });
+    // 覆蓋帆布的廢車、空車位的油漬、輪胎、油桶
+    const cars = [[19.8, 2.7, 0.04], [25.0, 2.7, -0.05], [33.8, 2.8, 0.08], [22.4, 17.3, Math.PI + 0.05], [30.2, 17.2, Math.PI - 0.1], [38.0, 17.3, Math.PI]];
+    for (const [x, z, a] of cars) this.prop('covered_car', f, x, z, a);
+    for (const [x, z] of [[27.6, 2.6], [36.4, 2.6], [40.2, 2.8], [19.8, 17.2], [27.6, 17.4], [35.4, 17.4]]) this.decalFloor(DECAL.stain, f, x, z, 1.4, 2.4, r() * 0.4);
+    for (let i = 0; i < 6; i++) this.prop('old_tyre', f, 40.6 + (i % 2) * 0.3, 15.4 + Math.floor(i / 2) * 0.05, Math.PI / 2, { y: 0.3 + Math.floor(i / 2) * 0.18, tilt: [0, Math.PI / 2], collide: false });
+    this.solid(f, 40.75, 15.4, 0.8, 0.8, 1.0);
+    for (const [x, z] of [[41.4, 6.0], [41.4, 6.7], [40.8, 6.3]]) this.prop(r() < 0.5 ? 'Barrel_01' : 'Barrel_02', f, x, z, r() * 3);
+    this.prop('concrete_road_barrier', f, 29, 9.2, 0.2); this.prop('concrete_road_barrier', f, 31.2, 10.9, -0.3);
+    this.put(f, Q.gurney(X, B, 'sheet', 3), 27, 11.0, 1.2, [2.0, 0.9, 0.9]);
+    this.prop('wheelchair_01', f, 22, 8.0, 2.2, { tilt: [0, 1.4], y: 0.3, collide: false });
+    this.prop('hand_truck', f, 38.6, 8.8, 0.6);
+    for (let i = 0; i < 7; i++) this.prop('trashbag', f, 19 + r() * 3, 6.2 + r() * 1.4, r() * 6);
+    for (let i = 0; i < 3; i++) this.prop('cardboard_box_01', f, 38 + r() * 3, 12 + r() * 1.2, r() * 3);
+    this.papers(f, 19, 41, 5.5, 14.5, 26);
+    this.anchors.waters.push({ floor: f, x0: 24.5, x1: 33, z0: 7.2, z1: 12.6 });
+    this.decalFloor(DECAL.puddle, f, 38, 11, 3, 2, 0.4); this.decalFloor(DECAL.puddle, f, 21, 12.4, 2.5, 1.6, 1.4);
+    this.add(f, Q.pipeRun(this.ctx.M, B, 24, 0.09, 3), 30, CEIL, 5.0, 0, false);
+    this.add(f, Q.pipeRun(this.ctx.M, B, 24, 0.07, 2), 30, CEIL, 15.0, 0, false);
+    // 停車場照明：大多故障，兩盞還亮（偏黃的汞燈）
+    for (const [x, z, lit] of [[21, 10, false], [27, 10, true], [33, 10, false], [39, 10, false], [24, 3.5, false], [36, 16.5, true]]) {
+      this.prop('hanging_industrial_lamp', f, x, z, 0, { y: CEIL, collide: false, cull: false });
+      if (lit) { this.bakeLights.push({ floor: f, kind: 'area', p: [x, CEIL - 1.38, z], size: 0.5, power: 55, color: [1.0, 0.82, 0.55], dir: [0, -1, 0] }); }
+    }
+    this.lightSpot(f, 33, CEIL - 1.4, 10, 0xffd49a, 5, 'flicker', 9);
+    this.prop('security_camera_01', f, 41.7, 0.4, -Math.PI * 0.75, { y: CEIL - 0.3, collide: false });
+    this.decalWall(DECAL.graffiti, f, 'x', 19.85 + 0.15, -1, 30, 1.8, 2.0, 2.0);
+    this.scatterRoomDecals(f, 18, 42, 0, D, 0.9, false);
+    const fd = this.door('b1fire', { floor: f, axis: 'z', at: 18, a: 10, into: -1, locked: true, metal: true, glass: false });
+    this.anchors.knockDoors.push(fd);
+
+    // ---- 垃圾處理場 x∈[6,18]×z∈[0,8.5]：半落下的鐵捲門要蹲下鑽過 ----
+    k.overlay(f, 'conc', 6.05, 17.95, 0.05, 8.45);
+    this.kb(f, 'shutter', 17.94, 18.0, 0.92, 2.4, 3.2, 5.8, { solid: false, uv: 1.6, grime: false });
+    this.kb(f, 'rustyK', 17.9, 18.02, 0.86, 0.94, 3.1, 5.9, { solid: false, uv: 1 });
+    this.kb(f, 'rustyK', 17.85, 18.15, 2.4, 2.75, 3.0, 6.0, { solid: false, uv: 1 });
+    this.solid(f, 18, 4.5, 0.3, 2.6, 2.4);
+    const y0 = 0;
+    const crawl = (dir) => () => this.ctx.crawl(dir < 0
+      ? { points: [[19.3, y0, 4.5], [18.7, y0, 4.5], [17.9, y0, 4.5], [16.8, y0, 4.5]], heights: [1.55, 0.7, 0.62, 0.7, 1.55], yaw: Math.PI / 2, done: 'crawledB1' }
+      : { points: [[16.9, y0, 4.5], [17.6, y0, 4.5], [18.5, y0, 4.5], [19.6, y0, 4.5]], heights: [1.55, 0.7, 0.62, 0.7, 1.55], yaw: -Math.PI / 2 });
+    this.ctx.interact.add({ type: 'crawl', pos: new THREE.Vector3(18.25, 0.7, 4.5), floor: f, label: '蹲下鑽過鐵捲門', icon: 'crouch', size: 0.9, reach: 2.4, action: crawl(-1), cond: (p) => p.x > 18 });
+    this.ctx.interact.add({ type: 'crawl', pos: new THREE.Vector3(17.75, 0.7, 4.5), floor: f, label: '蹲下鑽回停車場', icon: 'crouch', size: 0.9, reach: 2.4, action: crawl(1), cond: (p) => p.x < 18 });
+    this.put(f, Q.dumpster(X, B, 1), 8.2, 1.1, 0, [1.95, 1.2, 1.3]);
+    this.put(f, Q.dumpster(X, B, 2), 10.6, 1.1, 0.05, [1.95, 1.2, 1.3]);
+    this.put(f, Q.compactor(X, B, this.ctx.M), 15.8, 1.0, 0, [2.2, 1.4, 1.9]);
+    this.put(f, Q.incinerator(X, B, this.ctx.M), 7.1, 6.6, Math.PI / 2, [1.8, 1.6, 2.2]);
+    for (let i = 0; i < 4; i++) this.put(f, Q.wasteBin(X, B, i % 3 !== 2, r() < 0.4), 13.6 + i * 0.72, 7.85, Math.PI, [0.58, 0.7, 1.0]);
+    for (let i = 0; i < 16; i++) this.prop('trashbag', f, 7 + r() * 9, 2.4 + r() * 1.4 + (i % 2) * 0.2, r() * 6, { collide: false });
+    this.prop('hand_truck', f, 16.9, 7.2, -0.8);
+    this.prop('plastic_broom', f, 6.4, 3.2, Math.PI / 2, { collide: false });
+    for (let i = 0; i < 3; i++) this.prop('street_rat', f, 9 + r() * 6, 3 + r() * 3, r() * 6, { collide: false });
+    this.prop('industrial_pastic_container', f, 14.5, 3.6, 0.3);
+    this.prop('plastic_crate_01', f, 13.2, 3.2, 1.2);
+    this.decalFloor(DECAL.puddle, f, 12, 4.5, 3, 2.4, 0.5); this.decalFloor(DECAL.blood, f, 9.5, 3.8, 1.2, 0.8, 1.1);
+    this.fluo(f, 12, 4.2, 0, true, false);
+    this.lightSpot(f, 12, CEIL - 0.3, 4.2, 0xd8f0ff, 3.5, 'flicker', 8);
+    this.scatterRoomDecals(f, 6, 18, 0, 8.5, 1.3, false);
+    this.papers(f, 7, 17, 2, 7, 14);
+
+    // ---- 服務走廊 x∈[0,18]×z∈[8.5,11.5] ----
+    k.overlay(f, 'conc', 0.05, 17.95, 8.55, 11.45);
+    this.door('b1garbage', { floor: f, axis: 'x', at: 8.5, a: 12, into: -1, metal: true, glass: false });
+    this.add(f, Q.pipeRun(this.ctx.M, B, 18, 0.06, 3), 9, CEIL, 10, 0, false);
+    this.fluo(f, 4, 10, Math.PI / 2, false, true, 30); this.fluo(f, 10, 10, Math.PI / 2, true, false); this.fluo(f, 16, 10, Math.PI / 2, false, false);
+    this.prop('wheelchair_01', f, 15.6, 9.2, 1.1);
+    this.add(f, P.ivStand(B), 9, 0, 11.1);
+    this.scatterRoomDecals(f, 0, 18, 8.5, 11.5, 1.2, false);
+    this.decalFloor(DECAL.footprints, f, 8, 10, 0.9, 2.2, Math.PI / 2);
+    this.papers(f, 1, 17, 8.8, 11.2, 10);
+    this.hydrant(f, 7.5, 8.62, 0);
+
+    // ---- 太平間 x∈[6,18]×z∈[11.5,20] ----
+    k.overlay(f, 'floorBath', 6.1, 17.9, 11.6, 19.9, { uv: 1.2 });
+    for (const [ax, at, a0, a1] of [['x', D - 0.25, 6.1, 17.9], ['z', 6.25, 11.6, 19.9], ['z', 17.75, 11.6, 19.9]]) {
+      if (ax === 'x') this.kb(f, 'tile', a0, a1, 0, 2.4, at - 0.06, at + 0.06, { solid: false, uv: 1.2 });
+      else this.kb(f, 'tile', at - 0.06, at + 0.06, 0, 2.4, a0, a1, { solid: false, uv: 1.2 });
+    }
+    const mg = this.door('morgue', { floor: f, axis: 'x', at: 11.5, a: 12, w: 1.4, into: 1, metal: true, glass: true });
+    this.anchors.dissolveDoors.push(mg);
+    this.put(f, Q.coldDrawers(X, B, 4, 3, 6), 10.0, 19.4, Math.PI, [3.2, 0.9, 2.2]);
+    this.put(f, Q.coldDrawers(X, B, 3, 3, -1), 15.4, 19.4, Math.PI, [2.4, 0.9, 2.2]);
+    this.solid(f, 10.5, 17.6, 0.8, 1.4, 1.0); // 拉出的抽屜
+    this.put(f, Q.autopsyTable(X, B), 12.2, 15.0, Math.PI / 2 + 0.05, [2.3, 0.8, 1.0]);
+    this.put(f, Q.gurney(X, B, 'sheet', 7), 8.0, 14.6, 0.1, [0.7, 2.0, 0.9]);
+    this.put(f, Q.gurney(X, B, 'bag', 9), 16.4, 15.4, -0.2, [0.7, 2.0, 0.9]);
+    this.add(f, Q.coveredBody(X, X.bag, 0.7, 0), 9.6, 0.02, 12.6, Math.PI / 2 + 0.2);
+    this.put(f, Q.sink(X, B), 17.65, 13.0, -Math.PI / 2, [0.45, 0.6, 0.9]);
+    this.prop('tool_cart', f, 13.8, 13.6, 0.4);
+    this.prop('metal_office_desk', f, 7.2, 12.6, Math.PI / 2, { scale: 0.8 });
+    this.note(f, 7.3, 0.64, 12.4, 'n8', 0.3);
+    this.decalFloor(DECAL.blood, f, 12.4, 15.6, 1.6, 1.2, 0.4); this.decalFloor(DECAL.puddle, f, 12, 16.6, 1.6, 1.2, 0.7);
+    this.decalWall(DECAL.hand, f, 'z', 17.7, -1, 17, 1.2, 0.8, 0.8);
+    this.fluo(f, 12, 15.5, 0, false, true, 26);
+    this.lightSpot(f, 12, CEIL - 0.2, 15.5, 0xd8f0ff, 2.2, 'flicker', 7);
+    this.anchors.ghostSpots.push({ floor: f, pos: new THREE.Vector3(12.2, f * FH + 0.95, 15.0), trigger: (p) => p.z > 11.6 && p.x > 6 && p.x < 18 && p.z < 13.5, yaw: -Math.PI / 2, onTable: true });
+    this.scatterRoomDecals(f, 6, 18, 11.5, D, 0.7, false);
+
+    // ---- 鍋爐室 x∈[0,6]×z∈[0,8.5] ----
+    k.overlay(f, 'conc', 0.05, 5.95, 0.05, 8.45);
+    this.door('boiler', { floor: f, axis: 'x', at: 8.5, a: 3, into: -1, metal: true, glass: false });
+    this.put(f, Q.boiler(X, B, this.ctx.M), 3.2, 3.4, 0, [3.3, 1.6, 2.2]);
+    this.prop('portable_generator', f, 1.0, 7.4, 0.4);
+    this.prop('power_box_01', f, 5.9, 6.2, -Math.PI / 2, { y: 1.4, collide: false });
+    this.prop('utility_box_01', f, 5.6, 1.2, -Math.PI / 2);
+    for (let i = 0; i < 3; i++) this.prop('propane_tank', f, 0.5 + i * 0.4, 0.5, 0);
+    this.prop('metal_tool_chest', f, 5.4, 7.6, Math.PI);
+    this.lightSpot(f, 3, CEIL - 0.3, 6.5, 0xff8a40, 1.2, 'monitor', 5);
+    this.scatterRoomDecals(f, 0, 6, 0, 8.5, 1.3, false);
+    // ---- 電氣室 x∈[42,48]×z∈[0,8.5] ----
+    this.door('b1elec', { floor: f, axis: 'x', at: 8.5, a: 45, into: -1, metal: true, glass: false, locked: true });
+    // B1 西梯廳
+    k.overlay(f, 'conc', 0.05, 5.95, 11.55, 14.45);
+    this.prop('cardboard_box_01', f, 5.4, 12.2, 0.4);
+  }
+
+  // ======================= 1F：門診大廳、急診、藥局、留觀區、行政室 =======================
+  floor1() {
+    const f = 1, k = this.kit, B = this.ctx.B, X = this.X, y0 = FH;
+    this.exterior(f, [{ a: 17.5, w: 3, sill: 0, h: 2.6 }, 5, 10, 25, 29, 36, 44], [10, 20, 26, 32, 38], [6], [6], { mat: 'wallC', lower: 'wallB' });
+    // 正門木板封住，縫隙透進月光
+    for (let i = 0; i < 9; i++) { const pl = P.plank(this.ctx.kM, 3.3, 0.2, 0.04); pl.rotation.z = (this.r() - 0.5) * 0.18; this.add(f, pl, 17.5, 0.25 + i * 0.29 + this.r() * 0.05, 0.08, 0, false); }
     this.solid(f, 17.5, -0.1, 3.2, 0.4, 2.8);
     this.moonShaft(f, 17.5, 0.2, 1, 3.0);
-    // 窗戶大多木板封住
     [5, 10, 25, 29].forEach((a, i) => {
-      for (let j = 0; j < 4 + (i % 2); j++) { const pl = P.plank(this.ctx.kM, 1.9); pl.rotation.z = (this.r() - 0.5) * 0.3; this.add(f, pl, a, 1.05 + j * 0.3, 0.2); }
+      for (let j = 0; j < 4 + (i % 2); j++) { const pl = P.plank(this.ctx.kM, 1.9); pl.rotation.z = (this.r() - 0.5) * 0.3; this.add(f, pl, a, 1.05 + j * 0.3, 0.2, 0, false); }
       this.moonShaft(f, a, 0.2, 1, 1.4);
     });
     // 內牆
     k.wall(f, 'x', 12, 0, 42, { mat: 'wallC', lower: 'wallB', openings: [{ a: 15.5, w: 2.6, h: 2.4 }] });
-    k.wall(f, 'x', 12, 42, W, { mat: 'wallC', lower: 'wallB', h: FH });
+    k.wall(f, 'x', 12, 42, W, { mat: 'wallC', lower: 'wallB' });
     k.wall(f, 'z', 32, 0, 12, { mat: 'wallC', lower: 'wallB', openings: [{ a: 6, w: 1 }] });
-    k.wall(f, 'x', 15, 0, 42, { mat: 'wallA', lower: 'wallB', openings: [{ a: 7, w: 1 }, { a: 22, w: 3.2, h: 2.5 }, { a: 34, w: 3.2, h: 2.5 }] });
+    k.wall(f, 'x', 15, 6, 42, { mat: 'wallA', lower: 'wallB', openings: [{ a: 10, w: 1 }, { a: 22, w: 3.2, h: 2.5 }, { a: 34, w: 3.2, h: 2.5 }] });
     k.wall(f, 'z', 14, 15, D, { mat: 'wallA', lower: 'wallB' });
-    k.wall(f, 'z', 42, 15, D, { mat: 'wallB', h: FH });
-    k.overlay(f, 'floorLino', 0, 42, 12, 15);
-    k.overlay(f, 'floorTile', 0, 42, 15, D);
-    k.overlay(f, 'floorConc', 42, W, 12, D);
-    this.stairs(f);
+    k.wall(f, 'z', 6, 15, D, { mat: 'wallA', lower: 'wallB' });
+    k.wall(f, 'z', 6, 12, 15, { mat: 'wallA', lower: 'wallB', openings: [{ a: 13.4, w: 1 }] });
+    k.wall(f, 'z', 42, 15, D, { mat: 'wallB' });
+    k.overlay(f, 'floorLino', 6, 42, 12, 15);
+    k.overlay(f, 'floorTile', 14, 42, 15, D);
+    k.overlay(f, 'floorTile', 6, 14, 15, D);
+    k.overlay(f, 'floorConc', 42.05, W - 0.05, 12.05, 14.45);
+    k.overlay(f, 'floorConc', 0.05, 5.95, 12.05, 14.45);
+    this.stairs(f, 'E', 'blocked', { lamp: 'off', hand: true });
+    this.stairs(f, 'W', 'open', { lamp: 'flicker', junk: 'mattress' });
+    // 西梯：1F 防火門被鐵鍊鎖死（不能從這裡進出 1F）
+    const wd = this.door('w1chain', { floor: f, axis: 'z', at: 6, a: 13.4, into: -1, locked: true, metal: true, glass: false });
+    for (const s of [-1, 1]) { const ch = new THREE.Mesh(new THREE.TorusGeometry(0.035, 0.008, 6, 10), this.ctx.M.rusty); for (let i = 0; i < 7; i++) { const c = ch.clone(); c.rotation.set(i % 2 ? Math.PI / 2 : 0, 0, 0.6); this.add(f, c, 6 + s * 0.06, 1.0 + i * 0.05, 13.75 - i * 0.04, Math.PI / 2, false); } }
+    this.exitSign(f, 42.15, 2.5, 13.2, Math.PI / 2);
+    this.wallText(f, '1F', 47.82, 2.6, 12.6, -Math.PI / 2, 0.45);
 
     // 掛號櫃台（倒塌）＋半落下的鐵捲門：需蹲下鑽過
-    k.box(f, 'wood', 9, 14.1, 0, 1.05, 10.3, 10.9, { uv: 1.5 });
-    k.box(f, 'wood', 16.9, 22, 0, 1.05, 10.3, 10.9, { uv: 1.5 });
-    k.box(f, 'frame', 8.9, 22.1, 1.05, 1.1, 10.25, 10.95, { solid: false, uv: 1 });
-    // 半落下的鐵捲門（painted_metal_shutter 即真實捲門掃描材質）＋捲門箱
-    k.box(f, 'shutter', 14.2, 16.8, 0.92, 2.4, 11.93, 11.99, { solid: false, uv: 1.6, grime: false });
-    k.box(f, 'rustyK', 14.1, 16.9, 0.86, 0.94, 11.9, 12.02, { solid: false, uv: 1 });
-    k.box(f, 'rustyK', 14.0, 17.0, 2.4, 2.75, 11.85, 12.15, { solid: false, uv: 1 });
+    this.kb(f, 'wood', 9, 14.1, 0, 1.05, 10.3, 10.9, { uv: 1.5 });
+    this.kb(f, 'wood', 16.9, 22, 0, 1.05, 10.3, 10.9, { uv: 1.5 });
+    this.kb(f, 'frame', 8.9, 22.1, 1.05, 1.1, 10.25, 10.95, { solid: false, uv: 1 });
+    this.kb(f, 'shutter', 14.2, 16.8, 0.92, 2.4, 11.93, 11.99, { solid: false, uv: 1.6, grime: false });
+    this.kb(f, 'rustyK', 14.1, 16.9, 0.86, 0.94, 11.9, 12.02, { solid: false, uv: 1 });
+    this.kb(f, 'rustyK', 14.0, 17.0, 2.4, 2.75, 11.85, 12.15, { solid: false, uv: 1 });
     this.solid(f, 15.5, 12, 2.6, 0.3, 2.4);
     const cnt = P.rubble(this.ctx.kM, 10, 1.6, 0.8, 0.5, 21); this.add(f, cnt, 15.5, 0, 10.6);
     this.solid(f, 14.6, 10.6, 0.7, 0.5, 0.5); this.solid(f, 16.6, 10.6, 0.5, 0.5, 0.5);
     const crawl = (dir) => () => this.ctx.crawl(dir > 0
-      ? { points: [[15.5, 0, 11.0], [15.5, 0, 11.6], [15.5, 0, 12.5], [15.5, 0, 13.3]], heights: [1.55, 0.7, 0.62, 0.7, 1.55], yaw: Math.PI, done: 'crawled' }
-      : { points: [[15.5, 0, 13.1], [15.5, 0, 12.5], [15.5, 0, 11.6], [15.5, 0, 10.0]], heights: [1.55, 0.7, 0.62, 0.7, 1.55], yaw: 0 });
-    this.ctx.interact.add({ type: 'crawl', pos: new THREE.Vector3(15.5, 0.7, 11.75), floor: f, label: '蹲下鑽過鐵捲門', icon: 'crouch', size: 0.9, reach: 2.4, action: crawl(1), side: -1, cond: (p) => p.z < 12 });
-    this.ctx.interact.add({ type: 'crawl', pos: new THREE.Vector3(15.5, 0.7, 12.25), floor: f, label: '蹲下鑽回大廳', icon: 'crouch', size: 0.9, reach: 2.4, action: crawl(-1), cond: (p) => p.z > 12 });
-    // 櫃台上的電話（事件 6）＋第一份病歷
+      ? { points: [[15.5, y0, 11.0], [15.5, y0, 11.6], [15.5, y0, 12.5], [15.5, y0, 13.3]], heights: [1.55, 0.7, 0.62, 0.7, 1.55], yaw: Math.PI, done: 'crawled' }
+      : { points: [[15.5, y0, 13.1], [15.5, y0, 12.5], [15.5, y0, 11.6], [15.5, y0, 10.0]], heights: [1.55, 0.7, 0.62, 0.7, 1.55], yaw: 0 });
+    this.ctx.interact.add({ type: 'crawl', pos: new THREE.Vector3(15.5, y0 + 0.7, 11.75), floor: f, label: '蹲下鑽過鐵捲門', icon: 'crouch', size: 0.9, reach: 2.4, action: crawl(1), side: -1, cond: (p) => p.z < 12 });
+    this.ctx.interact.add({ type: 'crawl', pos: new THREE.Vector3(15.5, y0 + 0.7, 12.25), floor: f, label: '蹲下鑽回大廳', icon: 'crouch', size: 0.9, reach: 2.4, action: crawl(-1), cond: (p) => p.z > 12 });
     const ph = P.rotaryPhone(B, true); this.add(f, ph, 20.5, 1.1, 10.6, Math.PI);
-    this.anchors.phones.push({ floor: f, obj: ph, pos: new THREE.Vector3(20.5, 1.2, 10.6) });
+    this.anchors.phones.push({ floor: f, obj: ph, pos: new THREE.Vector3(20.5, y0 + 1.2, 10.6) });
     this.note(f, 11.0, 1.1, 10.6, 'n1');
     this.prop('binder_notebook', f, 12.5, 10.6, 0.3, { y: 1.1, collide: false });
     this.prop('clipboard', f, 18.2, 10.55, -0.4, { y: 1.1, collide: false });
-    this.prop('drawer_cabinet', f, 20.5, 11.6, Math.PI, { tilt: [0, 0] });
+    this.prop('drawer_cabinet', f, 20.5, 11.6, Math.PI);
+    this.prop('drawer_cabinet', f, 10.2, 11.6, Math.PI);
+    this.prop('SchoolChair_01', f, 12.8, 11.5, 2.6);
+    this.prop('korean_public_payphone_01', f, 31.8, 3.2, -Math.PI / 2, { y: 1.1, collide: false });
 
-    // 候診區：成排座椅（部分翻倒）＋ CRT 電視
+    // 候診區：成排座椅（部分翻倒）＋ CRT 電視、盆栽架、告示牌
     for (let row = 0; row < 3; row++) for (let i = 0; i < 6; i++) {
       const x = 2.4 + i * 0.66, z = 3.5 + row * 2.2;
       if (this.r() < 0.12) continue;
       const tipped = this.r() < 0.15;
       this.prop('plastic_monobloc_chair_01', f, x + (this.r() - 0.5) * 0.1, z, Math.PI + (this.r() - 0.5) * 0.3, tipped ? { tilt: [1.45, 0], y: 0.3, collide: false } : {});
     }
-    const tvStand = this.prop('metal_stool_01', f, 1.0, 10.9, 0);
+    for (let row = 0; row < 2; row++) for (let i = 0; i < 5; i++) if (this.r() > 0.15) this.prop('plastic_monobloc_chair_01', f, 8.0 + i * 0.66, 3.5 + row * 2.2, Math.PI + (this.r() - 0.5) * 0.4);
+    this.prop('metal_stool_01', f, 1.0, 10.9, 0);
     const tv = this.prop('Television_01', f, 1.0, 10.9, Math.PI * 0.75, { y: 0.88, collide: false });
-    this.anchors.tvs.push({ floor: f, obj: tv, pos: new THREE.Vector3(1.0, 1.1, 10.9), yaw: Math.PI * 0.75 });
+    this.anchors.tvs.push({ floor: f, obj: tv, pos: new THREE.Vector3(1.0, y0 + 1.1, 10.9), yaw: Math.PI * 0.75 });
     this.prop('wheelchair_01', f, 22.5, 3.0, 2.3);
     this.prop('WetFloorSign_01', f, 14.5, 5.5, 0.6);
     this.prop('cardboard_box_01', f, 30.5, 1.2, 0.2); this.prop('cardboard_box_01', f, 30.9, 1.9, 1.1);
     this.prop('korean_fire_extinguisher_01', f, 31.75, 9.5, -Math.PI / 2, { collide: false });
     this.prop('vintage_crutches_01', f, 0.35, 1.4, Math.PI / 2, { tilt: [0.12, 0], collide: false });
-    // 坍塌的天花板
+    this.prop('standing_chalkboard_01', f, 13.5, 8.2, 0.4);
+    this.prop('wall_clock', f, 15.5, 11.84, Math.PI, { y: 2.85, collide: false });
+    this.papers(f, 1, 31, 1, 11, 34);
     const rb = P.rubble(this.ctx.kM, 24, 4, 3.5, 1.1, 5); this.add(f, rb, 26.5, 0, 7);
     this.solid(f, 26.5, 7, 3.0, 2.6, 1.2);
     this.add(f, P.hangingWires(B, 5, 2.0, 8), 26, CEIL, 7);
     this.ceilingDebris(f, 22, 31, 4, 11, 7);
     for (const [x, z] of [[6, 4], [6, 9], [14, 4], [21, 7.5], [29, 3]]) this.fluo(f, x, z, 0, this.r() < 0.4);
     this.lightSpot(f, 6, CEIL - 0.1, 9, 0xcfe6ff, 2.2, 'flicker', 9);
-    this.add(f, P.exitSign(B), 16, 2.5, 11.85);
+    this.exitSign(f, 16, 2.5, 11.85, Math.PI);
     this.scatterRoomDecals(f, 0, 32, 0, 12, 1.2);
     this.decalWall(DECAL.graffiti, f, 'x', 12, -1, 26, 1.7, 1.6, 1.6);
 
     // 急診走廊（大面積積水）
-    this.anchors.waters.push({ floor: f, x0: 4, x1: 41.5, z0: 12.1, z1: 14.9 });
-    for (let x = 4; x < 42; x += 6) this.fluo(f, x, 13.5, Math.PI / 2 * 0, this.r() < 0.5);
-    this.scatterRoomDecals(f, 0, 42, 12, 15, 1.0);
+    this.anchors.waters.push({ floor: f, x0: 7, x1: 41.5, z0: 12.1, z1: 14.9 });
+    for (let x = 9; x < 42; x += 6) this.fluo(f, x, 13.5, 0, this.r() < 0.5, x === 21, 34);
+    this.scatterRoomDecals(f, 6, 42, 12, 15, 1.0);
     this.add(f, P.ivStand(B), 30, 0, 14.4).rotation.y = 1;
-    const dropIV = P.ivStand(B); this.add(f, dropIV, 10.5, 0, 14.5);
-    this.anchors.drops.push({ floor: f, obj: dropIV, pos: new THREE.Vector3(10.5, 0, 14.5), trigger: new THREE.Vector3(14, 0, 13.5), kind: 'iv' });
+    const dropIV = P.ivStand(B); this.add(f, dropIV, 12.5, 0, 14.5);
+    this.anchors.drops.push({ floor: f, obj: dropIV, pos: new THREE.Vector3(12.5, y0, 14.5), trigger: new THREE.Vector3(16, y0, 13.5), kind: 'iv' });
     this.prop('industrial_storage_cart', f, 37.5, 14.2, Math.PI / 2);
+    this.put(f, Q.gurney(X, B, null, 2), 25.5, 14.3, Math.PI / 2 + 0.1, [2.0, 0.7, 0.9]);
+    this.papers(f, 7, 41, 12.2, 14.8, 16);
 
-    // 藥局
-    this.door('pharmacy', { floor: f, axis: 'x', at: 15, a: 7, into: 1 });
-    for (let i = 0; i < 3; i++) this.prop('worn_metal_rack', f, 2 + i * 1.1, 19.55, Math.PI);
-    for (let i = 0; i < 3; i++) this.prop('worn_metal_rack', f, 9 + i * 1.1, 19.55, Math.PI);
-    this.prop('worn_metal_rack', f, 0.45, 17.5, Math.PI / 2);
-    this.prop('medical_box', f, 6, 17.2, 0.4); this.prop('cardboard_box_01', f, 12.5, 16.2, 0.9);
-    this.prop('medical_box', f, 2.1, 19.5, 0.1, { y: 0.95, collide: false });
-    this.prop('medical_box', f, 9.0, 19.5, -0.1, { y: 1.35, collide: false });
-    this.addBottles(f, 2, 19.45, 3, 0.55); this.addBottles(f, 9, 19.45, 3, 1.0);
-    this.scatterRoomDecals(f, 0, 14, 15, D, 1.2, false);
+    // 藥局 x∈[6,14]
+    this.door('pharmacy', { floor: f, axis: 'x', at: 15, a: 10, into: 1 });
+    for (let i = 0; i < 6; i++) this.prop('worn_metal_rack', f, 7 + i * 1.1, 19.55, Math.PI);
+    this.prop('worn_metal_rack', f, 6.45, 17.5, Math.PI / 2);
+    this.prop('worn_metal_rack', f, 13.55, 17.2, -Math.PI / 2);
+    this.prop('medical_box', f, 9, 17.2, 0.4); this.prop('cardboard_box_01', f, 12.5, 16.2, 0.9);
+    this.prop('medical_box', f, 7.1, 19.5, 0.1, { y: 0.95, collide: false });
+    this.prop('medical_box', f, 10.4, 19.5, -0.1, { y: 1.35, collide: false });
+    this.addBottles(f, 8, 19.45, 3, 0.55); this.addBottles(f, 11, 19.45, 3, 1.0);
+    this.papers(f, 6.5, 13.5, 15.5, 18.5, 14);
+    this.scatterRoomDecals(f, 6, 14, 15, D, 1.2, false);
 
-    // 急診留觀區：病床＋破塑膠簾
+    // 急診留觀區：病床＋破塑膠簾＋監視器
     for (let i = 0; i < 5; i++) {
       const x = 16.5 + i * 5.2;
-      this.prop('old_bed_frame', f, x, 18.6, Math.PI / 2 * 0 + (this.r() - 0.5) * 0.2);
+      this.prop('old_bed_frame', f, x, 18.6, (this.r() - 0.5) * 0.2);
+      if (this.r() < 0.8) this.add(f, Q.mattress(X, 20 + i), x, 0.44, 18.6, 0);
       if (i < 4) { const c = P.curtain(B, 2.6, 2.2); this.add(f, c, x + 2.6, 0.25, 18.4, Math.PI / 2); }
       if (this.r() < 0.6) this.add(f, P.ivStand(B), x - 0.9, 0, 19.3);
+      if (this.r() < 0.5) this.put(f, Q.monitorStand(X, B), x + 0.9, 19.4, Math.PI, [0.4, 0.4, 1.6]);
+      this.add(f, Q.oxygenPanel(X, B, 1.2), x, 0, D - 0.15, Math.PI);
     }
     this.note(f, 21.7, 0.62, 18.4, 'n2');
     this.prop('wheelchair_01', f, 40, 16.5, -2.4);
+    this.put(f, Q.screenPartition(X, B, 4), 35.5, 16.6, 0.3, [1.6, 0.5, 1.7]);
+    this.prop('tool_cart', f, 29.6, 16.2, 0.5);
     this.lightSpot(f, 27, CEIL - 0.1, 17.5, 0xd8ecff, 1.8, 'flicker', 8);
     this.fluo(f, 22, 17.5, 0, true); this.fluo(f, 32, 17.5);
     this.scatterRoomDecals(f, 14, 42, 15, D, 1.0, false);
     this.decalWall(DECAL.blood, f, 'x', D, -1, 30, 1.1, 1.6, 1.0);
     this.decalWall(DECAL.hand, f, 'z', 42, -1, 17, 1.5, 0.9, 0.9);
+    this.papers(f, 15, 41, 15.5, 19.5, 14);
 
     // 行政室（反鎖：敲門事件）
     const adm = this.door('admin', { floor: f, axis: 'z', at: 32, a: 6, into: 1, locked: true });
     this.anchors.knockDoors.push(adm);
-    this.prop('metal_office_desk', f, 38, 5, 0); this.prop('vintage_cabinet_01', f, 45, 0.5, 0);
+    this.office(f, 32, 42, 0, 12, 5, { back: 1 });
+    this.prop('vintage_cabinet_01', f, 45, 0.5, 0);
     this.decalFloor(DECAL.footprints, f, 33.2, 6, 0.9, 1.6, Math.PI / 2);
   }
 
-  addBottles(f, x, z, n, y) {
-    const mat = new THREE.MeshPhysicalMaterial({ color: 0x5a3312, roughness: 0.1, transparent: true, opacity: 0.75 });
-    const geo = new THREE.CylinderGeometry(0.035, 0.035, 0.14, 12);
-    for (let i = 0; i < n * 5; i++) {
-      const m = new THREE.Mesh(geo, mat);
-      if (this.r() < 0.2) { m.rotation.z = Math.PI / 2; }
-      this.add(f, m, x - 0.4 + this.r() * 0.8 + Math.floor(i / 5) * 0, y + 0.07, z - 0.15 + this.r() * 0.1);
-    }
-  }
-
-  // ---------- 2F 住院病房與護理站 ----------
-  corridorFloor(f, o) {
-    const k = this.kit;
-    k.wall(f, 'x', 8.5, 0, 42, { mat: o.wall, lower: o.lower, openings: o.southOpen });
-    k.wall(f, 'x', 11.5, 0, 42, { mat: o.wall, lower: o.lower, openings: o.northOpen });
-    k.wall(f, 'x', 8.5, 42, W, { mat: o.wall, lower: o.lower, openings: o.vestSouth || [] });
-    k.wall(f, 'z', 42, 11.5, D, { mat: 'wallB', h: FH });
-    k.overlay(f, 'floorConc', 42, W, 8.5, D);
-    o.dividersS?.forEach((x) => k.wall(f, 'z', x, 0, 8.5, { mat: o.roomWall || o.wall, lower: o.lower }));
-    o.dividersN?.forEach((x) => k.wall(f, 'z', x, 11.5, D, { mat: o.roomWall || o.wall, lower: o.lower }));
-    k.wall(f, 'z', 42, 0, 8.5, { mat: o.wall, lower: o.lower });
-  }
-
+  // ======================= 2F：住院病房（樣品走廊風格） =======================
   floor2() {
-    const f = 1, k = this.kit, B = this.ctx.B;
-    const rooms = [3, 9, 15, 21, 27, 33];
-    this.exterior(f, [...rooms, 39, { a: 45, w: 1.2, sill: 1.6, h: 2.3 }], [...rooms, 39], [{ a: 10, w: 1.4, sill: 0.9, h: 2.4 }], [], { mat: 'wallA', boarded: false });
-    this.corridorFloor(f, {
-      wall: 'wallA', lower: 'wallB',
-      southOpen: [...rooms.map((a) => ({ a, w: 1 })), { a: 39, w: 4.4, sill: 1.05, h: 2.2 }],
-      northOpen: [...rooms.map((a) => ({ a, w: 1 })), { a: 39, w: 2, h: 2.4 }],
-      vestSouth: [{ a: 45, w: 1 }],
-      dividersS: [6, 12, 18, 24, 30, 36], dividersN: [6, 12, 18, 24, 30, 36],
-    });
-    this.stairs(f);
-    // 走廊西端：封住的窗，月光從縫隙透入；走廊盡頭濃霧
-    for (let j = 0; j < 5; j++) { const pl = P.plank(this.ctx.kM, 1.7); pl.rotation.z = (this.r() - 0.5) * 0.3; this.add(f, pl, 0.2, 1.05 + j * 0.32, 10, Math.PI / 2); }
-    this.anchors.ghostSpots.push({ floor: f, pos: new THREE.Vector3(1.6, f * FH + 0.3, 10), trigger: (p) => p.x < 34 && p.x > 9 && p.z > 8.5 && p.z < 11.5, yaw: Math.PI / 2 });
-    // 樣品走廊（光照已在 Blender 烘焙，與 scripts/bake_floor.py 的燈位一致）：9、21、27、39 亮著，15、33 垂落（33 即時閃爍），3 熄滅
-    for (let x = 3; x < 42; x += 6) this.fluo(f, x, 10, Math.PI / 2, x === 15 || x === 33, [9, 21, 27, 39].includes(x));
-    this.lightSpot(f, 32.5, CEIL - 0.45, 10, 0xd8f0ff, 7, 'flicker', 7);
-    { const e = P.exitSign(B); this.add(f, e, 41.75, 2.55, 10, -Math.PI / 2); const w = P.exitSign(B); this.add(f, w, 0.3, 2.7, 10, Math.PI / 2); }
-    { const h = P.hydrantBox(this.ctx.kM, B); this.add(f, h, 19.5, 0.35, 8.62, 0); this.solid(f, 19.5, 8.7, 0.72, 0.2, 1.3); }
+    const f = 2, B = this.ctx.B, X = this.X;
+    const S = [
+      { x0: 0, x1: 6, door: 3, floor: 'floorTile', key: 'r2s0' },
+      { x0: 6, x1: 12, door: 9, floor: 'floorTile', key: 'r2s1' },
+      { x0: 12, x1: 18, door: 15, floor: 'floorTile', key: 'r2s2' },
+      { x0: 18, x1: 24, door: 21, floor: 'floorBath', key: 'r2s3' },
+      { x0: 24, x1: 30, door: 27, floor: 'floorTile', key: 'r2s4' },
+      { x0: 30, x1: 36, door: 33, floor: 'floorTile', key: 'r2s5' },
+      { x0: 36, x1: 42, door: 39, dw: 4.4, floor: 'floorLino', noPlate: true, noWin: false },
+    ];
+    const N = [
+      { x0: 6, x1: 12, door: 9, floor: 'floorTile', key: 'r2n1' },
+      { x0: 12, x1: 18, door: 15, floor: 'floorTile', key: 'r2n2' },
+      { x0: 18, x1: 24, door: 21, floor: 'floorTile', key: 'r2n3' },
+      { x0: 24, x1: 30, door: 27, floor: 'floorTile', key: 'r2n4', locked: true },
+      { x0: 30, x1: 36, door: 33, floor: 'floorTile', key: 'r2n5' },
+      { x0: 36, x1: 42, door: 39, dw: 2, floor: 'floorLino', noPlate: true },
+    ];
+    // 護理站開放櫃台：南牆在 x∈[36.8,41.2] 是半高櫃台
+    S[6].door = 39; S[6].dh = 2.2;
+    this.skeleton(f, { south: S, north: N, links: [{ x: 24, side: 'S', a: 4.2, key: 'r2link', into: 1 }], hydrant: 13.5 });
+    this.stairs(f, 'E', 'open', { lamp: 'flicker', junk: 'wheelchair', hand: true });
+    this.stairs(f, 'W', 'blocked', { lamp: 'off' });
+    // 走廊：樣品走廊燈位（9、21、27、39 亮；15、33 垂落；33 即時閃爍）
+    this.corridorLights(f, [9, 21, 27, 39], [15, 33], 32.5);
+    this.blockade(f, 24.2, 2, 'beds');
+    this.anchors.ghostSpots.push({ floor: f, pos: new THREE.Vector3(1.6, f * FH + 0.3, 10), trigger: (p) => p.x < 20 && p.x > 9 && p.z > 8.5 && p.z < 11.5, yaw: Math.PI / 2 });
     this.scatterRoomDecals(f, 0, 42, 8.5, 11.5, 1.1);
-    for (const a of rooms) { this.decalWall(DECAL.plate, f, 'x', 8.5, 1, a + 0.9, 1.75, 0.3, 0.3); this.decalWall(DECAL.plate, f, 'x', 11.5, -1, a - 0.9, 1.75, 0.3, 0.3); }
     this.decalFloor(DECAL.footprints, f, 6, 10, 0.9, 2.2, Math.PI / 2);
     this.prop('wheelchair_01', f, 12.5, 9.2, 1.4);
-    this.prop('industrial_storage_cart', f, 25.5, 11.0, 0);
-    this.add(f, P.ivStand(B), 31, 0, 9.0);
-
-    // 12 間病房
-    const locked = { 's2': false, 'n4': true, 's4': true };
-    rooms.forEach((a, i) => {
-      for (const side of ['s', 'n']) {
-        const key = side + i, south = side === 's';
-        const d = this.door('r2' + key, { floor: f, axis: 'x', at: south ? 8.5 : 11.5, a, into: south ? -1 : 1, locked: !!locked[key] });
-        const z0 = south ? 0 : 11.5, z1 = south ? 8.5 : D, zc = (z0 + z1) / 2, x0 = a - 3;
-        k.overlay(f, 'floorTile', x0 + 0.1, x0 + 5.9, z0 + 0.1, z1 - 0.1);
-        const wallZ = south ? 0.55 : D - 0.55;
-        // 病床靠外牆
-        if (this.r() < 0.85) this.prop('old_bed_frame', f, x0 + 1.4, wallZ + (south ? 1.0 : -1.0), (this.r() - 0.5) * 0.15);
-        if (this.r() < 0.5) this.prop('old_bed_frame', f, x0 + 4.4, wallZ + (south ? 1.0 : -1.0), (this.r() - 0.5) * 0.3);
-        if (this.r() < 0.5) this.add(f, P.ivStand(B), x0 + 2.4, 0, wallZ + (south ? 0.4 : -0.4));
-        if (this.r() < 0.4) this.prop('metal_stool_01', f, x0 + 2.8, zc, 0);
-        if (this.r() < 0.35) this.prop('wheelchair_01', f, x0 + 4.5, zc + (south ? 1.5 : -1.5), this.r() * 6);
-        if (this.r() < 0.5) this.prop('drawer_cabinet', f, x0 + 5.6, zc, -Math.PI / 2);
-        if (this.r() < 0.5) { const c = P.curtain(B, 2.2, 2.2); this.add(f, c, x0 + 2.9, 0.3, wallZ + (south ? 1.3 : -1.3), Math.PI / 2); }
-        this.scatterRoomDecals(f, x0, x0 + 6, z0, z1, 0.8, false);
-        this.ceilingDebris(f, x0 + 1, x0 + 5, z0 + 1, z1 - 1, 2);
-        this.moonShaft(f, a, south ? 0.2 : D - 0.2, south ? 1 : -1, 1.5);
-        if (key === 's1' || key === 'n2') this.anchors.glassDoors.push(d);
-        if (key === 's3' || key === 'n1') this.anchors.dissolveDoors.push(d);
-        if (key === 'n4') this.anchors.knockDoors.push(d);
-      }
-    });
-    this.note(f, 13.6, 0.62, 18.4, 'n3');
+    this.prop('industrial_storage_cart', f, 30.5, 11.0, 0);
+    this.add(f, P.ivStand(B), 35, 0, 9.0);
+    this.put(f, Q.gurney(X, B, null, 5), 17.4, 11.0, Math.PI / 2 - 0.08, [2.0, 0.7, 0.9]);
+    this.prop('plastic_monobloc_chair_01', f, 7.6, 8.9, 0.4); this.prop('plastic_monobloc_chair_01', f, 8.3, 8.9, -0.2);
+    this.papers(f, 1, 41, 8.8, 11.2, 22);
     this.decalWall(DECAL.scratch, f, 'x', 11.5, 1, 26, 1.0, 0.9, 1.0);
 
+    // 南側
+    this.storage(f, 0, 6, 0, 8.5, 1);
+    this.ward(f, 6, 12, true, 2, 1, { wins: [9] });
+    this.ward(f, 12, 18, true, 3, 2, { wins: [15] });
+    this.treatment(f, 18, 24, 0, 8.5, 3);
+    this.ward(f, 24, 30, true, 3, 4, { chaos: true, wins: [27] });
+    this.ward(f, 30, 36, true, 1, 5, { wins: [33] });
     // 護理站（環形櫃台、閃爍的監視器、斷線電話）
-    k.overlay(f, 'floorLino', 36.1, 41.9, 0.1, 8.4);
-    k.box(f, 'wood', 36.4, 41.6, 0, 1.0, 7.4, 8.2, { uv: 1.5 });
-    k.box(f, 'wood', 36.4, 37.1, 0, 1.0, 4.5, 7.4, { uv: 1.5 });
-    k.box(f, 'frame', 36.3, 41.7, 1.0, 1.05, 7.3, 8.3, { solid: false, uv: 1 });
-    const mon = this.prop('Television_01', f, 38.2, 7.8, Math.PI, { y: 1.05, collide: false, scale: 0.75 });
-    this.anchors.tvs.push({ floor: f, obj: mon, pos: new THREE.Vector3(38.2, f * FH + 1.25, 7.8), yaw: Math.PI, monitor: true, scale: 0.75 });
-    const ph = P.rotaryPhone(B, true); this.add(f, ph, 40.3, 1.05, 7.8, Math.PI);
-    this.anchors.phones.push({ floor: f, obj: ph, pos: new THREE.Vector3(40.3, f * FH + 1.15, 7.8) });
-    this.note(f, 39.4, 1.05, 8.0, 'n4');
-    this.prop('drawer_cabinet', f, 39, 0.5, 0); this.prop('metal_office_desk', f, 39.5, 3.5, Math.PI / 2 * 0);
-    this.prop('binder_notebook', f, 39.0, 3.5, 0.6, { y: 0.79, collide: false });
-    this.prop('SchoolChair_01', f, 38.5, 5.5, 0.4);
-    this.lightSpot(f, 38.2, 1.4, 7.2, 0x9fc8ff, 0.9, 'monitor', 5);
+    this.kb(f, 'wood', 37.7, 41.8, 0, 1.0, 7.0, 7.8, { uv: 1.5 });
+    this.kb(f, 'wood', 37.7, 38.4, 0, 1.0, 4.6, 7.0, { uv: 1.5 });
+    this.kb(f, 'frame', 37.6, 41.9, 1.0, 1.05, 6.9, 7.9, { solid: false, uv: 1 });
+    const mon = this.prop('Television_01', f, 38.2, 7.4, Math.PI, { y: 1.05, collide: false, scale: 0.75 });
+    this.anchors.tvs.push({ floor: f, obj: mon, pos: new THREE.Vector3(38.2, f * FH + 1.25, 7.4), yaw: Math.PI, monitor: true, scale: 0.75 });
+    const ph = P.rotaryPhone(B, true); this.add(f, ph, 40.3, 1.05, 7.4, Math.PI);
+    this.anchors.phones.push({ floor: f, obj: ph, pos: new THREE.Vector3(40.3, f * FH + 1.15, 7.4) });
+    this.note(f, 39.4, 1.05, 7.5, 'n4');
+    this.prop('drawer_cabinet', f, 39, 0.5, 0); this.prop('metal_office_desk', f, 39.5, 3.0, 0);
+    this.prop('binder_notebook', f, 39.0, 3.0, 0.6, { y: 0.79, collide: false });
+    this.prop('SchoolChair_01', f, 38.5, 5.0, 0.4);
+    this.prop('vintage_cabinet_01', f, 41.5, 3.4, -Math.PI / 2);
+    this.add(f, Q.xrayViewer(X, B, true), 36.12, 0, 2.4, Math.PI / 2);
+    this.bakeLights.push({ floor: f, kind: 'area', p: [36.3, f * FH + 1.6, 2.4], size: 0.6, power: 3, color: [0.75, 0.9, 1.0], dir: [1, 0, 0] });
+    this.lightSpot(f, 38.2, 1.4, 6.8, 0x9fc8ff, 0.9, 'monitor', 5);
+    this.papers(f, 36.5, 41.5, 0.5, 6.5, 16);
     this.scatterRoomDecals(f, 36, 42, 0, 8.5, 0.8);
+    // 北側
+    this.office(f, 6, 12, 11.5, D, 6, { back: -1 });
+    this.ward(f, 12, 18, false, 3, 7, { wins: [15] });
+    this.note(f, 13.6, 0.62, 18.4, 'n3');
+    this.utility(f, 18, 24, 11.5, D, 8);
+    this.ward(f, 24, 30, false, 3, 9, { empty: true, wins: [27] });
+    this.ward(f, 30, 36, false, 2, 10, { wins: [33] });
     // 交誼廳
-    k.overlay(f, 'floorLino', 36.1, 41.9, 11.6, 19.9);
     const tv2 = this.prop('Television_01', f, 41.4, 18.8, -Math.PI * 0.72, { y: 0.88, collide: false });
     this.prop('metal_stool_01', f, 41.4, 18.8, 0);
     this.anchors.tvs.push({ floor: f, obj: tv2, pos: new THREE.Vector3(41.4, f * FH + 1.1, 18.8), yaw: -Math.PI * 0.72 });
     for (let i = 0; i < 4; i++) this.prop('plastic_monobloc_chair_01', f, 37.5 + (i % 2) * 1.3, 15 + Math.floor(i / 2) * 1.3, 2.4 + this.r());
+    this.prop('Sofa_01', f, 37.2, 19.3, Math.PI);
     this.prop('metal_office_desk', f, 38.2, 13.4, 0.1);
+    this.prop('ceiling_fan', f, 39, 16.5, 0.3, { y: CEIL, collide: false });
     this.add(f, P.hangingWires(B, 3, 1.2, 4), 38, CEIL, 16);
-    const fan = this.prop('ceiling_fan', f, 39, 16.5, 0.3, { y: CEIL, collide: false });
+    this.papers(f, 36.5, 41.5, 12, 19.5, 10);
     this.scatterRoomDecals(f, 36, 42, 11.5, D, 1.0);
-    // 公共衛浴
-    k.overlay(f, 'floorBath', 42.1, 47.9, 0.1, 8.4, { uv: 1.2 });
-    for (const [ax, at, a0, a1] of [['x', 0.25, 42.1, 47.9], ['z', 42.25, 0.1, 8.4], ['z', 47.75, 0.1, 8.4]]) {
-      if (ax === 'x') k.box(f, 'tile', a0, a1, f * FH, f * FH + 2.0, at - 0.06, at + 0.06, { solid: false, uv: 1.2 });
-      else k.box(f, 'tile', at - 0.06, at + 0.06, f * FH, f * FH + 2.0, a0, a1, { solid: false, uv: 1.2 });
-    }
-    for (let i = 0; i < 3; i++) {
-      const x = 43.3 + i * 1.6;
-      k.box(f, 'tile', x - 0.3, x + 0.3, f * FH + 0.78, f * FH + 0.88, 0.3, 0.8, { uv: 0.6 });
-      const mir = new THREE.Mesh(new THREE.PlaneGeometry(0.6, 0.8), this.ctx.mirrorMat); this.add(f, mir, x, 1.55, 0.33);
-      this.decalWall(DECAL.crack, f, 'x', 0.23, 1, x, 1.55, 0.6, 0.7, this.r() * 6);
-    }
-    for (let i = 0; i < 3; i++) k.box(f, 'frame', 43.5 + i * 1.5, 43.55 + i * 1.5, f * FH, f * FH + 2.0, 5.5, 8.4, { uv: 1 });
-    this.scatterRoomDecals(f, 42, W, 0, 8.5, 1.4, false);
+    this.bathroom(f, 2);
+    // 事件
+    const d = this.doors;
+    this.anchors.glassDoors.push(d.r2s1, d.r2n2); this.anchors.dissolveDoors.push(d.r2s5, d.r2n1); this.anchors.knockDoors.push(d.r2n4);
   }
 
-  // ---------- 3F 手術室、產房與病理實驗室 ----------
+  // ======================= 3F：手術部 =======================
   floor3() {
-    const f = 2, k = this.kit, B = this.ctx.B;
-    this.exterior(f, [7, 18, 26, 36, 45], [7, 21, 35], [10], [], { mat: 'wallA' });
-    this.corridorFloor(f, {
-      wall: 'wallA', lower: 'wallB',
-      southOpen: [{ a: 7, w: 1 }, { a: 36, w: 2.0, h: 2.3 }],
-      northOpen: [{ a: 7, w: 1 }, { a: 21, w: 1 }, { a: 35, w: 1 }],
-      vestSouth: [{ a: 45, w: 1 }],
-      dividersS: [14], dividersN: [14, 28],
-    });
-    // 手術室與準備室間的開口
-    k.wall(f, 'z', 30, 0, 8.5, { mat: 'tileWall', openings: [{ a: 4.25, w: 1.8, h: 2.3 }] });
-    this.stairs(f, true);
-    for (let x = 3; x < 42; x += 6) this.fluo(f, x, 10, Math.PI / 2, this.r() < 0.5);
+    const f = 3, B = this.ctx.B, X = this.X;
+    const S = [
+      { x0: 0, x1: 6, door: 3, floor: 'floorBath', key: 'r3s0', glass: false },
+      { x0: 6, x1: 14, door: 10, floor: 'floorBath', key: 'or1', glass: true },
+      { x0: 14, x1: 18, door: null, floor: 'floorBath', wall: 'tile', lower: null },
+      { x0: 18, x1: 30, door: null, floor: 'floorBath', noPlate: true },
+      { x0: 30, x1: 42, door: 36, dw: 2.0, floor: 'floorBath', noPlate: true },
+    ];
+    const N = [
+      { x0: 6, x1: 14, door: 9, floor: 'floorBath', key: 'specimen' },
+      { x0: 14, x1: 24, door: 19, floor: 'floorLino', key: 'pacu' },
+      { x0: 24, x1: 32, door: 28, floor: 'floorTile', key: 'anes', metal: true },
+      { x0: 32, x1: 42, door: 37, floor: 'floorTile', key: 'surgLounge' },
+    ];
+    this.skeleton(f, { south: S, north: N, links: [{ x: 14, side: 'S', a: 4.25, w: 1.4, h: 2.3, noDoor: true }, { x: 18, side: 'S', a: 4.25, w: 1.4, h: 2.3, noDoor: true }, { x: 30, side: 'S', a: 4.25, w: 1.8, h: 2.3, noDoor: true }], hydrant: 31.5 });
+    this.stairs(f, 'E', 'blocked', { lamp: 'flicker' });
+    this.stairs(f, 'W', 'open', { lamp: 'flicker', junk: 'bags', graffiti: true });
+    this.corridorLights(f, [3, 33, 39], [21, 27], 15);
+    this.blockade(f, 21, 3, 'collapse');
     this.scatterRoomDecals(f, 0, 42, 8.5, 11.5, 1.1);
     this.decalWall(DECAL.soot, f, 'x', 11.5, -1, 9, 2.4, 3, 1.8);
-    this.prop('industrial_storage_cart', f, 17, 9.2, Math.PI / 2);
-    this.prop('wheelchair_01', f, 3, 10.8, 3.6);
-
-    // 斷電半開的自動雙開門
+    this.prop('industrial_storage_cart', f, 15.5, 9.2, Math.PI / 2);
+    this.put(f, Q.gurney(X, B, 'sheet', 11), 38.6, 11.0, Math.PI / 2 + 0.1, [2.0, 0.7, 0.9]);
+    this.prop('wheelchair_01', f, 4.5, 10.8, 3.6);
+    this.papers(f, 1, 41, 8.8, 11.2, 20);
+    // 斷電半開的自動雙開門（手術區入口）
     for (const s of [-1, 1]) {
-      const leaf = new THREE.Mesh(new THREE.BoxGeometry(0.95, 2.25, 0.05), this.ctx.kM.rustyPaint);
-      leaf.castShadow = true; this.add(f, leaf, 36 + s * 1.05, 1.13, 8.5);
-      const win = new THREE.Mesh(new THREE.PlaneGeometry(0.4, 0.4), this.ctx.frosted); this.add(f, win, 36 + s * 1.05, 1.6, 8.47);
+      const leaf = new THREE.Mesh(new THREE.BoxGeometry(0.95, 2.25, 0.05), this.ctx.M.rustyPaint);
+      leaf.castShadow = true; this.add(f, leaf, 36 + s * 0.98, 1.13, 8.3, s * 0.25, false);
+      const win = new THREE.Mesh(new THREE.PlaneGeometry(0.4, 0.4), this.ctx.frosted); this.add(f, win, 36 + s * 0.98, 1.6, 8.27, s * 0.25, false);
     }
-    this.solid(f, 35.15, 8.5, 0.3, 0.3, 2.3); this.solid(f, 36.85, 8.5, 0.3, 0.3, 2.3);
-
-    // 準備室
-    k.overlay(f, 'floorBath', 30.1, 41.9, 0.1, 8.4, { uv: 1.2 });
-    this.prop('vintage_cabinet_01', f, 39, 0.5, 0); this.prop('steel_frame_shelves_01', f, 33, 1.0, 0, { scale: 0.09 });
-    this.prop('industrial_storage_cart', f, 40.5, 5.5, Math.PI / 2);
-    this.prop('medical_box', f, 33.5, 5, 0.5);
+    this.decalWall(DECAL.plate, f, 'x', 8.5, 1, 38, 2.4, 0.5, 0.3);
+    // 術前準備區 x∈[30,42]：推床與圍簾
+    for (let i = 0; i < 3; i++) this.put(f, Q.gurney(X, B, i === 1 ? 'sheet' : null, 30 + i), 32 + i * 3.2, 2.2, 0.08 * (i - 1), [0.7, 2.0, 0.9]);
+    for (let i = 0; i < 2; i++) this.add(f, P.curtain(B, 2.4, 2.25), 33.6 + i * 3.2, 0.2, 2.4, Math.PI / 2);
+    this.prop('vintage_cabinet_01', f, 40.8, 6.6, -Math.PI / 2);
+    this.prop('medical_box', f, 33.5, 5.6, 0.5);
+    this.prop('steel_frame_shelves_02', f, 41.6, 1.5, -Math.PI / 2);
+    this.lightSpot(f, 36, CEIL - 0.1, 4, 0xd0e6ff, 1.4, 'flicker', 8);
     this.scatterRoomDecals(f, 30, 42, 0, 8.5, 1);
-    // 主手術室：手術台、無影燈、器械盤
-    k.overlay(f, 'floorBath', 14.1, 29.9, 0.1, 8.4, { uv: 1.2 });
-    for (const [ax, at, a0, a1] of [['x', 0.25, 14.1, 29.9], ['x', 8.25, 14.1, 29.9], ['z', 14.25, 0.1, 8.4]]) {
-      if (ax === 'x') k.box(f, 'tile', a0, a1, f * FH, f * FH + 2.6, at - 0.06, at + 0.06, { solid: false, uv: 1.2 });
-      else k.box(f, 'tile', at - 0.06, at + 0.06, f * FH, f * FH + 2.6, a0, a1, { solid: false, uv: 1.2 });
-    }
-    const table = P.operatingTable(B, this.ctx.kM); this.add(f, table, 22, 0, 4.2, Math.PI / 2);
-    this.solid(f, 22, 4.2, 2.0, 0.7, 1.0);
-    const lamp = P.surgicalLamp(B); this.add(f, lamp, 21.4, CEIL, 4.2);
-    this.anchors.orLamp = lamp.userData.lensMat;
-    this.lightSpot(f, 22, 2.35, 4.2, 0xfff2de, 0, 'orlamp', 7);
-    this.anchors.ghostSpots.push({ floor: f, pos: new THREE.Vector3(22, f * FH + 1.1, 4.2), trigger: (p) => p.x > 30 && p.x < 33 && p.z < 8.5, yaw: -Math.PI / 2, onTable: true });
-    const tray = this.prop('medical_box', f, 24.2, 6.2, 0.2, { y: 0.92, collide: false });
-    const trayStand = this.prop('metal_stool_01', f, 24.2, 6.2, 0);
-    this.anchors.drops.push({ floor: f, obj: tray, pos: new THREE.Vector3(24.2, f * FH + 0.92, 6.2), trigger: new THREE.Vector3(26.5, f * FH, 4.25), kind: 'tray' });
-    this.add(f, P.ivStand(B), 20.4, 0, 5.4);
-    this.prop('vintage_cabinet_01', f, 18, 0.5, 0);
-    this.prop('drawer_cabinet', f, 26.5, 0.4, 0);
-    this.note(f, 22.4, 0.98, 4.0, 'n6');
-    this.decalFloor(DECAL.blood, f, 23, 5.2, 1.4, 1.0, 0.6);
-    this.decalFloor(DECAL.stain, f, 21, 3.6, 1.8, 1.8, 0.6);
-    this.decalWall(DECAL.blood, f, 'x', 8.5, -1, 18, 1.0, 1.6, 0.9);
-    this.scatterRoomDecals(f, 14, 30, 0, 8.5, 0.6, false);
-    // 產房
-    k.overlay(f, 'floorTile', 0.1, 13.9, 0.1, 8.4);
-    this.door('delivery', { floor: f, axis: 'x', at: 8.5, a: 7, into: -1 });
-    this.prop('old_bed_frame', f, 4, 1.6, Math.PI / 2);
-    const c = P.curtain(B, 3, 2.3); this.add(f, c, 7.5, 0.2, 3.2, 0);
-    this.prop('vintage_cabinet_01', f, 11.5, 0.5, 0);
-    this.add(f, P.ivStand(B), 2.5, 0, 3.2);
-    this.scatterRoomDecals(f, 0, 14, 0, 8.5, 1);
-    this.decalWall(DECAL.hand, f, 'z', 14, -1, 4.3, 1.3, 1.0, 1.0);
-    // 標本室
-    this.door('specimen', { floor: f, axis: 'x', at: 11.5, a: 7, into: 1 });
-    k.overlay(f, 'floorBath', 0.1, 13.9, 11.6, 19.9, { uv: 1.2 });
-    for (let s = 0; s < 4; s++) {
-      const x = 1.6 + s * 3.4;
-      k.box(f, 'steelShelf', x - 1.3, x + 1.3, f * FH + 0.85, f * FH + 0.9, 19.3, 19.9, { solid: false, uv: 1 });
-      k.box(f, 'steelShelf', x - 1.3, x + 1.3, f * FH + 1.45, f * FH + 1.5, 19.3, 19.9, { solid: false, uv: 1 });
-      k.box(f, 'steelShelf', x - 1.3, x + 1.3, f * FH + 2.05, f * FH + 2.1, 19.3, 19.9, { solid: false, uv: 1 });
-      for (const y of [0.9, 1.5, 2.1]) for (let j = 0; j < 4; j++) {
-        if (this.r() < 0.2) continue;
-        this.add(f, P.specimenJar(B, s * 13 + j * 3 + Math.floor(y * 10)), x - 1.0 + j * 0.65 + (this.r() - 0.5) * 0.15, y, 19.6);
+    this.papers(f, 31, 41, 4, 7.5, 10);
+    // 第二手術室 x∈[18,30]（鬼魂在手術台）
+    const or2 = this.operatingRoom(f, 18, 30, 0, 8.5, 2, { lit: true });
+    this.anchors.orLamp = or2.lamp.userData.lensMat;
+    this.lightSpot(f, or2.cx, 2.35, or2.cz, 0xfff2de, 0, 'orlamp', 7);
+    this.anchors.ghostSpots.push({ floor: f, pos: new THREE.Vector3(or2.cx, f * FH + 1.1, or2.cz), trigger: (p) => p.x > 29 && p.x < 32 && p.z < 8.5, yaw: -Math.PI / 2, onTable: true });
+    const tray = this.prop('medical_box', f, or2.cx + 2.2, or2.cz + 2.0, 0.2, { y: 0.92, collide: false });
+    this.prop('metal_stool_01', f, or2.cx + 2.2, or2.cz + 2.0, 0);
+    this.anchors.drops.push({ floor: f, obj: tray, pos: new THREE.Vector3(or2.cx + 2.2, f * FH + 0.92, or2.cz + 2.0), trigger: new THREE.Vector3(20, f * FH, 4.25), kind: 'tray' });
+    // 刷手間 x∈[14,18]
+    for (let i = 0; i < 3; i++) this.put(f, Q.sink(X, B), 14.9 + i * 1.1, 0.32, 0, [0.6, 0.45, 0.9]);
+    this.prop('drawer_cabinet', f, 16, 8.0, Math.PI);
+    this.decalWall(DECAL.hand, f, 'x', 0.25, 1, 16.2, 1.5, 0.8, 0.8);
+    // 第一手術室 x∈[6,14]
+    this.operatingRoom(f, 6, 14, 0, 8.5, 1);
+    this.note(f, 10.4, 0.98, 4.0, 'n6');
+    // 無菌儲藏 x∈[0,6]
+    this.storage(f, 0, 6, 0, 8.5, 31, { linen: false });
+    // 北側：病理標本室、恢復室、麻醉藥品庫、外科醫師休息室
+    {
+      const k = this.kit;
+      for (let s = 0; s < 2; s++) {
+        const x = 8 + s * 3.6;
+        for (const yy of [0.85, 1.45, 2.05]) this.kb(f, 'steelShelf', x - 1.3, x + 1.3, yy, yy + 0.05, 19.3, 19.9, { solid: false, uv: 1 });
+        for (const y of [0.9, 1.5, 2.1]) for (let j = 0; j < 4; j++) { if (this.r() < 0.2) continue; this.add(f, P.specimenJar(B, s * 13 + j * 3 + Math.floor(y * 10)), x - 1.0 + j * 0.65 + (this.r() - 0.5) * 0.15, y, 19.6); }
       }
+      this.solid(f, 9.8, 19.6, 7.4, 0.7, 2.2);
+      this.kb(f, 'steelShelf', 7.5, 11, 0.88, 0.92, 14.5, 15.5, { uv: 1 });
+      this.solid(f, 9.25, 15, 3.5, 1, 0.9);
+      for (let j = 0; j < 4; j++) this.add(f, P.specimenJar(B, 40 + j), 7.9 + j * 0.8, 0.92, 15 + (this.r() - 0.5) * 0.4);
+      this.prop('vintage_microscope', f, 10.6, 15.2, 2.5, { y: 0.92, collide: false });
+      this.prop('chemistry_set', f, 8.8, 15.0, 0.1, { y: 0.92, collide: false });
+      this.scatterRoomDecals(f, 6, 14, 11.5, D, 1.0, false);
+      void k;
     }
-    this.solid(f, 7, 19.6, 13.5, 0.7, 2.2);
-    k.box(f, 'steelShelf', 5, 9, f * FH + 0.88, f * FH + 0.92, 14.5, 15.5, { uv: 1 });
-    this.solid(f, 7, 15, 4, 1, 0.9);
-    for (let j = 0; j < 5; j++) this.add(f, P.specimenJar(B, 40 + j), 5.4 + j * 0.8, 0.92, 15 + (this.r() - 0.5) * 0.4);
-    this.prop('vintage_microscope', f, 8.6, 15.2, 2.5, { y: 0.92, collide: false });
-    this.scatterRoomDecals(f, 0, 14, 11.5, D, 1.0, false);
-    // 檔案室：書架、抽屜櫃、梯子通往四樓
-    this.door('archive', { floor: f, axis: 'x', at: 11.5, a: 21, into: 1 });
-    k.overlay(f, 'floorTile', 14.1, 27.9, 11.6, 19.9);
-    for (let i = 0; i < 4; i++) for (let j = 0; j < 2; j++) this.prop('wooden_bookshelf_worn', f, 15.4 + i * 1.45, 13.6 + j * 2.6, j ? 0 : Math.PI);
-    for (let i = 0; i < 3; i++) this.prop('drawer_cabinet', f, 25 + (i % 2) * 1.2, 13 + i * 1.6, -Math.PI / 2);
-    for (let i = 0; i < 6; i++) this.prop('cardboard_box_01', f, 15 + this.r() * 5, 18 + this.r() * 1.5, this.r() * 3);
-    for (let i = 0; i < 5; i++) this.prop('binder_notebook', f, 16 + this.r() * 8, 12.5 + this.r() * 6, this.r() * 6, { collide: false });
-    this.prop('metal_office_desk', f, 25.5, 18.9, Math.PI);
-    this.note(f, 25.2, 0.8, 18.7, 'n5');
-    const ladder = P.metalLadder(this.ctx.kM, B, 4.0);
-    ladder.rotation.x = -0.22; this.add(f, ladder, 21.2, 0, 17.0);
-    this.solid(f, 21.2, 17.2, 0.6, 0.35, 2.5);
-    // 天花板破洞邊緣的瓦礫
-    this.add(f, P.rubble(this.ctx.kM, 8, 1.6, 1.4, 0.35, 61), 22.6, 0, 18.5);
-    this.add(f, P.hangingWires(B, 4, 1.0, 19), 20.6, CEIL, 18.0);
-    this.ctx.interact.add({
-      type: 'climb', pos: new THREE.Vector3(21.2, f * FH + 1.4, 17.2), floor: f, label: '攀爬梯子', icon: 'climb', size: 0.7, reach: 2.4,
-      action: () => this.ctx.climb({ points: [[21.2, f * FH, 16.3], [21.2, f * FH + 0.3, 16.75], [21.2, f * FH + 2.4, 17.35], [21.2, 3 * FH + 0.1, 17.9], [21.2, 3 * FH, 16.3]], heights: [1.55, 1.5, 1.45, 1.35, 1.55], yaw: Math.PI, duration: 5.2, done: 'f4' }),
-    });
-    this.scatterRoomDecals(f, 14, 28, 11.5, D, 0.9, false);
-    // 病理實驗室
-    this.door('lab', { floor: f, axis: 'x', at: 11.5, a: 35, into: 1 });
-    k.overlay(f, 'floorLino', 28.1, 41.9, 11.6, 19.9);
-    this.prop('metal_office_desk', f, 32, 17, 0); this.prop('metal_office_desk', f, 38, 17, 0);
-    this.prop('chemistry_set', f, 32, 17, 0.1, { y: 0.79, collide: false });
-    this.prop('vintage_microscope', f, 37.4, 17.1, 0.6, { y: 0.79, collide: false });
-    this.prop('old_gas_mask', f, 38.6, 16.9, 1.2, { y: 0.79 + 1.0, collide: false, tilt: [Math.PI / 2, 0] });
-    this.prop('metal_stool_01', f, 32, 15.8, 0); this.prop('metal_stool_01', f, 38, 15.6, 0);
-    this.prop('vintage_cabinet_01', f, 35, 19.5, Math.PI);
-    this.lightSpot(f, 35, CEIL - 0.1, 15, 0xd0e6ff, 1.6, 'flicker', 8);
-    this.fluo(f, 35, 15, 0, false);
-    this.scatterRoomDecals(f, 28, 42, 11.5, D, 1.0);
-    // 鎖住的設備間：敲門
-    const util = this.door('util3', { floor: f, axis: 'x', at: 8.5, a: 45, into: -1, locked: true, metal: true, glass: false });
-    this.anchors.knockDoors.push(util);
+    this.bays(f, 14, 24, false, 3, 6, { vent: false });
+    this.storage(f, 24, 32, 11.5, D, 33, { linen: false });
+    for (let i = 0; i < 6; i++) this.prop('propane_tank', f, 30.5 + (i % 3) * 0.38, 13 + Math.floor(i / 3) * 0.4, 0);
+    this.lockerRoom(f, 32, 42, 11.5, D, 9);
+    this.prop('Sofa_01', f, 40.6, 14.5, -Math.PI / 2);
+    this.prop('vintage_radio_transceiver', f, 33.5, 12.4, 0.4, { scale: 0.6 });
+    this.bathroom(f, 3);
+    const d = this.doors;
+    this.anchors.glassDoors.push(d.or1, d.pacu); this.anchors.dissolveDoors.push(d.specimen);
   }
 
-  // ---------- 4F 精神科隔離區與頂樓出入口 ----------
+  // ======================= 4F：加護病房、產科、嬰兒室 =======================
   floor4() {
-    const f = 3, k = this.kit, B = this.ctx.B;
-    const cells = [3, 9, 15, 21, 27];
-    this.exterior(f, [...cells, 36, 45], [7, 21, 35], [10], [], { mat: 'wallA', boarded: true });
-    this.corridorFloor(f, {
-      wall: 'wallA', lower: 'wallB',
-      southOpen: [...cells.map((a) => ({ a, w: 1 })), { a: 36, w: 1 }, { a: 45, w: 1 }],
-      northOpen: [{ a: 7, w: 1 }, { a: 21, w: 1 }, { a: 35, w: 1 }],
-      vestSouth: [],
-      dividersS: [6, 12, 18, 24, 30], dividersN: [14, 28],
-    });
-    for (let x = 3; x < 42; x += 6) this.fluo(f, x, 10, Math.PI / 2, this.r() < 0.7);
+    const f = 4, B = this.ctx.B, X = this.X;
+    const S = [
+      { x0: 0, x1: 6, door: 3, floor: 'floorTile', key: 'r4s0' },
+      { x0: 6, x1: 30, door: 9, door2: 27, floor: 'floorLino', key: 'icuW', glass: true },
+      { x0: 30, x1: 42, door: 36, floor: 'floorLino', key: 'nursery', glass: true },
+    ];
+    const N = [
+      { x0: 6, x1: 14, door: 10, floor: 'floorBath', key: 'delivery' },
+      { x0: 14, x1: 22, door: 18, floor: 'floorTile', key: 'labor' },
+      { x0: 22, x1: 30, door: 26, floor: 'floorLino', key: 'nicu', locked: true },
+      { x0: 30, x1: 42, door: 36, floor: 'floorTile', key: 'mat4' },
+    ];
+    this.skeleton(f, { south: S, north: N, hydrant: 33 });
+    this.stairs(f, 'E', 'open', { lamp: 'on', junk: 'gurney', hand: true });
+    this.stairs(f, 'W', 'blocked', { lamp: 'flicker' });
+    this.corridorLights(f, [3, 27, 39], [15, 21], 33);
+    this.blockade(f, 21.5, 4, 'beds');
+    this.scatterRoomDecals(f, 0, 42, 8.5, 11.5, 1.1);
+    this.prop('wheelchair_01', f, 31.5, 10.8, 2.0);
+    this.add(f, P.ivStand(B), 7.5, 0, 9.0);
+    this.put(f, Q.linenCart(X, B, 4), 38.4, 9.2, 0.2, [0.65, 0.95, 1.0]);
+    this.papers(f, 1, 41, 8.8, 11.2, 20);
+    this.anchors.ghostSpots.push({ floor: f, pos: new THREE.Vector3(40.5, f * FH + 0.3, 10), trigger: (p) => p.x > 24 && p.x < 31 && p.z > 8.5 && p.z < 11.5, yaw: -Math.PI / 2 });
+    // 加護病房 x∈[6,30]：6 床＋中央護理台
+    this.bays(f, 6, 30, true, 6, 4, { vent: true, missing: true });
+    this.kb(f, 'wood', 14, 22, 0, 1.0, 5.4, 6.0, { uv: 1.5 });
+    this.kb(f, 'frame', 13.9, 22.1, 1.0, 1.05, 5.3, 6.1, { solid: false, uv: 1 });
+    for (let i = 0; i < 3; i++) { const m = Q.monitorStand(X, B); m.children.slice(0, 2).forEach((c) => (c.visible = false)); this.add(f, m, 15.5 + i * 2.5, -0.35, 5.7, Math.PI); this.anchors.screens.push({ floor: f, mat: m.userData.screen, pos: new THREE.Vector3(15.5 + i * 2.5, f * FH + 1.1, 5.7) }); }
+    this.prop('SchoolChair_01', f, 17, 6.8, 2.6); this.prop('SchoolChair_01', f, 20, 7.0, 3.6);
+    const ph = P.rotaryPhone(B, true); this.add(f, ph, 21.2, 1.0, 5.7, Math.PI);
+    this.anchors.phones.push({ floor: f, obj: ph, pos: new THREE.Vector3(21.2, f * FH + 1.1, 5.7) });
+    this.papers(f, 7, 29, 3.5, 8, 26);
+    this.scatterRoomDecals(f, 6, 30, 0, 8.5, 0.8);
+    this.lightSpot(f, 18, 1.4, 5.7, 0x7dffb0, 0.7, 'monitor', 5);
+    this.fluo(f, 12, 4, 0, false, true, 26); this.fluo(f, 24, 4, 0, true, false);
+    // 嬰兒室 x∈[30,42]
+    for (let i = 0; i < 4; i++) for (let j = 0; j < 2; j++) this.put(f, Q.bassinet(X, B), 31.6 + i * 1.25, 2.0 + j * 1.6, (this.r() - 0.5) * 0.3, [0.5, 0.8, 0.95]);
+    for (let i = 0; i < 2; i++) this.put(f, Q.incubator(X, B), 38.8 + i * 1.5, 2.2, 0, [0.62, 1.0, 1.25]);
+    this.prop('vintage_cabinet_01', f, 41.4, 6.4, -Math.PI / 2);
+    this.prop('ClassicNightstand_01', f, 30.6, 6.8, Math.PI / 2);
+    this.note(f, 30.65, 0.7, 6.8, 'n9');
+    this.prop('wall_clock', f, 36, 0.32, 0, { y: 2.3, collide: false });
+    this.papers(f, 31, 41, 4.5, 7.8, 10);
+    this.scatterRoomDecals(f, 30, 42, 0, 8.5, 0.9, true);
+    this.lightSpot(f, 36, CEIL - 0.2, 3.5, 0xd0e6ff, 1.2, 'flicker', 7);
+    // 0～6：加護病房器材室
+    this.storage(f, 0, 6, 0, 8.5, 41);
+    // 北側：產房、待產室、新生兒加護、產後病房
+    this.prop('old_bed_frame', f, 10, 17.8, Math.PI); this.add(f, Q.mattress(X, 2), 10, 0.44, 17.8, Math.PI);
+    this.add(f, P.curtain(B, 3, 2.3), 8.0, 0.2, 16.2, 0); this.prop('vintage_cabinet_01', f, 13.4, 16.5, -Math.PI / 2);
+    this.prop('tool_cart', f, 11.8, 15.6, 0.6); this.put(f, Q.monitorStand(X, B), 8.4, 19.2, Math.PI, [0.4, 0.4, 1.6]);
+    this.add(f, P.ivStand(B), 11.4, 0, 19.2); this.put(f, Q.sink(X, B), 6.12, 13.5, Math.PI / 2, [0.45, 0.6, 0.9]);
+    this.decalWall(DECAL.hand, f, 'z', 14, -1, 16.3, 1.3, 1.0, 1.0);
+    this.decalFloor(DECAL.blood, f, 10.2, 15.8, 1.4, 1.0, 0.4);
+    this.scatterRoomDecals(f, 6, 14, 11.5, D, 1, false);
+    this.ward(f, 14, 22, false, 2, 44, { wins: [18] });
+    for (let i = 0; i < 3; i++) for (let j = 0; j < 2; j++) this.put(f, Q.incubator(X, B), 23.4 + i * 2.4, 15 + j * 2.6, 0, [0.62, 1.0, 1.25]);
+    this.scatterRoomDecals(f, 22, 30, 11.5, D, 1, false);
+    this.ward(f, 30, 42, false, 4, 45, { wins: [33, 39] });
+    for (let i = 0; i < 3; i++) this.put(f, Q.bassinet(X, B), 32.2 + i * 3.1, 16.6, 0.2, [0.5, 0.8, 0.95]);
+    this.bathroom(f, 4);
+    const d = this.doors;
+    this.anchors.glassDoors.push(d.nursery, d.labor); this.anchors.dissolveDoors.push(d.delivery); this.anchors.knockDoors.push(d.nicu);
+  }
+
+  // ======================= 5F：員工區（休息室、餐廳、廚房、更衣室、值班室、會議室、病歷室） =======================
+  floor5() {
+    const f = 5, B = this.ctx.B, X = this.X;
+    const S = [
+      { x0: 0, x1: 6, door: 3, floor: 'floorConc', key: 'jan5', metal: true },
+      { x0: 6, x1: 12, door: 9, floor: 'floorBath', key: 'lockM' },
+      { x0: 12, x1: 18, door: 15, floor: 'floorBath', key: 'lockF' },
+      { x0: 18, x1: 24, door: 21, floor: 'floorBath', key: 'kitchen5', metal: true },
+      { x0: 24, x1: 36, door: 33, dw: 2.0, floor: 'floorLino', noPlate: true },
+      { x0: 36, x1: 42, door: 39, floor: 'floorTile', key: 'lounge5' },
+    ];
+    const N = [
+      { x0: 6, x1: 12, door: 9, floor: 'floorTile', key: 'oncall1' },
+      { x0: 12, x1: 18, door: 15, floor: 'floorTile', key: 'oncall2', locked: true },
+      { x0: 18, x1: 26, door: 22, floor: 'floorTile', key: 'meet5' },
+      { x0: 26, x1: 42, door: 30, floor: 'floorTile', key: 'records5' },
+    ];
+    this.skeleton(f, { south: S, north: N, links: [{ x: 24, side: 'S', a: 4.25, w: 1.4, h: 2.3, noDoor: true }], hydrant: 27.5 });
+    this.stairs(f, 'E', 'blocked', { lamp: 'flicker', hand: true });
+    this.stairs(f, 'W', 'open', { lamp: 'flicker', junk: 'wheelchair', graffiti: true });
+    this.corridorLights(f, [3, 15, 39], [27], 9);
+    this.blockade(f, 27, 5, 'tables');
+    this.scatterRoomDecals(f, 0, 42, 8.5, 11.5, 1.1);
+    { const vm = Q.vendingMachine(X, B, true); this.put(f, vm, 41.4, 9.0, -Math.PI / 2, [0.95, 0.8, 1.9]); this.anchors.vend.push({ floor: f, mat: vm.userData.panel }); this.bakeLights.push({ floor: f, kind: 'area', p: [40.95, f * FH + 1.2, 9.0], size: 0.6, power: 5, color: [1.0, 0.85, 0.65], dir: [-1, 0, 0] }); }
+    this.prop('korean_public_payphone_01', f, 41.85, 11.0, -Math.PI / 2, { y: 1.05, collide: false });
+    this.prop('plastic_monobloc_chair_01', f, 35.5, 8.9, 0.6); this.prop('wooden_ladder', f, 12, 11.1, 0.1);
+    this.papers(f, 1, 41, 8.8, 11.2, 22);
+    this.anchors.ghostSpots.push({ floor: f, pos: new THREE.Vector3(1.2, f * FH + 0.3, 10), trigger: (p) => p.x > 8 && p.x < 20 && p.z > 8.5 && p.z < 11.5, yaw: Math.PI / 2 });
+    // 南側
+    this.storage(f, 0, 6, 0, 8.5, 51);
+    this.prop('plastic_broom', f, 5.5, 7.8, 0, { collide: false }); this.prop('multi_cleaner_5_litre', f, 4.8, 7.6, 0.4);
+    this.lockerRoom(f, 6, 12, 0, 8.5, 52);
+    this.lockerRoom(f, 12, 18, 0, 8.5, 53);
+    this.kitchen(f, 18, 24, 0, 8.5, 54);
+    this.cafeteria(f, 24, 36, 0, 8.5, 55);
+    this.lounge(f, 36, 42, 0, 8.5, 56, { vend: false });
+    this.note(f, 38.0, 0.53, 2.0, 'n10');
+    { const tv = this.prop('Television_01', f, 41.2, 7.4, -Math.PI * 0.8, { y: 0.88, collide: false }); this.prop('metal_stool_01', f, 41.2, 7.4, 0); this.anchors.tvs.push({ floor: f, obj: tv, pos: new THREE.Vector3(41.2, f * FH + 1.1, 7.4), yaw: -Math.PI * 0.8 }); }
+    this.fluo(f, 30, 4, 0, false, true, 30); this.fluo(f, 39, 4, 0, true, false);
+    this.lightSpot(f, 30, CEIL - 0.1, 4, 0xd8f0ff, 2.4, 'flicker', 8);
+    // 北側
+    this.onCall(f, 6, 12, 11.5, D, 57);
+    this.onCall(f, 12, 18, 11.5, D, 58);
+    this.meeting(f, 18, 26, 11.5, D, 59);
+    this.records(f, 26, 42, 11.5, D, 60);
+    this.note(f, 40.5, 1.88, 13.0, 'n5');
+    this.bathroom(f, 5);
+    const d = this.doors;
+    this.anchors.glassDoors.push(d.oncall1, d.meet5); this.anchors.dissolveDoors.push(d.lounge5); this.anchors.knockDoors.push(d.oncall2);
+  }
+
+  // ======================= 6F：精神科隔離區與院長室（頂樓鑰匙） =======================
+  floor6() {
+    const f = 6, k = this.kit, B = this.ctx.B, X = this.X;
+    const S = [
+      { x0: 0, x1: 6, door: 3, floor: 'floorConc', key: 'r6s0', metal: true },
+      ...[6, 12, 18, 24].map((x0, i) => ({ x0, x1: x0 + 6, door: x0 + 3, key: 'c6' + i, metal: true, locked: i === 1 || i === 3 })),
+      { x0: 30, x1: 42, door: 36, floor: 'floorTile', key: 'restraint', metal: true },
+    ];
+    const N = [
+      { x0: 6, x1: 14, door: 10, floor: 'floorConc', key: 'store6' },
+      { x0: 14, x1: 30, door: 17, floor: 'floorBath', key: 'ect' },
+      { x0: 30, x1: 42, door: 36, floor: 'wood', floorUv: 2.5, key: 'office' },
+    ];
+    // ECT 治療室第二道門（閘門東側）：繞過鎖死的鐵柵門
+    N[1].door2 = 29;
+    this.skeleton(f, { south: S, north: N, boarded: true, hydrant: 9.5 });
+    this.stairs(f, 'E', 'open', { lamp: 'flicker', junk: 'bags' });
+    this.stairTop(f, 'W');
+    this.corridorLights(f, [3, 33], [9, 21, 27], 15);
     this.scatterRoomDecals(f, 0, 42, 8.5, 11.5, 1.4);
     this.decalWall(DECAL.graffiti, f, 'x', 8.5, 1, 13, 1.6, 1.5, 1.5);
-    this.decalWall(DECAL.hand, f, 'x', 11.5, -1, 31, 1.3, 1.0, 1.0);
-    this.anchors.ghostSpots.push({ floor: f, pos: new THREE.Vector3(1.6, f * FH + 0.3, 10), trigger: (p) => p.x > 16 && p.x < 27 && p.z > 8.5 && p.z < 11.5, yaw: Math.PI / 2 });
-    // 鐵柵欄門（半開）
-    const bars = P.ironBars(this.ctx.kM, 1.8, 3.2); this.add(f, bars, 28, 0, 9.4, Math.PI / 2);
-    this.solid(f, 28, 9.4, 0.15, 1.8, 3.2);
-    const gate = P.ironBars(this.ctx.kM, 1.1, 2.3); this.add(f, gate, 28.6, 0, 11.1, 0.15);
-    k.box(f, 'rustyK', 27.9, 28.1, f * FH + 2.3, f * FH + 3.3, 10.3, 11.5, { uv: 1 });
+    this.decalWall(DECAL.hand, f, 'x', 11.5, -1, 22, 1.3, 1.0, 1.0);
+    this.anchors.ghostSpots.push({ floor: f, pos: new THREE.Vector3(26.5, f * FH + 0.3, 10), trigger: (p) => p.x > 8 && p.x < 18 && p.z > 8.5 && p.z < 11.5, yaw: -Math.PI / 2 });
+    this.papers(f, 1, 41, 8.8, 11.2, 24);
+    // 鐵柵欄閘門（鎖死）：擋住走廊，需穿過北側 ECT 治療室
+    const bars = P.ironBars(this.ctx.kM, 3.0, 3.2); this.add(f, bars, 28, 0, 10, Math.PI / 2, false);
+    this.solid(f, 28, 10, 0.15, 3.2, 3.2);
+    this.info(f, 27.6, 1.2, 10, '鐵柵門被鎖死了', 'gateLocked', 0.9);
+    this.ctx.decals.add(DECAL.scratch, f, new THREE.Vector3(27.85, f * FH + 1.1, 9.0), 'x-', 0.8, 0.8);
     // 隔離病房（軟墊牆、抓痕）
-    cells.forEach((a, i) => {
-      const locked = i === 1 || i === 3;
-      const d = this.door('c4' + i, { floor: f, axis: 'x', at: 8.5, a, into: -1, locked, metal: true, glass: false });
-      if (i === 3) this.anchors.knockDoors.push(d);
-      if (i === 0 || i === 2) this.anchors.dissolveDoors.push(d);
-      const x0 = a - 3;
+    [6, 12, 18, 24].forEach((x0, i) => {
       for (const [ax, at, a0, a1] of [['x', 0.3, x0 + 0.1, x0 + 5.9], ['z', x0 + 0.2, 0.3, 8.3], ['z', x0 + 5.8, 0.3, 8.3]]) {
-        if (ax === 'x') k.box(f, 'pad', a0, a1, f * FH, f * FH + 2.8, at - 0.07, at + 0.07, { solid: false, uv: 0.9 });
-        else k.box(f, 'pad', at - 0.07, at + 0.07, f * FH, f * FH + 2.8, a0, a1, { solid: false, uv: 0.9 });
+        if (ax === 'x') this.kb(f, 'pad', a0, a1, 0, 2.8, at - 0.07, at + 0.07, { solid: false, uv: 0.9 });
+        else this.kb(f, 'pad', at - 0.07, at + 0.07, 0, 2.8, a0, a1, { solid: false, uv: 0.9 });
       }
       k.overlay(f, 'pad', x0 + 0.1, x0 + 5.9, 0.1, 8.4, { uv: 0.9, tint: 0.8 });
-      if (i % 2 === 0) this.prop('old_bed_frame', f, x0 + 1.2, 2.0, 0);
+      if (i % 2 === 0) { this.prop('old_bed_frame', f, x0 + 1.2, 2.0, 0); this.add(f, Q.mattress(X, 60 + i), x0 + 1.2, 0.44, 2.0, 0); }
+      else { const m = Q.mattress(X, 70 + i); m.rotation.z = 0.15; this.add(f, m, x0 + 3, 0.05, 3, 0.4); }
       this.decalWall(DECAL.scratch, f, 'x', 0.3, 1, x0 + 2 + this.r() * 2, 1.2, 1.1, 1.2);
       this.decalWall(DECAL.scratch, f, 'z', x0 + 5.8, -1, 4 + this.r() * 2, 1.0, 1.0, 1.1);
       if (i === 2) this.decalWall(DECAL.blood, f, 'z', x0 + 0.2, 1, 5, 1.2, 1.4, 1.0);
+      this.papers(f, x0 + 1, x0 + 5, 3, 7, 5);
       this.scatterRoomDecals(f, x0, x0 + 6, 0, 8.5, 0.5, false);
     });
+    const dd = this.doors;
+    this.anchors.knockDoors.push(dd.c63); this.anchors.dissolveDoors.push(dd.c60, dd.c62);
     // 束縛室
-    this.prop('old_bed_frame', f, 36, 3, Math.PI / 2); this.prop('wheelchair_01', f, 40, 6.5, 2);
+    this.prop('old_bed_frame', f, 36, 3, Math.PI / 2); this.add(f, Q.mattress(X, 77), 36, 0.44, 3, Math.PI / 2);
+    for (const z of [2.4, 3.6]) this.add(f, new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.02, 0.9), this.X.bag), 35.6 + 0.8, 0.62, z, 0);
+    this.prop('wheelchair_01', f, 40, 6.5, 2); this.put(f, Q.anesthesiaMachine(X, B), 33.2, 2.4, Math.PI / 2, [0.6, 0.55, 1.5]);
+    this.add(f, P.ivStand(B), 38.2, 0, 2.0);
     this.scatterRoomDecals(f, 30, 42, 0, 8.5, 1.2);
-    // 抵達用的儲藏室（3F 爬上來的洞）
-    this.door('store4', { floor: f, axis: 'x', at: 11.5, a: 21, into: 1 });
-    for (const [x0, x1, z0, z1] of [[19.8, 20, 16.8, 19.7], [22.4, 22.6, 16.8, 19.7], [19.8, 22.6, 19.5, 19.7], [19.8, 22.6, 16.8, 17.0]]) this.solid(f, (x0 + x1) / 2, (z0 + z1) / 2, x1 - x0 + 0.1, z1 - z0 + 0.1, 0.9);
-    this.add(f, P.rubble(this.ctx.kM, 10, 3, 3.2, 0.4, 13), 21.2, 0, 18.3).children.forEach((c) => { if (Math.abs(c.position.x) < 1.1 && Math.abs(c.position.z) < 1.2) c.visible = false; });
-    for (let i = 0; i < 6; i++) this.prop('wooden_crate_01', f, 15 + (i % 3) * 0.9, 18.5 + Math.floor(i / 3) * 0.45, this.r() * 0.3);
-    this.prop('worn_metal_rack', f, 27.4, 15, -Math.PI / 2); this.prop('cardboard_box_01', f, 25, 13, 0.6);
-    this.scatterRoomDecals(f, 14, 28, 11.5, D, 1.0, false);
-    // 頂樓出入口（需要鑰匙）
-    const roofDoor = this.door('roofDoor', { floor: f, axis: 'x', at: 11.5, a: 7, into: 1, locked: true, metal: true, glass: false });
-    roofDoor.needsKey = true;
-    const ladder = P.metalLadder(this.ctx.kM, B, 3.7); this.add(f, ladder, 3, 0, 18.75);
-    this.solid(f, 3, 18.8, 0.6, 0.25, 3.0);
-    this.ctx.interact.add({
-      type: 'climb', pos: new THREE.Vector3(3, f * FH + 1.4, 18.6), floor: f, label: '爬上頂樓', icon: 'climb', size: 0.7, reach: 2.3,
-      action: () => this.ctx.climb({ points: [[3, f * FH, 18.0], [3, f * FH + 0.4, 18.35], [3, f * FH + 2.6, 18.4], [3, 4 * FH + 0.2, 17.8], [3, 4 * FH, 16.2]], heights: [1.55, 1.5, 1.4, 1.35, 1.55], yaw: Math.PI, duration: 4.6, done: 'roof' }),
-    });
-    this.prop('metal_trash_can', f, 10, 19.4, Math.PI); this.prop('wooden_crate_01', f, 1, 13, 0.3);
-    this.scatterRoomDecals(f, 0, 14, 11.5, D, 1.2, false);
-    // 院長辦公室
-    this.door('office', { floor: f, axis: 'x', at: 11.5, a: 35, into: 1 });
-    for (const [ax, at, a0, a1] of [['x', D - 0.25, 28.1, 41.9], ['z', 28.25, 11.6, 19.9], ['z', 41.75, 11.6, 19.9]]) {
-      if (ax === 'x') k.box(f, 'paper', a0, a1, f * FH, f * FH + CEIL, at - 0.05, at + 0.05, { solid: false, uv: 2 });
-      else k.box(f, 'paper', at - 0.05, at + 0.05, f * FH, f * FH + CEIL, a0, a1, { solid: false, uv: 2 });
+    this.storage(f, 0, 6, 0, 8.5, 61, { linen: false });
+    // 北側：儲藏室、ECT 治療室、院長室
+    this.storage(f, 6, 14, 11.5, D, 62);
+    this.prop('wooden_crate_01', f, 8, 14, 0.3); this.prop('wooden_crate_01', f, 8.9, 14.3, 0.1);
+    // ECT 治療室（電療床、機器、浴缸般的水療槽）
+    for (let i = 0; i < 3; i++) {
+      const x = 16.5 + i * 4.2;
+      this.prop('old_bed_frame', f, x, 17.6, Math.PI); this.add(f, Q.mattress(X, 80 + i), x, 0.44, 17.6, Math.PI);
+      this.put(f, Q.anesthesiaMachine(X, B), x + 1.1, 18.9, Math.PI, [0.6, 0.55, 1.5]);
+      if (i < 2) this.add(f, P.curtain(B, 2.6, 2.25), x + 2.1, 0.2, 17.4, Math.PI / 2);
     }
-    k.overlay(f, 'wood', 28.1, 41.9, 11.6, 19.9, { uv: 2.5 });
-    this.prop('metal_office_desk', f, 35, 17.6, Math.PI);
-    this.prop('SchoolChair_01', f, 35, 18.7, Math.PI);
-    this.prop('wooden_bookshelf_worn', f, 29.2, 19.5, Math.PI); this.prop('wooden_bookshelf_worn', f, 30.7, 19.5, Math.PI);
+    this.kb(f, 'tile', 22, 24.4, 0, 0.75, 13.0, 14.1, { uv: 1 });
+    this.prop('tool_cart', f, 24.8, 14.6, 0.4);
+    this.prop('vintage_cabinet_01', f, 29.4, 16.5, -Math.PI / 2);
+    this.decalFloor(DECAL.blood, f, 21, 16, 1.3, 1, 0.5);
+    this.scatterRoomDecals(f, 14, 30, 11.5, D, 1, false);
+    this.papers(f, 15, 29, 13, 16, 12);
+    this.lightSpot(f, 21, CEIL - 0.2, 16, 0xd0e6ff, 1.6, 'flicker', 7);
+    // 院長室
+    const kk = this.kit;
+    for (const [ax, at, a0, a1] of [['x', D - 0.25, 30.1, 41.9], ['z', 30.25, 11.6, 19.9], ['z', 41.75, 11.6, 19.9]]) {
+      if (ax === 'x') this.kb(f, 'paper', a0, a1, 0, CEIL, at - 0.05, at + 0.05, { solid: false, uv: 2 });
+      else this.kb(f, 'paper', at - 0.05, at + 0.05, 0, CEIL, a0, a1, { solid: false, uv: 2 });
+    }
+    void kk;
+    this.prop('metal_office_desk', f, 36, 17.6, Math.PI);
+    this.prop('SchoolChair_01', f, 36, 18.7, Math.PI);
+    this.prop('wooden_bookshelf_worn', f, 31.2, 19.5, Math.PI); this.prop('wooden_bookshelf_worn', f, 32.7, 19.5, Math.PI);
     this.prop('vintage_cabinet_01', f, 40.5, 15, -Math.PI / 2);
+    this.prop('ArmChair_01', f, 31.2, 13.0, 2.4); this.prop('CoffeeTable_01', f, 32.6, 14.2, 0.4, { scale: 0.7 });
     this.prop('vintage_telephone_wall_clock', f, 41.6, 17.5, -Math.PI / 2, { y: 1.8, collide: false });
-    const ph = P.rotaryPhone(B, true); this.add(f, ph, 36.2, 0.79, 17.5, Math.PI + 0.3);
-    this.anchors.phones.push({ floor: f, obj: ph, pos: new THREE.Vector3(36.2, f * FH + 0.9, 17.5) });
-    this.note(f, 34.3, 0.8, 17.4, 'n7');
+    const ph = P.rotaryPhone(B, true); this.add(f, ph, 37.2, 0.79, 17.5, Math.PI + 0.3);
+    this.anchors.phones.push({ floor: f, obj: ph, pos: new THREE.Vector3(37.2, f * FH + 0.9, 17.5) });
+    this.note(f, 35.3, 0.8, 17.4, 'n7');
     const key = new THREE.Mesh(new THREE.TorusGeometry(0.02, 0.006, 6, 14), new THREE.MeshStandardMaterial({ color: 0x8a6a2a, metalness: 1, roughness: 0.4 }));
     key.add(new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.008, 0.012), key.material).translateX(0.05));
-    key.rotation.x = -Math.PI / 2; this.add(f, key, 35.4, 0.795, 17.3);
-    this.ctx.interact.add({ type: 'key', pos: new THREE.Vector3(35.4, f * FH + 0.8, 17.3), floor: f, label: '拿起鑰匙', icon: 'hand', size: 0.25, reach: 2.0, mesh: key, action: (it) => { it.enabled = false; key.visible = false; roofDoor.locked = false; this.ctx.onEvent('key'); } });
-    this.prop('office_notepads', f, 35.8, 17.8, 0.2, { y: 0.79, collide: false });
-    this.lightSpot(f, 35, 1.2, 17.2, 0xffb070, 0.0, 'off', 6);
-    this.scatterRoomDecals(f, 28, 42, 11.5, D, 0.7, false);
+    key.rotation.x = -Math.PI / 2; this.add(f, key, 36.4, 0.795, 17.3, 0, false);
+    this.ctx.interact.add({ type: 'key', pos: new THREE.Vector3(36.4, f * FH + 0.8, 17.3), floor: f, label: '拿起鑰匙', icon: 'hand', size: 0.25, reach: 2.0, mesh: key, action: (it) => { it.enabled = false; key.visible = false; this.doors.roofDoor.locked = false; this.ctx.onEvent('key'); } });
+    this.prop('office_notepads', f, 36.8, 17.8, 0.2, { y: 0.79, collide: false });
+    this.prop('desk_lamp_arm_01', f, 35.2, 17.9, 0.4, { y: 0.79, collide: false });
+    this.lightSpot(f, 36, 1.2, 17.2, 0xffb070, 0.0, 'off', 6);
+    this.papers(f, 31, 41, 12.5, 16.5, 16);
+    this.scatterRoomDecals(f, 30, 42, 11.5, D, 0.7, false);
     this.prop('security_camera_01', f, 0.3, 11.2, Math.PI / 2, { y: CEIL - 0.3, collide: false });
+    this.bathroom(f, 6);
   }
 
-  // ---------- 頂樓 ----------
+  // ======================= 頂樓 =======================
   roof() {
-    const f = 4, k = this.kit, B = this.ctx.B;
+    const f = ROOF, k = this.kit, B = this.ctx.B;
     for (const [ax, at, a0, a1] of [['x', -0.15, -0.3, W + 0.3], ['x', D + 0.15, -0.3, W + 0.3], ['z', -0.15, 0, D], ['z', W + 0.15, 0, D]])
       k.wall(f, ax, at, a0, a1, { mat: 'wallA', h: 1.1, t: 0.3 });
-    // 樓梯間屋突
-    k.box(f, 'wallA', 42, W, f * FH, f * FH + 2.8, 12, D, { uv: 2.5 });
-    k.box(f, 'roof', 41.8, W + 0.2, f * FH + 2.8, f * FH + 2.95, 11.8, D + 0.2, { solid: false, uv: 3 });
-    // 天窗口
-    k.box(f, 'rustyK', HATCH[0] - 0.1, HATCH[1] + 0.1, f * FH, f * FH + 0.35, HATCH[2] - 0.1, HATCH[2], { uv: 1 });
-    k.box(f, 'rustyK', HATCH[0] - 0.1, HATCH[1] + 0.1, f * FH, f * FH + 0.35, HATCH[3], HATCH[3] + 0.1, { uv: 1 });
-    k.box(f, 'rustyK', HATCH[0] - 0.1, HATCH[0], f * FH, f * FH + 0.35, HATCH[2], HATCH[3], { uv: 1 });
-    k.box(f, 'rustyK', HATCH[1], HATCH[1] + 0.1, f * FH, f * FH + 0.35, HATCH[2], HATCH[3], { uv: 1 });
-    const tower = P.waterTower(this.ctx.kM, B); this.add(f, tower, 34, 0, 7);
+    // 樓梯間屋突（中空，西側鐵門需要鑰匙）
+    this.stairTop(f, 'E');
+    const H = 2.9;
+    k.wall(f, 'z', 42, 12, D, { mat: 'wallA', h: H, openings: [{ a: 13.25, w: 1.0, h: 2.15 }] });
+    k.wall(f, 'x', 12, 42, W, { mat: 'wallA', h: H });
+    this.kb(f, 'roof', 41.8, W + 0.2, H, H + 0.15, 11.8, D + 0.2, { solid: false, uv: 3 });
+    this.kb(f, 'concCeil', 42, W, H - 0.05, H, 12, D, { solid: false, uv: 3 });
+    k.overlay(f, 'roof', 42.1, W - 0.1, 12.1, 14.45, { uv: 3 });
+    const roofDoor = this.door('roofDoor', { floor: f, axis: 'z', at: 42, a: 13.25, into: -1, locked: true, metal: true, glass: false });
+    roofDoor.needsKey = true;
+    this.lightSpot(f, 45, 2.4, 13.2, 0xffc890, 0.8, 'flicker', 5);
+    const tower = P.waterTower(this.ctx.kM, B); this.add(f, tower, 34, 0, 7, 0, false);
     this.solid(f, 34, 7, 3, 3, 6);
-    this.prop('modular_airduct_rectangular_01', f, 14, 3, 0, { y: 0.6, scale: 0.8 });
+    this.prop('modular_airduct_rectangular_01', f, 14, 3, 0, { y: 0.6, scale: 0.8, cull: false });
     this.prop('metal_trash_can', f, 24, 18.6, Math.PI);
-    for (let i = 0; i < 18; i++) this.decalFloor(i % 3 ? DECAL.puddle : DECAL.stain, f, 2 + this.r() * 44, 1 + this.r() * 18, 1 + this.r() * 3, 1 + this.r() * 3, this.r() * 6);
+    this.prop('utility_box_01', f, 6, 18.8, Math.PI, { scale: 1.4 }); this.prop('portable_generator', f, 8, 18.6, 0.3);
+    for (let i = 0; i < 18; i++) this.decalFloor(i % 3 ? DECAL.puddle : DECAL.stain, f, 2 + this.r() * 38, 1 + this.r() * 18, 1 + this.r() * 3, 1 + this.r() * 3, this.r() * 6);
     this.anchors.waters.push({ floor: f, x0: 20, x1: 30, z0: 8, z1: 14, roof: true });
     // 結局：水塔下的輪椅
-    this.prop('wheelchair_01', f, 30.8, 7.4, Math.PI / 2 + 0.3);
+    this.prop('wheelchair_01', f, 30.8, 7.4, Math.PI / 2 + 0.3, { cull: false });
     this.anchors.ghostSpots.push({ floor: f, pos: new THREE.Vector3(30.8, f * FH + 0.2, 6.2), trigger: (p) => p.x > 12 && p.x < 26, yaw: Math.PI / 2, final: true });
     const paper = new THREE.Mesh(new THREE.PlaneGeometry(0.21, 0.29), this.ctx.paperMat); paper.rotation.x = -Math.PI / 2;
-    this.add(f, paper, 30.8, 0.62, 7.4);
+    this.add(f, paper, 30.8, 0.62, 7.4, 0, false);
     this.ctx.interact.add({ type: 'final', pos: new THREE.Vector3(30.8, f * FH + 0.65, 7.4), floor: f, label: '拿起紙條', icon: 'eye', size: 0.4, reach: 2.3, noOcclude: true });
-    this.add(f, P.exitSign(B), 3, 0.6, 16.9);
+  }
+
+  /** 刪掉懸空的貼花：牆面貼花背後要有牆、地面貼花底下要有地板（避免門洞、樓梯洞上的漂浮塗鴉） */
+  validateDecals() {
+    const world = this.ctx.world, CELL = 4;
+    const kitBoxes = (p) => {
+      const out = [];
+      for (let i = Math.floor((p.x - 0.5) / CELL); i <= Math.floor((p.x + 0.5) / CELL); i++)
+        for (let j = Math.floor((p.z - 0.5) / CELL); j <= Math.floor((p.z + 0.5) / CELL); j++) {
+          const l = world.hash.get(world.key(i, j)); if (l) for (const b of l) if (b.tag === undefined || b.tag === null || b.tag === 'kit') out.push(b);
+        }
+      return out;
+    };
+    const inside = (b, x, y, z, e = 0.02) => x > b.minX - e && x < b.maxX + e && y > b.minY - e && y < b.maxY + e && z > b.minZ - e && z < b.maxZ + e;
+    let removed = 0;
+    for (const [floor, list] of this.ctx.decals.items) {
+      const keep = [];
+      for (const d of list) {
+        let ok = true;
+        if (d.normal === 'y+') {
+          for (const [ox, oz] of [[0, 0], [0.4, 0.4], [-0.4, 0.4], [0.4, -0.4], [-0.4, -0.4]]) {
+            const x = d.p.x + ox * d.w, z = d.p.z + oz * d.h;
+            const g = world.groundAt(x, z, d.p.y + 0.05, 0.1);
+            if (!(Math.abs(g - d.p.y) < 0.06)) { ok = false; break; }
+          }
+        } else {
+          const n = { 'x+': [1, 0, 0], 'x-': [-1, 0, 0], 'z+': [0, 0, 1], 'z-': [0, 0, -1] }[d.normal];
+          const t = d.normal[0] === 'x' ? [0, 0, 1] : [1, 0, 0];
+          const bs = kitBoxes(d.p);
+          // 往牆內找實際牆面，把貼花貼齊（外牆較厚、原本會浮在牆前）
+          let depth = -1;
+          for (let s = 0.02; s <= 0.32; s += 0.03) if (bs.some((b) => inside(b, d.p.x - n[0] * s, d.p.y, d.p.z - n[2] * s, 0))) { depth = s; break; }
+          if (depth < 0) { removed++; continue; }
+          if (depth > 0.05) { d.p.x -= n[0] * (depth - 0.03); d.p.z -= n[2] * (depth - 0.03); }
+          for (const [ou, ov] of [[0, 0], [0.42, 0.42], [-0.42, 0.42], [0.42, -0.42], [-0.42, -0.42]]) {
+            const x = d.p.x + t[0] * ou * d.w - n[0] * 0.06, y = d.p.y + ov * d.h, z = d.p.z + t[2] * ou * d.w - n[2] * 0.06;
+            if (!bs.some((b) => inside(b, x, y, z))) { ok = false; break; }
+          }
+        }
+        if (ok) keep.push(d); else removed++;
+      }
+      this.ctx.decals.items.set(floor, keep);
+    }
+    this.decalRemoved = removed;
   }
 
   build() {
     this.slabs();
-    this.floor1(); this.floor2(); this.floor3(); this.floor4(); this.roof();
+    this.floorB1(); this.floor1(); this.floor2(); this.floor3(); this.floor4(); this.floor5(); this.floor6(); this.roof();
+    this.validateDecals();
     const meshes = this.kit.finalize(this.ctx.kitMats, this.ctx.groups);
     this.ctx.decals.build(this.ctx.groups);
-    return { meshes, anchors: this.anchors, doors: this.doors };
+    return { meshes, anchors: this.anchors, doors: this.doors, bakeLights: this.bakeLights };
   }
 }

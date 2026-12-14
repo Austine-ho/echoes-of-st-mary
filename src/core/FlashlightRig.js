@@ -11,11 +11,11 @@ function makeCookie() {
   for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
     const dx = (x - S / 2) / (S / 2), dy = (y - S / 2) / (S / 2);
     const r = Math.hypot(dx, dy);
-    let v = Math.exp(-r * r * 9) * 0.85;               // 熱點
-    v += 0.42 * Math.max(0, 1 - r) ** 0.6;             // 主光斑
-    v += 0.07 * Math.sin(r * 46) * Math.max(0, 1 - r); // 反光杯紋路
-    v += 0.1 * Math.exp(-((r - 0.62) ** 2) * 300);     // 外環
-    v *= THREE.MathUtils.smoothstep(1.0, 0.86, r);
+    let v = Math.exp(-r * r * 6) * 0.45;               // 溫和熱點
+    v += 0.62 * Math.max(0, 1 - r * r) ** 0.9;         // 寬而柔的主光圈
+    v += 0.035 * Math.sin(r * 40) * Math.max(0, 1 - r); // 反光杯紋路
+    v += 0.05 * Math.exp(-((r - 0.55) ** 2) * 200);    // 外環
+    v *= THREE.MathUtils.smoothstep(1.0, 0.55, r) * 0.85 + 0.15 * THREE.MathUtils.smoothstep(1.0, 0.9, r);
     v *= 0.93 + 0.07 * rnd(x, y);
     const fringe = Math.exp(-((r - 0.9) ** 2) * 500) * 0.25; // 邊緣色散
     const i = (y * S + x) * 4;
@@ -49,14 +49,15 @@ void main(){
   gl_Position = projectionMatrix * mv;
 }`;
 const coneFS = /* glsl */`
-uniform float uTime; uniform float uIntensity; uniform vec3 uColor;
+uniform float uTime; uniform float uIntensity; uniform vec3 uColor; uniform float uMode;
 varying vec3 vN; varying vec3 vView; varying float vLen; varying vec3 vLocal;
 float hash(vec3 p){ p = fract(p*0.3183099+.1); p*=17.0; return fract(p.x*p.y*p.z*(p.x+p.y+p.z)); }
 float noise(vec3 x){ vec3 i=floor(x); vec3 f=fract(x); f=f*f*(3.0-2.0*f);
   return mix(mix(mix(hash(i),hash(i+vec3(1,0,0)),f.x),mix(hash(i+vec3(0,1,0)),hash(i+vec3(1,1,0)),f.x),f.y),
              mix(mix(hash(i+vec3(0,0,1)),hash(i+vec3(1,0,1)),f.x),mix(hash(i+vec3(0,1,1)),hash(i+vec3(1,1,1)),f.x),f.y),f.z); }
 void main(){
-  float fres = pow(abs(dot(normalize(vN), normalize(vView))), 1.6);   // 邊緣柔化
+  float dv = abs(dot(normalize(vN), normalize(vView)));
+  float fres = mix(pow(dv, 1.6), 0.25 + 0.75 * (1.0 - dv), uMode);   // 0：邊緣柔化光錐；1：沿光束看時仍可見的體積光柱
   float along = 1.0 - vLen;                                              // 0=燈頭 1=遠端
   float fade = pow(1.0 - along, 2.2) * smoothstep(0.0, 0.06, along);
   float n = noise(vLocal * 2.2 + vec3(0.0, uTime * 0.35, uTime * 0.12)) * 0.6
@@ -90,14 +91,14 @@ export class FlashlightRig {
   constructor(scene, camera, quality) {
     this.scene = scene; this.camera = camera; this.quality = quality;
     this.on = true; this.focus = 0; this.flickerT = 0; this.dead = 0;
-    this.baseIntensity = 90; this.baseAngle = 0.42;
+    this.baseIntensity = 110; this.baseAngle = 0.58;
     this.holder = new THREE.Object3D(); // 手持位置，延遲跟隨鏡頭
     this.handOffset = [0.18, -0.2, -0.15];
     scene.add(this.holder);
-    const spot = (this.spot = new THREE.SpotLight(0xfff1dc, this.baseIntensity, 34, this.baseAngle, 0.55, 2));
+    const spot = (this.spot = new THREE.SpotLight(0xfff1dc, this.baseIntensity, 34, this.baseAngle, 0.85, 2));
     spot.castShadow = quality.shadows;
     spot.shadow.mapSize.set(quality.shadowSize, quality.shadowSize);
-    spot.shadow.camera.near = 0.15; spot.shadow.camera.far = 30;
+    spot.shadow.camera.near = 0.15; spot.shadow.camera.far = 18;
     spot.shadow.bias = -0.0004; spot.shadow.normalBias = 0.02;
     spot.shadow.radius = 3;
     spot.map = makeCookie();
@@ -116,12 +117,29 @@ export class FlashlightRig {
     this.coneMat = new THREE.ShaderMaterial({
       vertexShader: coneVS.replace('vLen = clamp(-position.y / 1.0 + 0.5, 0.0, 1.0);', `vLen = clamp(1.0 + position.z / ${len.toFixed(2)}, 0.0, 1.0);`),
       fragmentShader: coneFS,
-      uniforms: { uTime: { value: 0 }, uIntensity: { value: 0.11 }, uColor: { value: new THREE.Color(1, 0.95, 0.86) } },
+      uniforms: { uTime: { value: 0 }, uIntensity: { value: 0.11 }, uColor: { value: new THREE.Color(1, 0.95, 0.86) }, uMode: { value: 0 } },
       transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
     });
     this.cone = new THREE.Mesh(cg, this.coneMat);
     this.cone.frustumCulled = false; this.cone.renderOrder = 10;
     this.holder.add(this.cone);
+    // 光束核心：從鏡片射出、約 2 公尺內明顯可見的亮光柱（參考影片）
+    const blen = 3.0, bg = new THREE.CylinderGeometry(0.018, 0.2, blen, 32, 16, true);
+    bg.translate(0, -blen / 2, 0); bg.rotateX(Math.PI / 2);
+    this.beamMat = this.coneMat.clone();
+    this.beamMat.vertexShader = coneVS.replace('vLen = clamp(-position.y / 1.0 + 0.5, 0.0, 1.0);', `vLen = clamp(1.0 + position.z / ${blen.toFixed(2)}, 0.0, 1.0);`);
+    this.beamMat.uniforms = { uTime: { value: 0 }, uIntensity: { value: 0.5 }, uColor: { value: new THREE.Color(1, 0.96, 0.9) }, uMode: { value: 1 } };
+    this.beam = new THREE.Mesh(bg, this.beamMat);
+    this.beam.frustumCulled = false; this.beam.renderOrder = 11; this.beam.position.z = -0.01;
+    this.holder.add(this.beam);
+    // 鏡頭光暈
+    const gc = document.createElement('canvas'); gc.width = gc.height = 64;
+    const gg = gc.getContext('2d'), gr = gg.createRadialGradient(32, 32, 0, 32, 32, 32);
+    gr.addColorStop(0, 'rgba(255,250,240,1)'); gr.addColorStop(0.25, 'rgba(255,240,215,0.5)'); gr.addColorStop(1, 'rgba(255,230,200,0)');
+    gg.fillStyle = gr; gg.fillRect(0, 0, 64, 64);
+    this.glowMat = new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(gc), blending: THREE.AdditiveBlending, depthWrite: false, depthTest: false, transparent: true, toneMapped: false });
+    this.glow = new THREE.Sprite(this.glowMat); this.glow.scale.setScalar(0.035); this.glow.position.z = -0.012; this.glow.renderOrder = 12;
+    this.holder.add(this.glow);
 
     // 灰塵粒子
     const N = quality.dust, P = new Float32Array(N * 3), seed = new Float32Array(N);
@@ -168,7 +186,12 @@ export class FlashlightRig {
     // 手持位置：鏡頭右下方，旋轉延遲（慣性）
     const offset = this._v.set(...this.handOffset).applyQuaternion(cam.quaternion);
     this.holder.position.copy(cam.position).add(offset);
-    this.lagQ.slerp(cam.quaternion, 1 - Math.exp(-dt * 11));
+    const aim = this._aim || (this._aim = new THREE.Vector3());
+    aim.set(0, 0, -7).applyQuaternion(cam.quaternion).add(cam.position);
+    const am = this._am || (this._am = new THREE.Matrix4());
+    am.lookAt(this.holder.position, aim, this._up || (this._up = new THREE.Vector3(0, 1, 0)).set(0, 1, 0).applyQuaternion(cam.quaternion));
+    this._q.setFromRotationMatrix(am);
+    this.lagQ.slerp(this._q, 1 - Math.exp(-dt * 11));
     this.holder.quaternion.copy(this.lagQ);
     // 手部微晃
     this.holder.rotateX(Math.sin(t * 1.7) * 0.006 + bob.y * 0.6);
@@ -189,8 +212,12 @@ export class FlashlightRig {
     this.spot.intensity = I;
     const k = I / this.baseIntensity;
     if (this.handFill) { this.handFill.intensity = 0.003 + 0.022 * k; this.lensMat.emissiveIntensity = 4 * k; }
-    this.coneMat.uniforms.uIntensity.value = 0.11 * k;
+    this.coneMat.uniforms.uIntensity.value = 0.13 * k;
     this.coneMat.uniforms.uTime.value = t;
+    this.beamMat.uniforms.uIntensity.value = (this.quality.post ? 0.5 : 0.62) * k;
+    this.beamMat.uniforms.uTime.value = t;
+    this.beam.visible = k > 0.01;
+    this.glowMat.opacity = Math.min(1, k) * 0.35;
     this.cone.scale.set(1 - 0.35 * this.focus, 1 - 0.35 * this.focus, 1);
     this.cone.visible = k > 0.01;
 

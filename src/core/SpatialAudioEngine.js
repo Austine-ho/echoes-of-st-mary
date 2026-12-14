@@ -108,10 +108,10 @@ export class SpatialAudioEngine {
   setZone(floor, onRoof) {
     if (!this.ctx) return;
     const t = this.ctx.currentTime;
-    this.wind.gain.setTargetAtTime(onRoof ? 1.4 : floor >= 3 ? 0.05 : 0.0, t, 1.5);
-    this.drone.gain.setTargetAtTime(onRoof ? 0.15 : 0.35 + floor * 0.1, t, 2);
+    this.wind.gain.setTargetAtTime(onRoof ? 1.4 : floor >= 5 ? 0.05 : 0.0, t, 1.5);
+    this.drone.gain.setTargetAtTime(onRoof ? 0.15 : 0.35 + floor * 0.06, t, 2);
     this.wet.gain.setTargetAtTime(onRoof ? 0.12 : 0.55, t, 1);
-    this.dripRate = floor === 0 ? 2.2 : onRoof ? 0 : 0.8;
+    this.dripRate = floor <= 1 ? 2.2 : onRoof ? 0 : 0.8;
   }
   tick(t, camPos) {
     if (!this.ctx || this.dripRate === 0) return;
@@ -248,6 +248,7 @@ export class SpatialAudioEngine {
     o.connect(this.filt('bandpass', 2400, 2)).connect(g).connect(out); o.start(t); o.stop(t + dur);
   }
   tinnitus(dur = 3) {
+    if (!this.ctx) return;
     const C = this.ctx, t = C.currentTime, out = this.flat(1, 0), o = C.createOscillator(), g = C.createGain();
     o.frequency.value = 7200; g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.05, t + 0.15); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
     o.connect(g).connect(out); o.start(t); o.stop(t + dur);

@@ -5,8 +5,10 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 
 const cyl = (r1, r2, h, seg = 16) => new THREE.CylinderGeometry(r1, r2, h, seg);
+// 所有方塊都帶一圈小倒角：直角邊在手電筒下會一眼看出是程式方塊，倒角能抓到一道高光
+const bev = (sx, sy, sz) => { const r = Math.min(0.012, Math.min(sx, sy, sz) * 0.3); return r < 0.0015 ? new THREE.BoxGeometry(sx, sy, sz) : new RoundedBoxGeometry(sx, sy, sz, 1, r); };
 function mesh(g, m, x = 0, y = 0, z = 0) { const o = new THREE.Mesh(g, m); o.position.set(x, y, z); o.castShadow = o.receiveShadow = true; return o; }
-const box = (sx, sy, sz, m, x, y, z) => mesh(new THREE.BoxGeometry(sx, sy, sz), m, x, y, z);
+const box = (sx, sy, sz, m, x, y, z) => mesh(bev(sx, sy, sz), m, x, y, z);
 const rbox = (sx, sy, sz, r, m, x, y, z) => mesh(new RoundedBoxGeometry(sx, sy, sz, 2, r), m, x, y, z);
 function rng(seed) { let s = Math.max(1, Math.floor(seed * 7919) % 2147483646); return () => (s = (s * 16807) % 2147483647) / 2147483647; }
 
@@ -18,16 +20,31 @@ function canvasTex(w, h, draw) {
 /** 第二批共用材質（以第一批 PBR 貼圖當粗糙度／法線來源，增加髒污質感） */
 export function makeMats2(M, B) {
   const grime = M.rusty?.roughnessMap;
-  const paint = (c, r = 0.6) => new THREE.MeshStandardMaterial({ color: c, roughness: r, metalness: 0.35, roughnessMap: grime });
+  const pt = M.paintTex, fb = M.fabric;
+  // 油漆金屬：白漆生鏽貼圖再上色（掉漆、鏽斑、刮痕都在貼圖裡）
+  const paint = (c, r = 0.6) => {
+    const col = new THREE.Color(c); if (pt) col.multiplyScalar(1.15);
+    return new THREE.MeshStandardMaterial({ color: col, roughness: pt ? 1 : r, metalness: pt ? 0.25 : 0.35, map: pt?.map || null, normalMap: pt?.normalMap || null, roughnessMap: pt?.roughnessMap || grime, aoMap: pt?.aoMap || null });
+  };
+  // 老陶瓷：泛黃、水垢、細裂紋
+  const porcelainMap = canvasTex(256, 256, (g, w, h) => {
+    g.fillStyle = '#e4dfd2'; g.fillRect(0, 0, w, h);
+    let sd = 3; const r = () => ((sd = (sd * 16807) % 2147483647) / 2147483647);
+    for (let i = 0; i < 60; i++) { const x = r() * w, y = r() * h, rr = 6 + r() * 40, gr = g.createRadialGradient(x, y, 0, x, y, rr); gr.addColorStop(0, `rgba(${150 + r() * 40},${120 + r() * 30},${70 + r() * 30},${0.12 + r() * 0.18})`); gr.addColorStop(1, 'rgba(150,120,70,0)'); g.fillStyle = gr; g.fillRect(x - rr, y - rr, rr * 2, rr * 2); }
+    for (let i = 0; i < 18; i++) { const x = r() * w; const gr = g.createLinearGradient(x, 0, x, h); gr.addColorStop(0, 'rgba(110,85,50,0.25)'); gr.addColorStop(1, 'rgba(110,85,50,0)'); g.fillStyle = gr; g.fillRect(x, 0, 2 + r() * 5, h * (0.3 + r() * 0.6)); }
+    g.strokeStyle = 'rgba(70,60,50,0.35)'; g.lineWidth = 0.7;
+    for (let k = 0; k < 30; k++) { let x = r() * w, y = r() * h; g.beginPath(); g.moveTo(x, y); for (let j = 0; j < 6; j++) { x += (r() - 0.5) * 30; y += (r() - 0.5) * 30; g.lineTo(x, y); } g.stroke(); }
+  });
+  porcelainMap.wrapS = porcelainMap.wrapT = THREE.RepeatWrapping;
   const locker = paint(0x5d6f68, 0.55);
   const cream = paint(0xbdb49a, 0.5);
   const green = paint(0x2f4a35, 0.7);
-  const stainless = new THREE.MeshStandardMaterial({ color: 0x9a9d9e, metalness: 0.9, roughness: 0.38, roughnessMap: grime });
-  const porcelain = new THREE.MeshStandardMaterial({ color: 0xd9d6cc, roughness: 0.18, metalness: 0 });
-  const sheet = new THREE.MeshStandardMaterial({ color: 0x8f8a7d, roughness: 0.92, side: THREE.DoubleSide, normalMap: M.carpet?.normalMap, normalScale: new THREE.Vector2(0.35, 0.35) });
+  const stainless = new THREE.MeshStandardMaterial({ color: 0x9a9d9e, metalness: 0.9, roughness: pt ? 0.75 : 0.38, roughnessMap: pt?.roughnessMap || grime, normalMap: pt?.normalMap || null, normalScale: new THREE.Vector2(0.3, 0.3) });
+  const porcelain = new THREE.MeshStandardMaterial({ color: 0xc4c0b6, map: porcelainMap, roughness: 0.22, metalness: 0 });
+  const sheet = new THREE.MeshStandardMaterial({ color: fb ? 0xa49e90 : 0x8f8a7d, roughness: 0.92, side: THREE.DoubleSide, map: fb?.map || null, normalMap: fb?.normalMap || M.carpet?.normalMap, normalScale: new THREE.Vector2(0.5, 0.5) });
   const bag = new THREE.MeshStandardMaterial({ color: 0x0b0c0d, roughness: 0.28, metalness: 0 });
   const redBin = paint(0x7a1710, 0.5), yellowBin = paint(0x9a7a12, 0.5);
-  const mattress = new THREE.MeshStandardMaterial({ color: 0x6f6a55, roughness: 0.75, normalMap: M.carpet?.normalMap, map: M.carpet?.map });
+  const mattress = new THREE.MeshStandardMaterial({ color: fb ? 0x9a927c : 0x6f6a55, roughness: 0.85, normalMap: fb?.normalMap || M.carpet?.normalMap, map: fb?.map || M.carpet?.map });
   const brick = new THREE.MeshStandardMaterial({ color: 0x5a3a2c, roughness: 0.9, map: M.debris?.map, normalMap: M.debris?.normalMap });
   const darkGlass = new THREE.MeshStandardMaterial({ color: 0x050707, roughness: 0.08, metalness: 0.2 });
   const screenGlow = new THREE.MeshStandardMaterial({ color: 0x020403, emissive: 0x3cff8a, emissiveIntensity: 0, roughness: 0.2 });
@@ -120,7 +137,7 @@ export function dumpster(X, B, seed = 1) {
 /** 醫療廢棄物推桶（0.58×0.7，高 1.0），紅或黃 */
 export function wasteBin(X, B, red = true, open = false) {
   const g = new THREE.Group(), m = red ? X.redBin : X.yellowBin;
-  g.add(mesh(new THREE.BoxGeometry(0.56, 0.92, 0.68).translate(0, 0.46, 0), m));
+  g.add(mesh(bev(0.56, 0.92, 0.68).translate(0, 0.46, 0), m));
   const lid = rbox(0.6, 0.05, 0.72, 0.02, m, 0, 0, 0); const lp = new THREE.Group(); lp.position.set(0, 0.95, -0.34); lid.position.z = 0.36; lp.add(lid); if (open) lp.rotation.x = -1.1; g.add(lp);
   for (const x of [-0.24, 0.24]) g.add(mesh(cyl(0.08, 0.08, 0.05, 12).rotateZ(Math.PI / 2), B.rubber, x * 1.2, 0.08, -0.32));
   // 生物危害標誌
@@ -281,7 +298,7 @@ export function bassinet(X, B) {
   const g = new THREE.Group();
   for (const x of [-0.2, 0.2]) for (const z of [-0.33, 0.33]) { g.add(mesh(cyl(0.015, 0.015, 0.6, 8), X.stainless, x, 0.32, z)); g.add(mesh(cyl(0.03, 0.03, 0.03, 10).rotateZ(Math.PI / 2), B.rubber, x, 0.03, z)); }
   g.add(box(0.48, 0.03, 0.78, X.stainless, 0, 0.62, 0));
-  const tub = mesh(new THREE.BoxGeometry(0.44, 0.28, 0.72), X.clearPlastic, 0, 0.78, 0); g.add(tub);
+  const tub = mesh(bev(0.44, 0.28, 0.72), X.clearPlastic, 0, 0.78, 0); g.add(tub);
   g.add(box(0.36, 0.05, 0.6, X.sheet, 0, 0.67, 0));
   return g;
 }
@@ -323,7 +340,7 @@ export function screenPartition(X, B, seed = 1) {
 export function linenCart(X, B, seed = 1) {
   const g = new THREE.Group();
   for (const x of [-0.28, 0.28]) for (const z of [-0.42, 0.42]) { g.add(mesh(cyl(0.012, 0.012, 1.0, 6), B.chrome, x, 0.5, z)); g.add(mesh(cyl(0.035, 0.035, 0.03, 10).rotateZ(Math.PI / 2), B.rubber, x, 0.04, z)); }
-  const bag = mesh(new THREE.BoxGeometry(0.54, 0.6, 0.82, 4, 4, 4), X.sheet, 0, 0.62, 0); const p = bag.geometry.attributes.position;
+  const bag = mesh(bev(0.54, 0.6, 0.82, 4, 4, 4), X.sheet, 0, 0.62, 0); const p = bag.geometry.attributes.position;
   for (let i = 0; i < p.count; i++) p.setXYZ(i, p.getX(i) * (1 + 0.06 * Math.sin(p.getY(i) * 20 + seed)), p.getY(i), p.getZ(i) * (1 + 0.05 * Math.sin(p.getY(i) * 13)));
   bag.geometry.computeVertexNormals(); g.add(bag);
   return g;
@@ -407,7 +424,10 @@ export function pipeRun(M, B, len, r = 0.08, n = 3) {
 /** 床墊（放在 old_bed_frame 上；污漬、皺褶白布） */
 export function mattress(X, seed = 1) {
   const g = new THREE.Group(), r = rng(seed);
-  g.add(rbox(0.86, 0.14, 1.9, 0.05, X.mattress, 0, 0.07, 0));
+  // 床墊：圓邊、中間被睡出凹陷、表面有車縫格紋
+  { const geo = new RoundedBoxGeometry(0.86, 0.14, 1.9, 3, 0.05), p = geo.attributes.position;
+    for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i); if (y > 0) p.setY(i, y - 0.03 * Math.exp(-(x * x) / 0.08 - ((z + 0.2) ** 2) / 0.4) + 0.006 * Math.cos(x * 22) * Math.cos(z * 11)); }
+    geo.computeVertexNormals(); g.add(mesh(geo, X.mattress, 0, 0.07, 0)); }
   if (r() < 0.7) { const s = coveredBody(X, X.sheet, r(), 0.0); s.scale.set(1.1, 0.25, 0.9); s.position.y = 0.13; g.add(s); }
   return g;
 }

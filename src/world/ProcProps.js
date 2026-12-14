@@ -19,10 +19,19 @@ export function makeBasicMats(M) {
   const hydrantLamp = new THREE.MeshStandardMaterial({ color: 0x400000, emissive: 0xff1a0a, emissiveIntensity: 4, roughness: 0.3 });
   const exitSign = new THREE.MeshStandardMaterial({ color: 0x0a2a12, emissive: 0x22ff66, emissiveIntensity: 2.2, roughness: 0.4 });
   const paper = new THREE.MeshStandardMaterial({ color: 0xd8d0bc, roughness: 0.9 });
+  // 金屬：刮痕法線＋不均勻粗糙度；布料／皮革：布紋
+  const pt = M.paintTex, fb = M.fabric;
+  if (pt) for (const m of [chrome, steel]) { m.normalMap = pt.normalMap; m.normalScale = new THREE.Vector2(0.35, 0.35); m.roughnessMap = pt.roughnessMap; m.aoMap = pt.aoMap; }
+  if (fb) {
+    curtain.map = fb.map; curtain.normalMap = fb.normalMap; curtain.color.set(0xb4c4bc);
+    vinyl.normalMap = fb.normalMap; vinyl.normalScale = new THREE.Vector2(0.5, 0.5); vinyl.roughnessMap = fb.roughnessMap; vinyl.roughness = 0.75;
+  }
   return { chrome, steel, bakelite, glass, formalin, flesh, rubber, vinyl, curtain, cord, tubeLight, tubeLit, hydrantLamp, exitSign, paper };
 }
 
 const cyl = (r1, r2, h, seg = 16) => new THREE.CylinderGeometry(r1, r2, h, seg);
+// 所有方塊都帶一圈小倒角：直角邊在手電筒下會一眼看出是程式方塊，倒角能抓到一道高光
+const bev = (sx, sy, sz) => { const r = Math.min(0.012, Math.min(sx, sy, sz) * 0.3); return r < 0.0015 ? new THREE.BoxGeometry(sx, sy, sz) : new RoundedBoxGeometry(sx, sy, sz, 1, r); };
 function mesh(g, m, x = 0, y = 0, z = 0) { const o = new THREE.Mesh(g, m); o.position.set(x, y, z); o.castShadow = o.receiveShadow = true; return o; }
 
 export function ivStand(B) {
@@ -78,11 +87,11 @@ export function rotaryPhone(B, cut = true) {
 export function operatingTable(B, M) {
   const g = new THREE.Group();
   g.add(mesh(new RoundedBoxGeometry(0.62, 0.1, 2.0, 3, 0.03), B.vinyl, 0, 0.92, 0));
-  g.add(mesh(new THREE.BoxGeometry(0.66, 0.05, 2.04), B.steel, 0, 0.85, 0));
+  g.add(mesh(bev(0.66, 0.05, 2.04), B.steel, 0, 0.85, 0));
   g.add(mesh(cyl(0.11, 0.13, 0.7, 20), B.steel, 0, 0.48, 0));
   g.add(mesh(new RoundedBoxGeometry(0.55, 0.12, 0.8, 2, 0.04), M.rusty || B.steel, 0, 0.06, 0));
   // 側邊束帶
-  for (const z of [-0.5, 0.35]) g.add(mesh(new THREE.BoxGeometry(0.7, 0.012, 0.07), new THREE.MeshStandardMaterial({ color: 0x3a2a1d, roughness: 0.8 }), 0, 0.975, z));
+  for (const z of [-0.5, 0.35]) g.add(mesh(bev(0.7, 0.012, 0.07), new THREE.MeshStandardMaterial({ color: 0x3a2a1d, roughness: 0.8 }), 0, 0.975, z));
   return g;
 }
 
@@ -145,8 +154,8 @@ export function curtain(B, w, h) {
 export function metalLadder(M, B, height) {
   const g = new THREE.Group();
   const rail = M.rusty || B.steel;
-  g.add(mesh(new THREE.BoxGeometry(0.05, height, 0.03), rail, -0.22, height / 2, 0));
-  g.add(mesh(new THREE.BoxGeometry(0.05, height, 0.03), rail, 0.22, height / 2, 0));
+  g.add(mesh(bev(0.05, height, 0.03), rail, -0.22, height / 2, 0));
+  g.add(mesh(bev(0.05, height, 0.03), rail, 0.22, height / 2, 0));
   for (let y = 0.25; y < height - 0.05; y += 0.3) g.add(mesh(cyl(0.016, 0.016, 0.44, 8).rotateZ(Math.PI / 2), rail, 0, y, 0));
   return g;
 }
@@ -175,7 +184,7 @@ export function rubble(M, n, sx, sz, maxH, seed = 1) {
   }
   // 斷裂的樓板與鋼筋
   for (let i = 0; i < 3; i++) {
-    const slab = mesh(new THREE.BoxGeometry(1.2 + r(), 0.18, 0.9 + r()), M.conc || M.ceiling, (r() - 0.5) * sx * 0.6, maxH * 0.5, (r() - 0.5) * sz * 0.6);
+    const slab = mesh(bev(1.2 + r(), 0.18, 0.9 + r()), M.conc || M.ceiling, (r() - 0.5) * sx * 0.6, maxH * 0.5, (r() - 0.5) * sz * 0.6);
     slab.rotation.set((r() - 0.5) * 1.2, r() * 3, (r() - 0.5) * 1.0); g.add(slab);
     for (let k = 0; k < 4; k++) {
       const bar = mesh(cyl(0.008, 0.008, 1.2, 5), M.rusty, slab.position.x + (r() - 0.5), slab.position.y + 0.3, slab.position.z + (r() - 0.5));
@@ -200,7 +209,7 @@ export function hangingWires(B, n = 3, len = 1.6, seed = 3) {
 /** 日光燈管燈具（含可發光燈管） */
 export function fluoLamp(B, tubeMat) {
   const g = new THREE.Group();
-  g.add(mesh(new THREE.BoxGeometry(1.25, 0.06, 0.22), B.steel, 0, -0.03, 0));
+  g.add(mesh(bev(1.25, 0.06, 0.22), B.steel, 0, -0.03, 0));
   for (const z of [-0.05, 0.05]) { const t = mesh(cyl(0.014, 0.014, 1.18, 8).rotateZ(Math.PI / 2), tubeMat, 0, -0.08, z); t.castShadow = false; g.add(t); }
   return g;
 }
@@ -212,15 +221,15 @@ export function exitSign(B) {
   x.fillRect(20, 30, 22, 40);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
   const m = new THREE.MeshStandardMaterial({ map: t, emissive: 0xffffff, emissiveMap: t, emissiveIntensity: 1.6, roughness: 0.4 });
-  g.add(mesh(new THREE.BoxGeometry(0.42, 0.16, 0.05), m));
+  g.add(mesh(bev(0.42, 0.16, 0.05), m));
   return g;
 }
 
 /** 消防栓箱＋紅色指示燈（台灣醫院走廊常見） */
 export function hydrantBox(M, B) {
   const g = new THREE.Group();
-  g.add(mesh(new THREE.BoxGeometry(0.72, 0.92, 0.16), M.redPaint || B.steel, 0, 0.46, 0));
-  g.add(mesh(new THREE.BoxGeometry(0.6, 0.78, 0.01), B.steel, 0, 0.46, 0.085));
+  g.add(mesh(bev(0.72, 0.92, 0.16), M.redPaint || B.steel, 0, 0.46, 0));
+  g.add(mesh(bev(0.6, 0.78, 0.01), B.steel, 0, 0.46, 0.085));
   const lamp = mesh(new THREE.SphereGeometry(0.055, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2).rotateX(Math.PI / 2), B.hydrantLamp, 0, 1.05, 0.06);
   lamp.castShadow = false; g.add(lamp);
   g.add(mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.03, 16).rotateX(Math.PI / 2), B.chrome, 0, 1.05, 0.0));
@@ -228,7 +237,7 @@ export function hydrantBox(M, B) {
 }
 
 /** 木板（封窗） */
-export function plank(M, w, h = 0.16, t = 0.025) { return mesh(new THREE.BoxGeometry(w, h, t), M.wood); }
+export function plank(M, w, h = 0.16, t = 0.025) { return mesh(bev(w, h, t), M.wood); }
 
 export function waterTower(M, B) {
   const g = new THREE.Group();
@@ -255,9 +264,9 @@ export function ironBars(M, w, h, spacing = 0.13) {
   const m4 = new THREE.Matrix4();
   for (let i = 0; i < n; i++) { m4.makeTranslation(-w / 2 + spacing / 2 + i * spacing, h / 2, 0); inst.setMatrixAt(i, m4); }
   inst.castShadow = true; g.add(inst);
-  for (const y of [0.1, h * 0.5, h - 0.1]) g.add(mesh(new THREE.BoxGeometry(w, 0.05, 0.03), M.rusty, 0, y, 0));
+  for (const y of [0.1, h * 0.5, h - 0.1]) g.add(mesh(bev(w, 0.05, 0.03), M.rusty, 0, y, 0));
   return g;
 }
 
 /** 輕鋼架天花板掉落的礦纖板 */
-export function ceilingTile(M) { return mesh(new THREE.BoxGeometry(0.6, 0.015, 0.6), M.ceiling); }
+export function ceilingTile(M) { return mesh(bev(0.6, 0.015, 0.6), M.ceiling); }

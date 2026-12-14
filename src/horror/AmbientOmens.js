@@ -6,6 +6,7 @@
 // 全部沒有碰撞、不擋路，每種事件都有各自的冷卻，也會避開主導演正在演的事件。
 import * as THREE from 'three';
 import { FH, CEIL } from '../world/BuildKit.js';
+import { makePorcelainDoll } from './Doll.js';
 
 const rnd = (a, b) => a + Math.random() * (b - a);
 
@@ -15,35 +16,6 @@ function canvasTex(w, h, draw) {
 }
 
 // ---------- 模型 ----------
-function makeDoll(seed) {
-  const g = new THREE.Group();
-  const face = canvasTex(256, 128, (c, w, h) => {
-    c.fillStyle = '#cdbfae'; c.fillRect(0, 0, w, h);
-    for (let i = 0; i < 500; i++) { c.fillStyle = `rgba(90,70,50,${Math.random() * 0.15})`; c.fillRect(Math.random() * w, Math.random() * h, 2, 2); }
-    // 臉在貼圖中央（球體 u=0.75 朝 +z）
-    const fx = w * 0.75;
-    for (const dx of [-14, 14]) { c.fillStyle = '#120d0b'; c.beginPath(); c.ellipse(fx + dx, 58, 7, 9, 0, 0, 7); c.fill(); c.fillStyle = 'rgba(255,255,255,.5)'; c.fillRect(fx + dx - 2, 53, 2, 2); }
-    c.fillStyle = '#6a1c18'; c.beginPath(); c.ellipse(fx, 84, 5, 3, 0, 0, 7); c.fill();
-    c.strokeStyle = 'rgba(40,30,25,.8)'; c.lineWidth = 1.2; c.beginPath(); c.moveTo(fx + 10, 20); c.lineTo(fx + 4, 40); c.lineTo(fx + 12, 52); c.lineTo(fx + 6, 70); c.stroke();
-    c.fillStyle = 'rgba(60,40,30,.5)'; c.fillRect(fx - 16, 66, 2, 14);
-  });
-  const skin = new THREE.MeshStandardMaterial({ map: face, roughness: 0.45 });
-  const plain = new THREE.MeshStandardMaterial({ color: 0xbfb2a2, roughness: 0.5 });
-  const dress = new THREE.MeshStandardMaterial({ color: seed % 2 ? 0x6b5a5a : 0x8a8676, roughness: 0.95 });
-  const hair = new THREE.MeshStandardMaterial({ color: 0x1c1410, roughness: 0.8 });
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.075, 20, 14), skin); head.position.y = 0.36; head.rotation.y = -Math.PI / 2;
-  const hd = new THREE.Group(); hd.add(head);
-  const hr = new THREE.Mesh(new THREE.SphereGeometry(0.08, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.55), hair); hr.position.set(0, 0.37, -0.012); hr.rotation.x = -0.35; hd.add(hr);
-  g.add(hd); g.userData.head = hd;
-  const body = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.11, 0.2, 14), dress); body.position.y = 0.2; g.add(body);
-  for (const s of [-1, 1]) {
-    const arm = new THREE.Mesh(new THREE.CapsuleGeometry(0.018, 0.12, 4, 8), plain); arm.position.set(s * 0.07, 0.22, 0.02); arm.rotation.z = s * 0.35; arm.rotation.x = -0.4; g.add(arm);
-    const leg = new THREE.Mesh(new THREE.CapsuleGeometry(0.024, 0.15, 4, 8), plain); leg.position.set(s * 0.04, 0.04, 0.1); leg.rotation.x = Math.PI / 2 - 0.1; g.add(leg);
-  }
-  g.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
-  return g;
-}
-
 function makeCrawler() {
   const g = new THREE.Group();
   const m = new THREE.MeshStandardMaterial({ color: 0xa49c90, roughness: 0.85 });
@@ -90,7 +62,7 @@ export class AmbientOmens {
     this._v = new THREE.Vector3(); this._f = new THREE.Vector3(); this._c = new THREE.Vector3();
     // 娃娃
     this.dolls = DOLLS.map((d, i) => {
-      const obj = makeDoll(i); game.groups[d.floor].add(obj);
+      const obj = makePorcelainDoll(game.M?.fabric, i); game.groups[d.floor].add(obj);
       const doll = { ...d, obj, step: 0, seen: 0, hidden: 0, moved: 0 };
       this.placeDoll(doll, 0); return doll;
     });

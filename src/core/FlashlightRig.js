@@ -11,13 +11,12 @@ function makeCookie() {
   for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
     const dx = (x - S / 2) / (S / 2), dy = (y - S / 2) / (S / 2);
     const r = Math.hypot(dx, dy);
-    let v = Math.exp(-r * r * 6) * 0.45;               // 溫和熱點
-    v += 0.62 * Math.max(0, 1 - r * r) ** 0.9;         // 寬而柔的主光圈
-    v += 0.035 * Math.sin(r * 40) * Math.max(0, 1 - r); // 反光杯紋路
-    v += 0.05 * Math.exp(-((r - 0.55) ** 2) * 200);    // 外環
-    v *= THREE.MathUtils.smoothstep(1.0, 0.55, r) * 0.85 + 0.15 * THREE.MathUtils.smoothstep(1.0, 0.9, r);
-    v *= 0.93 + 0.07 * rnd(x, y);
-    const fringe = Math.exp(-((r - 0.9) ** 2) * 500) * 0.25; // 邊緣色散
+    // 沒有熱點、沒有環紋：中央平均，往外慢慢暗下去，看不出光斑邊界
+    let v = Math.pow(Math.max(0, 1 - r * r), 1.4);
+    v = 0.12 + 0.88 * v;
+    v *= THREE.MathUtils.smoothstep(1.0, 0.2, r);
+    v *= 0.97 + 0.03 * rnd(x, y);
+    const fringe = 0;
     const i = (y * S + x) * 4;
     img.data[i] = Math.min(255, (v + fringe * 0.6) * 255);
     img.data[i + 1] = Math.min(255, (v + fringe * 0.2) * 250);
@@ -27,7 +26,7 @@ function makeCookie() {
   g.putImageData(img, 0, 0);
   // 鏡片上的污漬
   g.globalCompositeOperation = 'multiply';
-  for (let k = 0; k < 14; k++) {
+  for (let k = 0; k < 0; k++) { // 鏡片污漬會投出暗斑，已停用
     const x = S * (0.25 + Math.random() * 0.5), y = S * (0.25 + Math.random() * 0.5), rr = 4 + Math.random() * 16;
     const gr = g.createRadialGradient(x, y, 0, x, y, rr);
     gr.addColorStop(0, 'rgba(150,150,150,1)'); gr.addColorStop(1, 'rgba(255,255,255,1)');
@@ -91,11 +90,11 @@ export class FlashlightRig {
   constructor(scene, camera, quality) {
     this.scene = scene; this.camera = camera; this.quality = quality;
     this.on = true; this.focus = 0; this.flickerT = 0; this.dead = 0;
-    this.baseIntensity = 340; this.baseAngle = 0.64;
+    this.baseIntensity = 300; this.baseAngle = 0.95;
     this.holder = new THREE.Object3D(); // 手持位置，延遲跟隨鏡頭
     this.handOffset = [0.18, -0.2, -0.15];
     scene.add(this.holder);
-    const spot = (this.spot = new THREE.SpotLight(0xffe6c4, this.baseIntensity, 34, this.baseAngle, 0.85, 2));
+    const spot = (this.spot = new THREE.SpotLight(0xffe6c4, this.baseIntensity, 34, this.baseAngle, 1.0, 2));
     spot.castShadow = quality.shadows;
     spot.shadow.mapSize.set(quality.shadowSize, quality.shadowSize);
     spot.shadow.camera.near = 0.15; spot.shadow.camera.far = 18;
@@ -198,7 +197,7 @@ export class FlashlightRig {
     this.holder.rotateY(Math.sin(t * 1.3) * 0.008 + bob.x * 0.5);
 
     // 聚焦：光圈變窄、變亮
-    const ang = this.baseAngle * (1 - 0.35 * this.focus);
+    const ang = this.baseAngle * (1 - 0.3 * this.focus);
     this.spot.angle = ang;
     let I = this.baseIntensity * (1 + 0.8 * this.focus);
     // 閃爍

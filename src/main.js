@@ -89,7 +89,10 @@ class Game {
     this.M.door.color = new THREE.Color(0xa9b5ab);
     // 程序道具用的同材質複本（不帶頂點色）
     this.propM = { redPaint: (() => { const m = kM.frame.clone(); m.color.set(0x8e1c14); return m; })(), rusty: this.M.rusty, rustyPaint: this.M.rustyPaint, wood: this.M.wood, debris: this.M.debris, ceiling: this.M.ceiling, ground: kM.ground };
-    this.B = makeBasicMats({ rusty: this.M.rusty, carpet: this.M.carpet });
+    // 程序道具共用的貼圖（避免純色「程式圖」感）：白漆生鏽金屬、髒污布料
+    this.M.paintTex = A.pbr('metal_white_rust', { key: 'propPaint', normal: 0.9 });
+    this.M.fabric = A.pbr('fabric_stained', { key: 'propFabric' });
+    this.B = makeBasicMats({ rusty: this.M.rusty, carpet: this.M.carpet, paintTex: this.M.paintTex, fabric: this.M.fabric });
     const hdrP = Promise.all([A.hdri('debris_basement_corridor'), A.hdri('rogland_moonlit_night')]);
     await Promise.all(MODELS.map((m) => A.model(m)));
     const [envHdr, skyHdr] = await hdrP;

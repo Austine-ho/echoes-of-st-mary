@@ -4,6 +4,7 @@
 //    她不走路，腳尖離地慢慢飄過來，手電筒開始閃，心跳聲越來越大；
 //    靠得夠近（或是你一直盯著她太久）時燈全滅，再亮起來時她已經不見了。
 import * as THREE from 'three';
+import { hauntTex, pick } from './HauntArt.js';
 import { FH } from '../world/BuildKit.js';
 
 const rnd = (a, b) => a + Math.random() * (b - a);
@@ -67,7 +68,8 @@ function ghostTex() {
 export class Apparitions {
   constructor(H, game) {
     this.H = H; this.g = game;
-    this.wispMat = new THREE.MeshBasicMaterial({ map: wispTex(), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false });
+    this.wispMats = ['wisp_a.png', 'wisp_b.png'].map((n) => new THREE.MeshBasicMaterial({ map: hauntTex(n, wispTex), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }));
+    this.ghostMaps = ['apparition_a.png', 'apparition_b.png'].map((n) => hauntTex(n, ghostTex));
     this.wisps = [];
     this.wispCool = rnd(40, 80); // 第一次鬼火至少開場一陣子之後
     this.wispLeft = Math.round(rnd(3, 6)); // 一局幾次
@@ -97,7 +99,7 @@ export class Apparitions {
     const floorY = this.g.outdoor ? this.g.controller.pos.y : this.g.floor * FH;
     const n = chance(0.5) ? 1 : Math.round(rnd(2, 3));
     for (let i = 0; i < n; i++) {
-      const m = new THREE.Mesh(new THREE.PlaneGeometry(0.34, 0.34), this.wispMat.clone());
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(0.6, 0.6), pick(this.wispMats).clone());
       const c = s.p.clone().add(new THREE.Vector3(rnd(-1.2, 1.2), 0, rnd(-1.2, 1.2))); c.y = floorY + rnd(0.6, 1.6);
       m.position.copy(c); m.material.opacity = 0; this.g.scene.add(m);
       this.wisps.push({ m, c, t: -i * rnd(0.3, 0.9), life: rnd(4, 7.5), ph: rnd(0, 9), drift: new THREE.Vector3(rnd(-0.3, 0.3), 0, rnd(-0.3, 0.3)), lit: 0 });
@@ -117,8 +119,8 @@ export class Apparitions {
     const side = new THREE.Vector3(-s.d.z, 0, s.d.x), at = s.p.clone();
     if (g.world.raycast(at, side, 0.6) < 0.45 || g.world.raycast(at, side.clone().negate(), 0.6) < 0.45) return false;
     this.manifest = null; // 一局只有一次
-    const mat = new THREE.MeshBasicMaterial({ map: ghostTex(), transparent: true, depthWrite: false, fog: true, opacity: 0, color: 0xb8c0bc });
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(0.66, 1.66), mat);
+    const mat = new THREE.MeshBasicMaterial({ map: pick(this.ghostMaps), transparent: true, depthWrite: false, fog: true, opacity: 0, color: 0xa8aeab });
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(0.83, 1.66), mat);
     const pos = s.p.clone(); pos.y = g.floor * FH + 0.83 + 0.22; m.position.copy(pos); g.scene.add(m);
     this.ghost = { m, t: 0, stare: 0, beat: 0, gone: 0 };
     g.audio.tinnitus(2.5);
@@ -172,7 +174,7 @@ export class Apparitions {
       } else {
         const k = (G.t - G.gone) / 0.35; // 燈一閃就不見
         m.material.opacity = Math.max(0, 0.92 * (1 - k)) * (Math.random() < 0.5 ? 1 : 0.2);
-        if (k >= 1) { m.removeFromParent(); m.geometry.dispose(); m.material.map.dispose(); m.material.dispose(); this.ghost = null; }
+        if (k >= 1) { m.removeFromParent(); m.geometry.dispose(); m.material.dispose(); this.ghost = null; }
       }
     }
   }

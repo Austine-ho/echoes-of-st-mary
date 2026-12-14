@@ -13,6 +13,7 @@
 //   18 手電筒突然熄滅，耳邊有呼吸聲
 // （電話響、電視自己播放、敲門聲由 ParanormalDirector 負責，也改成隨機抽選）
 import * as THREE from 'three';
+import { hauntTex } from './HauntArt.js';
 import { FH } from '../world/BuildKit.js';
 import { HauntProps } from './HauntProps.js';
 import { Apparitions } from './Apparitions.js';
@@ -42,13 +43,12 @@ function figureTex() {
 
 // 病人服（沒有人穿卻撐著人形），淡藍綠色印花＋污漬
 function makeGown() {
-  const tex = canvasTex(256, 256, (g, w, h) => {
+  const tex = hauntTex('fabric_gown.jpg', () => canvasTex(256, 256, (g, w, h) => {
     g.fillStyle = '#9fb6b2'; g.fillRect(0, 0, w, h);
     g.fillStyle = 'rgba(60,90,96,0.35)';
     for (let y = 0; y < h; y += 16) for (let x = (y / 16) % 2 ? 8 : 0; x < w; x += 16) { g.beginPath(); g.arc(x, y, 2.2, 0, 7); g.fill(); }
     for (let i = 0; i < 7; i++) { const gr = g.createRadialGradient(Math.random() * w, Math.random() * h, 0, 0, 0, 0); g.fillStyle = `rgba(${90 + Math.random() * 40},${60 + Math.random() * 20},30,${0.12 + Math.random() * 0.2})`; g.beginPath(); g.ellipse(Math.random() * w, Math.random() * h, 8 + Math.random() * 30, 6 + Math.random() * 20, Math.random() * 3, 0, 7); g.fill(); void gr; }
-  });
-  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  }), { repeat: true });
   const mat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.95, side: THREE.DoubleSide });
   mat.userData.noWear = true;
   const g = new THREE.Group();
@@ -93,7 +93,8 @@ export class RandomHaunts {
     this.cool = rnd(25, 40); this.t = 0;
     this._v = new THREE.Vector3(); this._f = new THREE.Vector3(); this._w = new THREE.Vector3();
     this.ghost = new GhostClothEntity(game.scene); this.ghostCtx = null;
-    this.figMat = new THREE.MeshBasicMaterial({ map: figureTex(), transparent: true, depthWrite: false, opacity: 0.8, fog: true });
+    this.figMat = new THREE.MeshBasicMaterial({ map: hauntTex('figure_stand.png', figureTex), transparent: true, depthWrite: false, opacity: 0.8, fog: true });
+    this.walkMat = new THREE.MeshBasicMaterial({ map: hauntTex('figure_walk.png', figureTex), transparent: true, depthWrite: false, opacity: 0.8, fog: true });
     this.sprites = []; this.anims = [];
     this.log = []; // 測試用：已觸發的事件
 
@@ -205,9 +206,9 @@ export class RandomHaunts {
 
   // ---------- 白影精靈（billboard） ----------
   spawnFigure(from, to, dur, h = 1.75, opacity = 0.8) {
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(h * 0.5, h), this.figMat.clone()); m.material.opacity = opacity;
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(h * 0.5, h), this.walkMat.clone()); m.material.opacity = opacity;
     m.position.copy(from); this.g.scene.add(m);
-    this.sprites.push({ m, from: from.clone(), to: to.clone(), t: 0, dur });
+    this.sprites.push({ m, from: from.clone(), to: to.clone(), t: 0, dur, mv: to.clone().sub(from) });
   }
 
   update(dt, t) {
@@ -510,6 +511,8 @@ export class RandomHaunts {
       const s = this.sprites[i]; s.t += dt; const k = Math.min(1, s.t / s.dur);
       s.m.position.lerpVectors(s.from, s.to, k);
       s.m.lookAt(cam.position.x, s.m.position.y, cam.position.z);
+      // 側面走路的圖是面向右邊；在畫面上往左移動時左右翻轉
+      if (s.mv) { this._v.set(1, 0, 0).applyQuaternion(cam.quaternion); s.m.scale.x = s.mv.dot(this._v) < 0 ? -1 : 1; }
       s.m.material.opacity = (s.m.material.userData.o0 ??= s.m.material.opacity) * Math.min(1, Math.sin(k * Math.PI) * 2.2);
       if (k >= 1) { s.m.removeFromParent(); s.m.geometry.dispose(); s.m.material.dispose(); this.sprites.splice(i, 1); }
     }

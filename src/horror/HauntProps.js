@@ -6,6 +6,7 @@
 //   23 自己打開的收音機：收音機可以開關，關掉離開後會自己又開起來
 // 互動（E 鍵）：開關櫃門、開關收音機、拉開簾子、推輪椅、吹熄蠟燭、掀開棉被
 import * as THREE from 'three';
+import { hauntTex } from './HauntArt.js';
 import { FH } from '../world/BuildKit.js';
 import { coveredBody } from '../world/ProcProps2.js';
 
@@ -21,9 +22,9 @@ const radial = (stops) => canvasTex(64, 64, (g, w, h) => { const gr = g.createRa
 export class HauntProps {
   constructor(H, game, anchors, doors) {
     this.H = H; this.g = game; this.t = 0;
-    this.flameTex = radial([[0, 'rgba(255,250,220,1)'], [0.25, 'rgba(255,200,90,0.95)'], [0.6, 'rgba(255,120,30,0.35)'], [1, 'rgba(255,80,0,0)']]);
+    this.flameTex = hauntTex('candle_flame.png', () => radial([[0, 'rgba(255,250,220,1)'], [0.25, 'rgba(255,200,90,0.95)'], [0.6, 'rgba(255,120,30,0.35)'], [1, 'rgba(255,80,0,0)']]));
     this.haloTex = radial([[0, 'rgba(255,190,110,0.55)'], [0.4, 'rgba(255,150,60,0.18)'], [1, 'rgba(255,120,40,0)']]);
-    this.smokeTex = radial([[0, 'rgba(200,200,195,0.55)'], [0.5, 'rgba(180,180,175,0.2)'], [1, 'rgba(170,170,165,0)']]);
+    this.smokeTex = hauntTex('smoke.png', () => radial([[0, 'rgba(200,200,195,0.55)'], [0.5, 'rgba(180,180,175,0.2)'], [1, 'rgba(170,170,165,0)']]));
     this.wax = new THREE.MeshStandardMaterial({ color: 0xe9e1cc, roughness: 0.6, emissive: 0x2a1a08 });
     this.waxRed = new THREE.MeshStandardMaterial({ color: 0x8a1e16, roughness: 0.55, emissive: 0x1a0603 });
     this.brass = new THREE.MeshStandardMaterial({ color: 0x6b5332, roughness: 0.45, metalness: 0.8 });
@@ -57,11 +58,11 @@ export class HauntProps {
     }
 
     // ---- 鼓起的棉被 ----
-    const quilt = new THREE.MeshStandardMaterial({ map: canvasTex(256, 256, (g, w, h) => {
+    const quilt = new THREE.MeshStandardMaterial({ map: hauntTex('fabric_quilt.jpg', () => canvasTex(256, 256, (g, w, h) => {
       g.fillStyle = '#b9ab92'; g.fillRect(0, 0, w, h);
       for (let y = 0; y < h; y += 32) { g.fillStyle = 'rgba(120,60,50,0.35)'; g.fillRect(0, y, w, 6); g.fillStyle = 'rgba(70,90,110,0.25)'; g.fillRect(0, y + 14, w, 3); }
       for (let i = 0; i < 10; i++) { g.fillStyle = `rgba(90,70,40,${0.1 + Math.random() * 0.2})`; g.beginPath(); g.ellipse(Math.random() * w, Math.random() * h, 10 + Math.random() * 30, 8 + Math.random() * 20, Math.random() * 3, 0, 7); g.fill(); }
-    }), roughness: 0.95, side: THREE.DoubleSide });
+    }), { repeat: true }), roughness: 0.95, side: THREE.DoubleSide });
     this.quilts = (anchors.beds || []).filter(() => chance(0.3)).slice(0, 7).map((b, i) => {
       const m = coveredBody({ sheet: null }, quilt, Math.random(), 0);
       m.scale.set(1.15, 2.1, 0.95);
@@ -136,18 +137,20 @@ export class HauntProps {
       tip.position.set(x + Math.sin(tilt) * 0.13, 0.07 + 0.26 * Math.cos(tilt), 0); grp.add(tip); tips.push(tip);
     }
     // 旁邊一張褪色的照片（遺照）
-    const photo = new THREE.Mesh(new THREE.PlaneGeometry(0.13, 0.17), new THREE.MeshStandardMaterial({ map: canvasTex(64, 84, (g, w, h) => { g.fillStyle = '#2a2622'; g.fillRect(0, 0, w, h); g.fillStyle = '#8f877a'; g.fillRect(5, 5, w - 10, h - 10); const gr = g.createRadialGradient(32, 34, 2, 32, 40, 30); gr.addColorStop(0, '#3b342c'); gr.addColorStop(1, '#8f877a'); g.fillStyle = gr; g.beginPath(); g.ellipse(32, 36, 13, 17, 0, 0, 7); g.fill(); g.fillRect(14, 54, 36, 30); }), roughness: 0.6 }));
+    const photo = new THREE.Mesh(new THREE.PlaneGeometry(0.13, 0.17), new THREE.MeshStandardMaterial({ map: hauntTex('memorial_photo.jpg', () => canvasTex(64, 84, (g, w, h) => { g.fillStyle = '#2a2622'; g.fillRect(0, 0, w, h); g.fillStyle = '#8f877a'; g.fillRect(5, 5, w - 10, h - 10); const gr = g.createRadialGradient(32, 34, 2, 32, 40, 30); gr.addColorStop(0, '#3b342c'); gr.addColorStop(1, '#8f877a'); g.fillStyle = gr; g.beginPath(); g.ellipse(32, 36, 13, 17, 0, 0, 7); g.fill(); g.fillRect(14, 54, 36, 30); })), roughness: 0.6 }));
 photo.position.set(0, 0.085, -0.12); photo.rotation.x = -0.25; grp.add(photo);
     const halo = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 0.5), new THREE.MeshBasicMaterial({ map: this.haloTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false, opacity: 0.35 }));
     halo.rotation.x = -Math.PI / 2; halo.position.y = 0.006; grp.add(halo);
-    return { grp, flames: [], tips, halo, glow: null };
+    const smoke = new THREE.Mesh(new THREE.PlaneGeometry(0.26, 0.52).translate(0, 0.26, 0), new THREE.MeshBasicMaterial({ map: this.smokeTex, transparent: true, depthWrite: false, opacity: 0.6, fog: true }));
+    smoke.position.y = 0.32; grp.add(smoke);
+    return { grp, flames: [], tips, halo, glow: null, smoke };
   }
 
   // ---------- 互動 ----------
   snuff(a, byPlayer) {
     if (!a.lit) return;
     a.lit = false; a.out = 0; a.item.enabled = false;
-    for (const f of a.flames) f.visible = false; for (const t of a.tips) t.visible = false;
+    for (const f of a.flames) f.visible = false; for (const t of a.tips) t.visible = false; if (a.smoke) a.smoke.visible = false;
     a.halo.visible = false; if (a.glow) a.glow.visible = false;
     for (let i = 0; i < 6; i++) this.puff(a.pos.clone().add(new THREE.Vector3(rnd(-0.25, 0.25), 0.2, rnd(-0.25, 0.25))));
     if (!byPlayer) { this.g.audio.whisperSwell(a.pos.clone().setY(a.pos.y + 1.2)); this.g.controller.impulse(0.3); this.H.fired(a.kind === 'candles' ? 19 : 20, [15, 25]); }
@@ -228,8 +231,8 @@ photo.position.set(0, 0.085, -0.12); photo.rotation.x = -0.25; grp.add(photo);
   // ---------- 煙 ----------
   puff(p, slow = false) {
     let s = this.smoke.find((x) => !x.m.visible);
-    if (!s) { const m = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: this.smokeTex, transparent: true, depthWrite: false, fog: true })); this.g.scene.add(m); s = { m }; this.smoke.push(s); }
-    s.m.visible = true; s.m.position.copy(p); s.t = 0; s.life = slow ? rnd(2.5, 3.5) : rnd(1, 1.6); s.vy = slow ? 0.12 : 0.35; s.sz = slow ? 0.05 : 0.12; s.dx = rnd(-0.05, 0.05); s.o = slow ? 0.35 : 0.5;
+    if (!s) { const m = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 1), new THREE.MeshBasicMaterial({ map: this.smokeTex, transparent: true, depthWrite: false, fog: true })); this.g.scene.add(m); s = { m }; this.smoke.push(s); }
+    s.m.visible = true; s.m.position.copy(p); s.t = 0; s.life = slow ? rnd(2.5, 3.5) : rnd(1, 1.6); s.vy = slow ? 0.12 : 0.35; s.sz = slow ? 0.12 : 0.25; s.dx = rnd(-0.05, 0.05); s.o = slow ? 0.35 : 0.5;
   }
 
   update(dt, t) {
@@ -244,7 +247,10 @@ photo.position.set(0, 0.085, -0.12); photo.rotation.x = -0.25; grp.add(photo);
         for (const tp of a.tips) { tp.lookAt(cam.position); tp.material.opacity = 0.7 + 0.3 * Math.sin(t * 2 + tp.position.x * 50); }
         if (a.glow) a.glow.lookAt(cam.position);
         a.halo.material.opacity = (a.kind === 'candles' ? 1 : 0.35) * (0.9 + 0.1 * Math.sin(t * 9));
-        if (a.kind === 'incense' && Math.random() < dt * 4) this.puff(a.pos.clone().add(new THREE.Vector3(rnd(-0.03, 0.03), 0.34, 0)), true);
+        if (a.smoke) { // 香頭上方一縷持續的煙（寫實貼圖），慢慢左右擺動
+          a.smoke.visible = true; a.smoke.lookAt(cam.position.x, a.smoke.getWorldPosition(this.H._w).y, cam.position.z);
+          a.smoke.rotateZ(Math.sin(t * 0.7) * 0.08); a.smoke.material.opacity = 0.55 + 0.15 * Math.sin(t * 1.3);
+        }
         if (!a.seenMark && dist < 9 && this.H.inView(a.pos.clone().setY(a.pos.y + 0.15), 0.6, 10)) { a.seenMark = true; this.H.dir.mark(a.kind === 'candles' ? 19 : 20); }
         // 走近時一口氣全滅（不一定）
         if (dist < 1.9 && !a.tested) { a.tested = true; if (chance(a.relit ? 0.8 : 0.45)) this.snuff(a, false); }

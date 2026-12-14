@@ -5,6 +5,7 @@
 //   4 娃娃：轉頭不看時換了位置，越來越靠近，臉也轉向玩家
 // 全部沒有碰撞、不擋路，每種事件都有各自的冷卻，也會避開主導演正在演的事件。
 import * as THREE from 'three';
+import { hauntTex } from './HauntArt.js';
 import { FH, CEIL } from '../world/BuildKit.js';
 import { makePorcelainDoll } from './Doll.js';
 
@@ -42,6 +43,14 @@ function makeCrawler() {
     bone(hp, kn, 0.055); bone(kn, ft, 0.042);
   }
   g.traverse((o) => { if (o.isMesh) o.castShadow = true; });
+  // 寫實版：貼在天花板下的一張照片（從下往上看的爬行人形，頭朝向玩家）。圖片載入後取代上面的簡模
+  const crawlTex = hauntTex('crawler.png', () => new THREE.Texture());
+  // 微微自發光：手電筒還沒照到時，在黑暗裡也能隱約看出輪廓
+  const photoMat = new THREE.MeshStandardMaterial({ map: crawlTex, emissiveMap: crawlTex, emissive: 0x4a4c4a, alphaTest: 0.4, roughness: 0.9, side: THREE.DoubleSide });
+  photoMat.userData.noWear = true;
+  const photo = new THREE.Mesh(new THREE.PlaneGeometry(1.8, 1.8).rotateX(Math.PI / 2).rotateY(Math.PI), photoMat); // 圖片下方是頭 → 轉向玩家
+  // 頭那端往下垂、朝向玩家傾斜（從遠處斜看才不會只剩一條線）
+  photo.position.y = -0.28; photo.rotation.x = 0.45; photo.visible = false; g.add(photo); g.userData.photo = photo;
   g.visible = false;
   return g;
 }
@@ -122,6 +131,8 @@ export class AmbientOmens {
         if (g.world.raycast(cam.position, to.normalize(), len) > len - 0.4) {
           this.crawlDone.add(floor); this.crawler.position.copy(pos); this.crawler.rotation.set(0, dir > 0 ? -Math.PI / 2 : Math.PI / 2, 0);
           this.crawler.visible = true; this.crawlCtx = { t: 0, lit: 0, dir, gone: false };
+          const ph = this.crawler.userData.photo, real = !!ph.material.map.userData.real; // 有寫實圖就只顯示圖
+          this.crawler.children.forEach((c) => { c.visible = c === ph ? real : !real; });
         }
       }
       this.crawlCool = 6;

@@ -1,5 +1,6 @@
 // 門窗白影閃現、物體墜落、斷線電話、CRT 電視自動開啟、門後敲門
 import * as THREE from 'three';
+import { hauntTex } from './HauntArt.js';
 import { FH } from '../world/BuildKit.js';
 
 function silhouetteTexture() {
@@ -13,7 +14,7 @@ function silhouetteTexture() {
 /** 事件 2：毛玻璃後的白影閃過 */
 export class GlassSilhouette {
   constructor(scene) {
-    this.mesh = new THREE.Mesh(new THREE.PlaneGeometry(0.75, 1.75), new THREE.MeshBasicMaterial({ map: silhouetteTexture(), transparent: true, depthWrite: false, opacity: 0.9, toneMapped: false }));
+    this.mesh = new THREE.Mesh(new THREE.PlaneGeometry(0.75, 1.75), new THREE.MeshBasicMaterial({ map: hauntTex('figure_blur.png', silhouetteTexture), transparent: true, depthWrite: false, opacity: 0.9, toneMapped: false }));
     this.mesh.visible = false; scene.add(this.mesh); this.t = -1;
   }
   play(door, playerPos) {

@@ -50,6 +50,9 @@ export class SurfaceDetail {
       switch: { geo: new THREE.BoxGeometry(0.075, 0.12, 0.014), mat: white, shadow: false },
       sanit: { geo: new THREE.BoxGeometry(0.12, 0.24, 0.09), mat: white, shadow: true },
       chunk: { geo: new THREE.DodecahedronGeometry(0.05, 0), mat: chunk, shadow: true },
+      shard: { geo: new THREE.BoxGeometry(0.14, 0.009, 0.11), mat: new THREE.MeshStandardMaterial({ color: 0xbfc4bb, roughness: 0.35 }), shadow: false },
+      flake: { geo: new THREE.PlaneGeometry(0.12, 0.09).rotateX(-Math.PI / 2), mat: new THREE.MeshStandardMaterial({ color: 0x6f8a80, roughness: 0.9, side: THREE.DoubleSide }), shadow: false },
+      glass: { geo: new THREE.BoxGeometry(0.06, 0.004, 0.045), mat: new THREE.MeshStandardMaterial({ color: 0x9fb0ad, roughness: 0.05, metalness: 0.3, transparent: true, opacity: 0.6 }), shadow: false },
     };
     this._m = new THREE.Matrix4(); this._q = new THREE.Quaternion(); this._e = new THREE.Euler(); this._s = new THREE.Vector3(); this._p = new THREE.Vector3();
   }
@@ -155,6 +158,25 @@ export class SurfaceDetail {
       for (let x = x0 + 1; x < x1 - 0.5; x += 1.6 + r() * 1.2) {
         this.ctx.decals.add(DECAL.stain, f, new THREE.Vector3(x, f * FH, z + side * 0.3), 'y+', 1.6 + r() * 1.4, 0.45 + r() * 0.3, (r() - 0.5) * 0.1);
         if (r() < 0.35) for (let k = 0; k < 3; k++) this.put(f, 'chunk', x + (r() - 0.5) * 1.2, 0.015, z + side * (0.12 + r() * 0.3), r() * 6, 0.3 + r() * 0.8, 0.3 + r() * 0.4, 0.3 + r() * 0.8, r() * 3, r() * 3);
+      }
+    }
+  }
+
+  /** 地面碎屑：灰泥塊、碎磁磚、剝落的油漆片、碎玻璃，靠牆的地方更密 */
+  debris(f, rooms, dens = 1) {
+    const r = rng(f * 613 + 29);
+    for (const [x0, x1, z0, z1] of rooms) {
+      const n = Math.round((x1 - x0) * (z1 - z0) * 1.6 * dens);
+      for (let i = 0; i < n; i++) {
+        // 偏向牆腳：一半落在離牆 0.7 m 內
+        let x = x0 + 0.15 + r() * (x1 - x0 - 0.3), z = z0 + 0.15 + r() * (z1 - z0 - 0.3);
+        if (r() < 0.5) { const e = r(); if (e < 0.25) z = z0 + 0.15 + r() * 0.6; else if (e < 0.5) z = z1 - 0.15 - r() * 0.6; else if (e < 0.75) x = x0 + 0.15 + r() * 0.6; else x = x1 - 0.15 - r() * 0.6; }
+        if (this.inStair(x, z)) continue;
+        const k = r(), sc = 0.5 + r() * 1.3;
+        if (k < 0.35) this.put(f, 'chunk', x, 0.012, z, r() * 6, sc, 0.35 + r() * 0.5, sc, r() * 0.4, r() * 0.4);
+        else if (k < 0.6) this.put(f, 'flake', x, 0.004 + r() * 0.004, z, r() * 6, sc, 1, sc, (r() - 0.5) * 0.3, (r() - 0.5) * 0.3);
+        else if (k < 0.85) this.put(f, 'shard', x, 0.006, z, r() * 6, sc, 1, sc, (r() - 0.5) * 0.2, (r() - 0.5) * 0.2);
+        else this.put(f, 'glass', x, 0.003, z, r() * 6, sc, 1, sc);
       }
     }
   }

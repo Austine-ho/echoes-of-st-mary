@@ -9,10 +9,11 @@ import {
 const GRADE = /* glsl */`
 vec3 esmGrade( vec3 c ) {
   float l = dot( c, vec3( 0.2126, 0.7152, 0.0722 ) );
-  c = mix( vec3( l ), c, 0.8 );
-  c *= mix( vec3( 0.84, 1.0, 0.96 ), vec3( 1.03, 1.0, 0.93 ), smoothstep( 0.02, 0.5, l ) );
+  c = mix( vec3( l ), c, 0.82 );
+  // 暗部偏冷藍綠、亮部偏琥珀（手電筒照到的地方暖、其餘冷）
+  c *= mix( vec3( 0.74, 0.93, 1.08 ), vec3( 1.10, 0.99, 0.84 ), smoothstep( 0.015, 0.42, l ) );
   vec3 s = clamp( c, 0.0, 1.0 );
-  c = mix( c, s * s * ( 3.0 - 2.0 * s ), 0.3 );
+  c = mix( c, s * s * ( 3.0 - 2.0 * s ), 0.42 );
   return c;
 }`;
 
@@ -69,7 +70,7 @@ export class RealisticRenderer {
     this.bloom = new BloomEffect({ intensity: 0.9, luminanceThreshold: 0.85, luminanceSmoothing: 0.25, mipmapBlur: true, radius: 0.7 });
     this.chroma = new ChromaticAberrationEffect({ offset: new THREE.Vector2(0.0009, 0.0006), radialModulation: true, modulationOffset: 0.35 });
     this.tone = new ToneMappingEffect({ mode: ToneMappingMode.ACES_FILMIC });
-    this.vignette = new VignetteEffect({ offset: 0.22, darkness: 0.82 });
+    this.vignette = new VignetteEffect({ offset: 0.16, darkness: 0.92 });
     this.noise = new NoiseEffect({ blendFunction: BlendFunction.OVERLAY, premultiply: false });
     this.noise.blendMode.opacity.value = 0.32;
     c.addPass(new EffectPass(camera, ...effects, this.bloom, this.chroma));

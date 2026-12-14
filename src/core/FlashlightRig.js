@@ -91,11 +91,11 @@ export class FlashlightRig {
   constructor(scene, camera, quality) {
     this.scene = scene; this.camera = camera; this.quality = quality;
     this.on = true; this.focus = 0; this.flickerT = 0; this.dead = 0;
-    this.baseIntensity = 110; this.baseAngle = 0.58;
+    this.baseIntensity = 420; this.baseAngle = 0.64;
     this.holder = new THREE.Object3D(); // 手持位置，延遲跟隨鏡頭
     this.handOffset = [0.18, -0.2, -0.15];
     scene.add(this.holder);
-    const spot = (this.spot = new THREE.SpotLight(0xfff1dc, this.baseIntensity, 34, this.baseAngle, 0.85, 2));
+    const spot = (this.spot = new THREE.SpotLight(0xffe6c4, this.baseIntensity, 34, this.baseAngle, 0.85, 2));
     spot.castShadow = quality.shadows;
     spot.shadow.mapSize.set(quality.shadowSize, quality.shadowSize);
     spot.shadow.camera.near = 0.15; spot.shadow.camera.far = 18;
@@ -216,10 +216,10 @@ export class FlashlightRig {
     this.coneMat.uniforms.uTime.value = t;
     this.beamMat.uniforms.uIntensity.value = (this.quality.post ? 0.5 : 0.62) * k;
     this.beamMat.uniforms.uTime.value = t;
-    this.beam.visible = k > 0.01;
-    this.glowMat.opacity = Math.min(1, k) * 0.35;
+    this.beam.visible = false; // 不畫可見光束（看起來假），只留照在物體上的光斑
+    this.glowMat.opacity = 0;
     this.cone.scale.set(1 - 0.35 * this.focus, 1 - 0.35 * this.focus, 1);
-    this.cone.visible = k > 0.01;
+    this.cone.visible = false;
 
     // 反彈光：依光束擊中距離調整
     this._dir.set(0, 0, -1).applyQuaternion(this.holder.quaternion);

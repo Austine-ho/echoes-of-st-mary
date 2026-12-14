@@ -129,7 +129,7 @@ export class HospitalBuilder {
     const r = this.r;
     const walls = [['x', z0, 1, x0, x1], ['x', z1, -1, x0, x1], ['z', x0, 1, z0, z1], ['z', x1, -1, z0, z1]];
     for (const [ax, at, side, a0, a1] of walls) {
-      const len = a1 - a0, n = Math.max(1, Math.round(len / 3 * dens));
+      const len = a1 - a0, n = Math.max(1, Math.round(len / 2 * dens));
       for (let i = 0; i < n; i++) {
         const a = a0 + 0.6 + r() * (len - 1.2);
         const pick = r();
@@ -1407,6 +1407,7 @@ export class HospitalBuilder {
       const c = this.corr[f]; if (!c) continue;
       const rooms = [...c.south.map((rm) => [rm.x0, rm.x1, 0, 8.5]), ...c.north.map((rm) => [rm.x0, rm.x1, 11.5, D]), [0, 42, 8.5, 11.5], [42, W, 0, 8.5], [42, W, 8.5, 14.5], [0, 6, 11.5, 14.5]];
       S.ceiling(f, rooms, { clusters: f === 6 ? 10 : 7 });
+      S.debris(f, rooms, f === 6 ? 1.3 : 1);
       const gaps = (list) => list.filter((rm) => rm.door != null).flatMap((rm) => [[rm.door, rm.dw ?? 1], ...(rm.door2 != null ? [[rm.door2, 1]] : [])]);
       S.corridorWalls(f, [
         { z: 8.5, side: 1, x0: 0.1, x1: 41.9, gaps: gaps(c.south) },
@@ -1423,11 +1424,13 @@ export class HospitalBuilder {
       { z: 15, side: -1, x0: 6.1, x1: 41.9, gaps: [[10, 1], [22, 3.2], [34, 3.2]] },
     ]);
     S.floorEdges(1, [{ z: 12, side: 1, x0: 6, x1: 42 }, { z: 15, side: -1, x0: 6, x1: 42 }]);
+    S.debris(1, [[0, 32, 0, 12], [6, 42, 12, 15], [6, 14, 15, D], [14, 42, 15, D], [32, 42, 0, 12]], 0.9);
     S.hangingSign(1, 24, 13.5, '急診　EMERGENCY →', Math.PI / 2);
     // B1：水泥天花板不掉板，只有滲水與鐘乳狀水漬
     const r = rng(4242);
     for (let n = 0; n < 40; n++) this.ctx.decals.add([DECAL.leak, DECAL.mold, DECAL.stain][n % 3], 0, new THREE.Vector3(18.5 + r() * 23, CEIL, 0.5 + r() * 19), 'y-', 1 + r() * 3, 1 + r() * 3, r() * 6);
     S.floorEdges(0, [{ z: 8.5, side: 1, x0: 0, x1: 18 }, { z: 11.5, side: -1, x0: 0, x1: 18 }]);
+    S.debris(0, [[18, 42, 0, D], [6, 18, 0, 8.5], [0, 18, 8.5, 11.5], [6, 18, 11.5, D], [42, W, 8.5, 14.5]], 0.6);
     S.build();
   }
 

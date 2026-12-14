@@ -5,6 +5,7 @@ import { FH } from './BuildKit.js';
 import * as P from './ProcProps.js';
 import * as Q from './ProcProps2.js';
 import { hauntTex } from '../horror/HauntArt.js';
+import SPOTS from './taskSpots.json'; // 任務道具的候選點（qa/spots.js 依可達性篩過）
 
 const W = 48;
 /** 各層往上的樓梯在哪一側（另一側是從下面上來的樓梯） */
@@ -54,21 +55,45 @@ export function buildTasks(b) {
 
   /** 物品放到底下第一個表面上（家具或地板） */
   const rc = new THREE.Raycaster(), down = new THREE.Vector3(0, -1, 0); rc.camera = new THREE.PerspectiveCamera();
-  const settle = (f, obj, x, z, fromY = 1.25) => {
+  const settle = (f, obj, x, z, fromY = 1.25, boxes = true) => {
     const y0 = f * FH, o = new THREE.Vector3(x, y0 + fromY, z);
     ctx.groups[f].updateMatrixWorld(true);
     rc.set(o, down); rc.far = fromY + 0.1;
     const hit = rc.intersectObjects(ctx.groups[f].children, true).find((h) => h.object.visible !== false && !h.object.material?.transparent && !obj.getObjectById(h.object.id));
     let top = hit ? Math.max(hit.point.y, y0) : y0;
-    for (const bx of ctx.world.boxes) if (bx.enabled !== false && x > bx.minX && x < bx.maxX && z > bx.minZ && z < bx.maxZ && bx.maxY <= o.y && bx.maxY > top) top = bx.maxY;
+    if (boxes) for (const bx of ctx.world.boxes) if (bx.enabled !== false && x > bx.minX && x < bx.maxX && z > bx.minZ && z < bx.maxZ && bx.maxY <= o.y && bx.maxY > top) top = bx.maxY;
     return top - y0;
   };
   // 任務物品上方的一點微光（暗處也找得到，手機上尤其需要）
   const glintTex = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'); const gr = g.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, 'rgba(255,250,230,1)'); gr.addColorStop(0.25, 'rgba(255,240,200,0.45)'); gr.addColorStop(1, 'rgba(255,230,180,0)'); g.fillStyle = gr; g.fillRect(0, 0, 64, 64); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; })();
   const glint = (parent, y, s = 0.55) => { const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: glintTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false, opacity: 0.3 })); sp.scale.set(s, s, 1); sp.position.y = y; parent.add(sp); return sp; };
   T.glint = glint;
+
+  // ---- 任務道具隨機擺放：床、桌、櫃子、馬桶、層架、沙發…每局不一樣 ----
+  // 候選點：建造時記下的家具表面（b.spots）＋每張床；給 qa/spots.js 篩可達性後存成 taskSpots.json
+  ctx.groups.forEach((g, f) => g.traverse((o) => {
+    if (o.userData.mattress && Math.abs(o.rotation.x) < 0.01 && Math.abs(o.rotation.z) < 0.01) for (const lz of [-0.45, 0.35]) b.spots.push({ f, x: o.position.x + lz * Math.sin(o.rotation.y), z: o.position.z + lz * Math.cos(o.rotation.y), kind: 'bed' });
+  }));
+  T.spots = b.spots;
+  const notesAt = (f) => ctx.interact.items.filter((i) => i.floor === f).map((i) => [i.pos.x, i.pos.z, 0.8]);
+  /** 從候選點挑 n 個：彼此離遠一點、盡量不同種類的家具；avoid＝[x, z, 半徑] */
+  const pickSpots = (f, n, avoid = [], fallback = []) => {
+    const all = (SPOTS[f] || []).filter(([x, z]) => avoid.concat(notesAt(f)).every(([ax, az, r]) => Math.hypot(x - ax, z - az) > r));
+    for (let i = all.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [all[i], all[j]] = [all[j], all[i]]; }
+    const out = [];
+    for (const [minD, uniq] of [[7, true], [5, false], [3, false], [0, false]]) {
+      for (const s of all) {
+        if (out.length >= n) break;
+        if (out.includes(s) || out.some((o) => Math.hypot(o[0] - s[0], o[1] - s[1]) < minD || (uniq && o[2] === s[2]))) continue;
+        out.push(s);
+      }
+    }
+    while (out.length < n && fallback.length) out.push([...fallback.shift(), 'floor', 1.25]);
+    return out.map(([x, z, kind, fy]) => ({ x, z, kind, fy }));
+  };
+  T.pickSpots = pickSpots;
   const item = (f, task, mesh, x, z, label, extra = {}) => {
-    const y = extra.y ?? settle(f, mesh, x, z);
+    const y = extra.y ?? settle(f, mesh, x, z, extra.fy ?? 1.25, !extra.kind || extra.kind === 'shelf' || extra.kind === 'floor'); // 床、推床的碰撞盒比床面高，只信射線
     mesh.scale.setScalar(extra.scale ?? 1);
     b.add(f, mesh, x, y + 0.002, z, extra.rot ?? Math.random() * 6, false);
     const it = ctx.interact.add({ type: 'task', task, pos: new THREE.Vector3(x, f * FH + y + 0.15, z), floor: f, label, icon: 'hand', size: extra.size ?? 0.35, reach: 2.3, mesh, noOcclude: true, ...extra.it });
@@ -103,7 +128,7 @@ export function buildTasks(b) {
     if (!bed) { b.prop('old_bed_frame', f, 15, 18.6, Math.PI); bed = Q.mattress(b.X, 9); b.add(f, bed, 15, 0.44, 18.6, Math.PI); }
     const bx = bed.position.x, bz = bed.position.z;
     b.wallText(f, '林小雨', bx, 1.45, 19.86, Math.PI, 0.22, '#d8d0bc');
-    const items = [[19.0, 7.6], [11.4, 12.2], [31.0, 7.5]].map(([x, z], i) => item(f, 2, teddy(i === 1 ? fabric2 : fabric), x, z, '撿起布偶', { scale: 1.6, gy: 0.3 }));
+    const items = pickSpots(f, 3, [[bx, bz, 2.5]], [[19.0, 7.6], [11.4, 12.2], [31.0, 7.5]]).map((s, i) => item(f, 2, teddy(i === 1 ? fabric2 : fabric), s.x, s.z, '撿起布偶', { scale: s.kind === 'shelf' ? 1.25 : 1.6, gy: 0.3, fy: s.fy, kind: s.kind }));
     const placed = [0, 1, 2].map((i) => { const t = teddy(i === 1 ? fabric2 : fabric); b.add(f, t, bx - 0.35 + i * 0.35, 0.62, bz - 0.55, Math.PI + (i - 1) * 0.3, false); t.visible = false; return t; });
     const dep = ctx.interact.add({ type: 'task', task: 2, deposit: true, pos: new THREE.Vector3(bx, f * FH + 0.75, bz - 0.4), floor: f, label: '把布偶放在床上', icon: 'hand', size: 0.6, reach: 2.4, noOcclude: true, enabled: false });
     T.floors[f] = { kind: 'deliver', n: 3, items, deposit: dep, placed };
@@ -122,7 +147,7 @@ export function buildTasks(b) {
     add(new THREE.BoxGeometry(0.05, 0.12, 0.04), B.chrome, 0.14, -0.18, 0.18); // 總開關
     b.add(f, g, bxX, y, bxZ, 0, false);
     const placed = [-0.1, 0.1].map((xx) => { const fz = fuse(); fz.children[0].position.y = 0; fz.position.set(xx, 0.12, 0.2); fz.visible = false; g.add(fz); return fz; });
-    const items = [[5.4, 7.7], [12.8, 12.3]].map(([x, z]) => item(f, 3, fuse(), x, z, '撿起保險絲', { scale: 1.8, size: 0.3, gy: 0.12 }));
+    const items = pickSpots(f, 2, [[bxX, bxZ, 2]], [[5.4, 7.7], [12.8, 12.3]]).map((s) => item(f, 3, fuse(), s.x, s.z, '撿起保險絲', { scale: 1.8, size: 0.3, gy: 0.12, fy: s.fy, kind: s.kind }));
     const dep = ctx.interact.add({ type: 'task', task: 3, deposit: true, pos: new THREE.Vector3(bxX, f * FH + y, bxZ + 0.15), floor: f, label: '裝上保險絲', icon: 'hand', size: 0.45, reach: 2.2, noOcclude: true, enabled: false });
     T.floors[f] = { kind: 'deliver', n: 2, items, deposit: dep, placed, boxPos: new THREE.Vector3(bxX, f * FH + y, bxZ + 0.2) };
   }
@@ -130,13 +155,16 @@ export function buildTasks(b) {
   // ---- 4F：三台一直響的監視器 ----
   {
     const f = 4, mons = [];
-    for (const [x, z, rot] of [[11.5, 7.6, Math.PI], [12.8, 12.5, 0], [33.5, 7.6, Math.PI]]) {
-      const m = Q.monitorStand(b.X, B);
-      const scr = m.userData.screen?.clone?.() || new THREE.MeshStandardMaterial({ color: 0x000000 });
-      if (m.userData.screen) m.traverse((o) => { if (o.material === m.userData.screen) o.material = scr; });
-      scr.emissive = new THREE.Color(0xff3030); scr.emissiveIntensity = 1.4;
-      b.put(f, m, x, z, rot, [0.4, 0.4, 1.6]);
-      const it = ctx.interact.add({ type: 'task', task: 4, pos: new THREE.Vector3(x, f * FH + 1.42, z), floor: f, label: '關掉監視器', icon: 'hand', size: 0.4, reach: 2.3, noOcclude: true });
+    // 攜帶式生理監視器：被丟在床上、桌上、櫃子上，一直響
+    const shell = new THREE.MeshStandardMaterial({ color: 0x9a9a8e, roughness: 0.55, metalness: 0.05 }), dark = new THREE.MeshStandardMaterial({ color: 0x1c1d1c, roughness: 0.5 });
+    for (const s of pickSpots(f, 3, [], [[11.5, 7.6], [12.8, 12.5], [33.5, 7.6]])) {
+      const m = new THREE.Group(), scr = new THREE.MeshStandardMaterial({ color: 0x000000, emissive: 0xff3030, emissiveIntensity: 1.4, roughness: 0.3 });
+      const body = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.25, 0.22), shell); body.position.y = 0.125; m.add(body);
+      const bez = new THREE.Mesh(new THREE.BoxGeometry(0.29, 0.19, 0.01), dark); bez.position.set(-0.01, 0.135, 0.111); m.add(bez);
+      const sc = new THREE.Mesh(new THREE.PlaneGeometry(0.25, 0.15), scr); sc.position.set(-0.01, 0.135, 0.117); m.add(sc);
+      const hd = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.025, 0.03), dark); hd.position.set(0, 0.27, 0); m.add(hd);
+      const cab = new THREE.Mesh(new THREE.TorusGeometry(0.09, 0.008, 6, 20, 4), dark); cab.rotation.x = Math.PI / 2; cab.position.set(0.16, 0.01, 0.12); m.add(cab);
+      const it = item(f, 4, m, s.x, s.z, '關掉監視器', { size: 0.4, gy: 0.3, fy: s.fy, kind: s.kind });
       it.screen = scr; it.obj = m; mons.push(it);
     }
     T.floors[f] = { kind: 'switch', n: 3, items: mons };
@@ -145,8 +173,9 @@ export function buildTasks(b) {
   // ---- 5F：蠟燭 ×3 → 休息室的桌上點起來 ----
   {
     const f = 5;
-    const items = [[19.0, 7.7], [11.4, 12.2], [25.4, 12.2]].map(([x, z], i) => item(f, 5, candle(0.12 + i * 0.02), x, z, '撿起蠟燭', { scale: 1.4, size: 0.3, gy: 0.22 }));
-    const tx = 38.4, tz = 2.25, ty = settle(f, new THREE.Group(), tx, tz, 1.0);
+    const tx = 38.4, tz = 2.25;
+    const items = pickSpots(f, 3, [[tx, tz, 2.5]], [[19.0, 7.7], [11.4, 12.2], [25.4, 12.2]]).map((s, i) => item(f, 5, candle(0.12 + i * 0.02), s.x, s.z, '撿起蠟燭', { scale: 1.4, size: 0.3, gy: 0.22, fy: s.fy, kind: s.kind }));
+    const ty = settle(f, new THREE.Group(), tx, tz, 1.0);
     const placed = [[-0.18, 0.05], [0, -0.08], [0.18, 0.06]].map(([dx, dz], i) => { const c = candle(0.12 + i * 0.02); b.add(f, c, tx + dx, ty + 0.002, tz + dz, 0, false); c.visible = false; return c; });
     const dep = ctx.interact.add({ type: 'task', task: 5, deposit: true, pos: new THREE.Vector3(tx, f * FH + ty + 0.1, tz), floor: f, label: '點起蠟燭', icon: 'hand', size: 0.5, reach: 2.3, noOcclude: true, enabled: false });
     T.floors[f] = { kind: 'deliver', n: 3, items, deposit: dep, placed, tablePos: new THREE.Vector3(tx, f * FH + ty + 0.2, tz) };

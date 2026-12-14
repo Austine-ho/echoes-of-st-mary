@@ -20,6 +20,13 @@ export const FLOOR_NAMES = ['B1 地下停車場', '1F 門診大廳', '2F 住院�
 
 // 隨機靈異「自己在動的物品」：每個這類道具被挑中的機率
 const USABLE = { wheelchair_01: 0.6, metal_stool_01: 0.5, SchoolChair_01: 0.25, plastic_monobloc_chair_01: 0.05, dining_chair_02: 0.2, tool_cart: 0.4, industrial_storage_cart: 0.4 };
+// 任務道具可以隨機出現的家具表面：h＝表面高度、lz＝沿家具前後方向的偏移（沙發坐墊在前面一點）
+const SURF = {
+  metal_office_desk: { h: 0.79, kind: 'desk' }, WoodenTable_01: { h: 0.55, kind: 'table' }, CoffeeTable_01: { h: 0.53, kind: 'table' }, side_table_01: { h: 0.55, kind: 'table' },
+  ClassicNightstand_01: { h: 0.7, kind: 'nightstand' }, painted_wooden_nightstand: { h: 0.62, kind: 'nightstand' }, painted_wooden_cabinet: { h: 1.18, kind: 'cabinet' },
+  vintage_wooden_drawer_01: { h: 1.09, kind: 'cabinet' }, metal_tool_chest: { h: 0.65, kind: 'cabinet' }, wooden_crate_01: { h: 0.34, kind: 'crate' }, Barrel_01: { h: 0.87, kind: 'barrel' },
+  Sofa_01: { h: 0.43, lz: 0.02, kind: 'sofa' }, ArmChair_01: { h: 0.45, lz: 0.04, kind: 'chair' },
+};
 function rng(seed) { let s = seed; return () => (s = (s * 16807) % 2147483647) / 2147483647; }
 
 export class HospitalBuilder {
@@ -32,11 +39,16 @@ export class HospitalBuilder {
     this.doors = {};
     this.bakeLights = [];
     this.decalChecks = [];
+    this.spots = []; // 任務道具候選點
   }
 
   // ======================= 基本工具 =======================
   y0(f) { return f * FH; }
-  kb(f, mat, x0, x1, y0, y1, z0, z1, o = {}) { this.kit.box(f, mat, x0, x1, f * FH + y0, f * FH + y1, z0, z1, o); }
+  kb(f, mat, x0, x1, y0, y1, z0, z1, o = {}) {
+    // 層架板（儲藏室、標本室）：伸手拿得到的高度記成候選點
+    if (mat === 'steelShelf' && y1 - y0 < 0.1 && y1 > 0.55 && y1 < 1.6 && x1 - x0 > 0.8 && z1 - z0 > 0.3) this.spots.push({ f, x: (x0 + x1) / 2 + (Math.random() - 0.5) * (x1 - x0) * 0.5, z: (z0 + z1) / 2, y: y1, kind: 'shelf' });
+    this.kit.box(f, mat, x0, x1, f * FH + y0, f * FH + y1, z0, z1, o);
+  }
   prop(name, floor, x, z, rotY = 0, o = {}) {
     const m = this.ctx.assets.clone(name);
     if (!m) return null;
@@ -47,7 +59,8 @@ export class HospitalBuilder {
     if (o.tilt) { m.rotation.z = o.tilt[0]; m.rotation.x = o.tilt[1]; }
     m.userData.cull = o.cull ?? true;
     if (USABLE[name] && Math.random() < USABLE[name]) m.userData.usable = name;
-    if (name === 'vintage_radio_transceiver') m.userData.radio = true; // 隨機靈異：自己在動的物品（每次遊玩隨機挑）
+    if (name === 'vintage_radio_transceiver') m.userData.radio = true;
+    if (SURF[name] && !o.tilt) { const sp = SURF[name], lz = (sp.lz ?? 0) * s; this.spots.push({ f: floor, x: x + lz * Math.sin(rotY), z: z + lz * Math.cos(rotY), y: (o.y ?? 0) + sp.h * s, kind: sp.kind }); } // 隨機靈異：自己在動的物品（每次遊玩隨機挑）
     this.ctx.groups[floor].add(m);
     const b = BOUNDS[name];
     if (b && o.collide !== false) {
@@ -65,6 +78,7 @@ export class HospitalBuilder {
   /** 程序道具＋旋轉後的碰撞盒（foot=[寬, 深, 高]） */
   put(floor, obj, x, z, rotY = 0, foot = null, y = 0) {
     this.add(floor, obj, x, y, z, rotY);
+    if (foot && foot[2] >= 0.4 && foot[2] <= 1.3 && !y && !obj.getObjectsByProperty?.('isMesh', true).some((c) => c.material?.transparent || c.material?.transmission > 0)) this.spots.push({ f: floor, x, z, obj, kind: 'proc' }); // 推床、床邊桌、櫃子…
     if (foot) {
       const c = Math.abs(Math.cos(rotY)), s = Math.abs(Math.sin(rotY));
       this.solid(floor, x, z, c * foot[0] + s * foot[1], s * foot[0] + c * foot[1], foot[2], y);
@@ -445,6 +459,7 @@ export class HospitalBuilder {
     this.put(f, st, x, z, rot);
     const c = Math.round(Math.cos(rot)), sn = Math.round(Math.sin(rot));
     const w = (lx, lz) => [x + lx * c + lz * sn, z - lx * sn + lz * c];
+    { const [tx, tz] = w(0, -0.32); this.spots.push({ f, x: tx, z: tz, obj: st, kind: 'toilet' }); }
     for (const lx of [-0.5, 0.5]) { const [px, pz] = w(lx, 0); this.solid(f, px, pz, sn ? 1.5 : 0.08, sn ? 0.08 : 1.5, 2.0); }
     { const [px, pz] = w(0.37, 0.75); this.solid(f, px, pz, sn ? 0.06 : 0.26, sn ? 0.26 : 0.06, 2.0); }
     return st;

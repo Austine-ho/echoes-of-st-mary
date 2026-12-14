@@ -1,6 +1,7 @@
 // 遊戲主循環與狀態管理（Title / Exploring / Interacting / Ending）
 import * as THREE from 'three';
-import { wearScene } from './core/Wear.js';
+import { wearScene, WEAR_ENV } from './core/Wear.js';
+import { batchStatic } from './core/StaticBatch.js';
 import { ReflectionProbe } from './core/ReflectionProbe.js';
 import { getQuality, setQuality, IS_MOBILE } from './core/Quality.js';
 import { RealisticRenderer } from './core/RealisticRenderer.js';
@@ -52,7 +53,12 @@ class Game {
   }
 
   async load() {
+    const T0 = performance.now(), lap = (n) => (this.loadT = this.loadT || []).push([n, Math.round(performance.now() - T0)]);
     const A = (this.assets = new Assets(this.R.renderer, this.quality, (v) => this.hud.progress(v * 0.92, `載入素材 ${Math.round(v * 100)}%`)));
+    // 烘焙光照資料一開始就全部並行下載（原本是一層等一層，手機上最慢的一段）
+    const bakeP = new URLSearchParams(location.search).has('nobake') ? Promise.resolve([])
+      : fetch(import.meta.env.BASE_URL + 'baked/manifest.json').then((r) => (r.ok ? r.json() : {})).catch(() => ({}))
+        .then((man) => Promise.all(Object.entries(man).map(([f, name]) => this.fetchBake(name).then((d) => [+f, d]).catch((e) => (console.warn('bake skipped', f, e), [+f, null])))));
     // 建築 PBR 材質（Poly Haven 4 通道：Albedo / Normal / AO-Roughness-Metal）
     const kM = (this.kM = {
       wallA: A.pbr('wall_paint_green', { key: 'wallA', color: 0xc4c8c0, repeat: 1.5 }),
@@ -96,23 +102,20 @@ class Game {
     const hdrP = Promise.all([A.hdri('debris_basement_corridor'), A.hdri('rogland_moonlit_night')]);
     await Promise.all(MODELS.map((m) => A.model(m)));
     const [envHdr, skyHdr] = await hdrP;
-    this.hud.progress(0.94, '建構醫院');
+    lap('assets'); this.hud.progress(0.94, '建構醫院');
     await new Promise((r) => setTimeout(r, 30));
-    this.setupScene(envHdr, skyHdr);
+    this.setupScene(envHdr, skyHdr); lap('build');
     if (A.models.hand_flashlight) this.flash.attachHand(A.models.hand_flashlight);
-    if (!new URLSearchParams(location.search).has('nobake')) {
-      // 各樓層烘焙光照清單（baked/manifest.json：{ "2": "L2", ... }）
-      const man = await fetch(import.meta.env.BASE_URL + 'baked/manifest.json').then((r) => (r.ok ? r.json() : {})).catch(() => ({}));
-      for (const [f, name] of Object.entries(man)) await this.applyBake(+f, name).catch((e) => console.warn('bake skipped', f, e));
-    }
-    wearScene(this.scene, this.quality.key === 'mobile' || this.quality.key === 'low', [this.flash.hand]);
+    for (const [f, d] of await bakeP) if (d) { try { this.applyBake(f, d); } catch (e) { console.warn('bake skipped', f, e); } }
+    lap('bake'); wearScene(this.scene, this.quality.key === 'mobile' || this.quality.key === 'low', [this.flash.hand]);
     this.hud.progress(0.98, '編譯著色器');
     await new Promise((r) => setTimeout(r, 30));
     // 預先編譯所有樓層的 shader，避免進入新樓層時卡頓
     this.groups.forEach((g) => (g.visible = true));
-    this.R.renderer.compile(this.scene, this.camera);
+    // 非同步編譯：支援 KHR_parallel_shader_compile 的手機可平行編譯，載入畫面也不會凍住
+    await (this.R.renderer.compileAsync ? this.R.renderer.compileAsync(this.scene, this.camera) : this.R.renderer.compile(this.scene, this.camera)); lap('compile');
     this.captureProbe();
-    this.updateVisibility(true);
+    this.updateVisibility(true); lap('probe');
     this.hud.progress(1, '');
     this.hud.ready();
     $('start').onclick = () => this.start();
@@ -121,15 +124,16 @@ class Game {
   }
 
   /** 套用 Blender 烘焙的光照：以烘焙後的網格（含第二組 UV）取代該層的建築網格，材質加上 lightMap */
-  async applyBake(f, name) {
-    const base = import.meta.env.BASE_URL + 'baked/' + name;
-    const info = await fetch(base + '.json').then((r) => (r.ok ? r.json() : null));
-    if (!info) return;
-    const small = this.quality.tex !== '2k';
-    const [gltf, lm] = await Promise.all([
+  async fetchBake(name) {
+    const base = import.meta.env.BASE_URL + 'baked/' + name, small = this.quality.tex !== '2k';
+    const [info, gltf, lm] = await Promise.all([
+      fetch(base + '.json').then((r) => (r.ok ? r.json() : null)),
       this.assets.gltf.loadAsync(base + '.glb'),
       new THREE.TextureLoader().loadAsync(base + (small ? '_lm_1k.jpg' : '_lm.jpg')),
     ]);
+    return info ? { info, gltf, lm } : null;
+  }
+  applyBake(f, { info, gltf, lm }) {
     lm.flipY = false; lm.channel = 1; lm.colorSpace = THREE.SRGBColorSpace;
     const cache = {};
     const matFor = (key) => {
@@ -259,6 +263,12 @@ class Game {
     const { anchors, doors, bakeLights } = new HospitalBuilder(ctx).build();
     this.bakeLights = bakeLights;
     this.anchors = anchors; this.doors = doors;
+    // 靜態合併小道具（不改畫面，只減少 draw call）；?nobatch 可關閉比較
+    if (!new URLSearchParams(location.search).has('nobatch') && !new URLSearchParams(location.search).has('nobake')) {
+      const prot = [anchors, doors, this.interact.items, bakeLights];
+      const st = [batchStatic(this.groups, prot), batchStatic([this.outside], prot, { cells: true })];
+      console.info('static batch', st);
+    }
     // 距離剔除：每層把道具中心算好，只畫目前樓層附近的道具；上下層只留樓梯間的
     this.cullList = this.groups.map((g, f) => g.children.filter((o) => o.userData.cull).map((o) => {
       const b = new THREE.Box3().setFromObject(o), c = b.getCenter(new THREE.Vector3());
@@ -436,6 +446,7 @@ class Game {
     this.R.scene.backgroundIntensity = out ? 0.16 : roof ? 0.13 : 0.06;
     this.R.scene.fog.density = out ? 0.02 : roof ? 0.028 : 0.055;
     this.R.scene.environmentIntensity = out ? 0.5 : roof ? 0.45 : 0.3;
+    WEAR_ENV.value = out || roof ? 1 : 0.1; // 室內：積水、亮面只反射手電筒，不反射夜空
   }
 
   tick(dt, t) {

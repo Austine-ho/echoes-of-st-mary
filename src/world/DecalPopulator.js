@@ -207,9 +207,9 @@ export class DecalPopulator {
       const cell = new Float32Array(list.length * 2);
       list.forEach((d, i) => {
         const ny = { 'x+': Math.PI / 2, 'x-': -Math.PI / 2, 'z+': 0, 'z-': Math.PI }[d.normal];
-        if (d.normal === 'y+') e.set(-Math.PI / 2, 0, d.rot); else e.set(0, ny, d.rot);
+        if (d.normal === 'y+') e.set(-Math.PI / 2, 0, d.rot); else if (d.normal === 'y-') e.set(Math.PI / 2, 0, d.rot); else e.set(0, ny, d.rot);
         q.setFromEuler(e); s.set(d.w, d.h, 1);
-        const off = { 'x+': [0.003, 0, 0], 'x-': [-0.003, 0, 0], 'z+': [0, 0, 0.003], 'z-': [0, 0, -0.003], 'y+': [0, 0.008, 0] }[d.normal];
+        const off = { 'x+': [0.003, 0, 0], 'x-': [-0.003, 0, 0], 'z+': [0, 0, 0.003], 'z-': [0, 0, -0.003], 'y+': [0, 0.008, 0], 'y-': [0, -0.006, 0] }[d.normal];
         m4.compose(d.p.clone().add(new THREE.Vector3(...off)), q, s);
         mesh.setMatrixAt(i, m4);
         cell[i * 2] = d.type % 4; cell[i * 2 + 1] = 3 - Math.floor(d.type / 4); // CanvasTexture flipY

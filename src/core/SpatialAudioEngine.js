@@ -19,6 +19,7 @@ export class SpatialAudioEngine {
   }
 
   makeNoise(sec, type) {
+    if (!this.ctx) return;
     const C = this.ctx, b = C.createBuffer(1, C.sampleRate * sec, C.sampleRate), d = b.getChannelData(0);
     let last = 0;
     for (let i = 0; i < d.length; i++) {
@@ -28,6 +29,7 @@ export class SpatialAudioEngine {
     return b;
   }
   makeIR(sec, decay) {
+    if (!this.ctx) return;
     const C = this.ctx, len = C.sampleRate * sec, b = C.createBuffer(2, len, C.sampleRate);
     for (let ch = 0; ch < 2; ch++) {
       const d = b.getChannelData(ch);
@@ -43,6 +45,7 @@ export class SpatialAudioEngine {
 
   /** 建立一個位於 pos 的 3D 聲源，回傳輸入節點 */
   spatial(pos, { ref = 1.5, rolloff = 1.1, wet = 1 } = {}) {
+    if (!this.ctx) return;
     const C = this.ctx;
     const p = C.createPanner();
     p.panningModel = 'HRTF'; p.distanceModel = 'inverse'; p.refDistance = ref; p.rolloffFactor = rolloff; p.maxDistance = 60;
@@ -53,6 +56,7 @@ export class SpatialAudioEngine {
     return g;
   }
   flat(vol = 1, wet = 0.3) {
+    if (!this.ctx) return;
     const C = this.ctx, g = C.createGain(); g.gain.value = vol; g.connect(this.dry);
     const s = C.createGain(); s.gain.value = wet; g.connect(s).connect(this.reverb);
     return g;
@@ -66,6 +70,7 @@ export class SpatialAudioEngine {
     g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(peak, t + a); g.gain.exponentialRampToValueAtTime(end, t + a + d);
   }
   tone(out, f, t, dur, vol, type = 'sine', fEnd) {
+    if (!this.ctx) return;
     const C = this.ctx, o = C.createOscillator(), g = C.createGain();
     o.type = type; o.frequency.setValueAtTime(f, t); if (fEnd) o.frequency.exponentialRampToValueAtTime(fEnd, t + dur);
     this.env(g, t, 0.004, vol, dur); o.connect(g).connect(out); o.start(t); o.stop(t + dur + 0.05);
@@ -88,6 +93,7 @@ export class SpatialAudioEngine {
 
   // ---------- 環境底噪 ----------
   startAmbience() {
+    if (!this.ctx) return;
     const C = this.ctx;
     // 建築低頻嗡鳴
     this.drone = C.createGain(); this.drone.gain.value = 0.0; this.drone.connect(this.dry);
@@ -124,6 +130,7 @@ export class SpatialAudioEngine {
 
   // ---------- 音效 ----------
   drip(pos) {
+    if (!this.ctx) return;
     const C = this.ctx, out = this.spatial(pos, { ref: 1, rolloff: 1.4 }), t = C.currentTime;
     const f = 1400 + Math.random() * 1600;
     this.tone(out, f, t, 0.09, 0.12, 'sine', f * 0.45);
@@ -155,6 +162,7 @@ export class SpatialAudioEngine {
     this.burst(out, t, 0.04, 0.3, 'bandpass', 2000, 3);
   }
   doorCreak(pos, dur = 1.6, fast = false) {
+    if (!this.ctx) return;
     const C = this.ctx, t = C.currentTime, out = this.spatial(pos, { ref: 1.8, wet: 1.4 });
     const o = C.createOscillator(); o.type = 'sawtooth';
     const d = fast ? dur * 0.45 : dur;
@@ -193,6 +201,7 @@ export class SpatialAudioEngine {
     if (kind === 'glass') for (let i = 0; i < 10; i++) this.burst(out, t + 0.05 + Math.random() * 0.5, 0.05, 0.2, 'highpass', 5000);
   }
   rollLoop(pos, dur) {
+    if (!this.ctx) return;
     const C = this.ctx, t = C.currentTime, out = this.spatial(pos, { ref: 2 });
     const s = this.noiseSrc(this.noiseBuf, true), f = this.filt('bandpass', 700, 3), g = C.createGain();
     g.gain.setValueAtTime(0.25, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
@@ -200,6 +209,7 @@ export class SpatialAudioEngine {
   }
   /** 老式機械電話鈴，回傳 stop() */
   phoneRing(pos) {
+    if (!this.ctx) return;
     const C = this.ctx, out = this.spatial(pos, { ref: 3, rolloff: 0.8, wet: 1.6 });
     const bell = C.createGain(); bell.gain.value = 0; bell.connect(out);
     const am = C.createGain(); am.gain.value = 0; am.connect(bell);
@@ -216,6 +226,7 @@ export class SpatialAudioEngine {
     return { stop: () => { alive = false; clearTimeout(this._ringT); const t = C.currentTime; bell.gain.cancelScheduledValues(t); bell.gain.setTargetAtTime(0, t, 0.02); setTimeout(() => { oscs.forEach((o) => o.stop()); lfo.stop(); }, 300); } };
   }
   handsetBreath() {
+    if (!this.ctx) return;
     const C = this.ctx, t = C.currentTime, out = this.flat(0.9, 0.05);
     const tel = this.filt('bandpass', 1400, 0.9); tel.connect(out);
     const hum = C.createOscillator(); hum.frequency.value = 50; hum.type = 'sawtooth'; const hg = C.createGain(); hg.gain.value = 0.015; hum.connect(hg).connect(tel); hum.start(t); hum.stop(t + 7);
@@ -230,6 +241,7 @@ export class SpatialAudioEngine {
   }
   /** 電視雪花雜訊，回傳 stop() */
   tvStatic(pos) {
+    if (!this.ctx) return;
     const C = this.ctx, out = this.spatial(pos, { ref: 2 }), t = C.currentTime;
     this.burst(out, t, 0.05, 1.2, 'lowpass', 1200); // 通電的「啪」
     const s = this.noiseSrc(this.noiseBuf, true), hp = this.filt('highpass', 900, 0.5), g = C.createGain();
@@ -243,6 +255,7 @@ export class SpatialAudioEngine {
     for (let i = 0; i < 8; i++) this.burst(out, t + Math.random() * 0.4, 0.02, 0.5, 'highpass', 3500);
   }
   buzz(pos, dur = 0.3) {
+    if (!this.ctx) return;
     const C = this.ctx, t = C.currentTime, out = this.spatial(pos, { ref: 1.5, rolloff: 1.5 }), o = C.createOscillator(), g = C.createGain();
     o.type = 'sawtooth'; o.frequency.value = 120; g.gain.setValueAtTime(0.06, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
     o.connect(this.filt('bandpass', 2400, 2)).connect(g).connect(out); o.start(t); o.stop(t + dur);
@@ -256,6 +269,7 @@ export class SpatialAudioEngine {
     this.dry.gain.setValueAtTime(0.25, t); this.dry.gain.linearRampToValueAtTime(1, t + dur);
   }
   sting(intensity = 1) {
+    if (!this.ctx) return;
     const C = this.ctx, t = C.currentTime, out = this.flat(0.9 * intensity, 1.2);
     this.tone(out, 62, t, 3.0, 0.7, 'sine', 31);
     const s = this.noiseSrc(this.brownBuf), f = this.filt('lowpass', 180), g = C.createGain();
@@ -264,6 +278,7 @@ export class SpatialAudioEngine {
     [1244, 1318].forEach((fr) => { const o = C.createOscillator(), gg = C.createGain(); o.frequency.value = fr; gg.gain.setValueAtTime(0.0001, t); gg.gain.exponentialRampToValueAtTime(0.03, t + 1.2); gg.gain.exponentialRampToValueAtTime(0.0001, t + 3.5); o.connect(gg).connect(out); o.start(t); o.stop(t + 3.6); });
   }
   whisperSwell(pos) {
+    if (!this.ctx) return;
     const C = this.ctx, t = C.currentTime, out = this.spatial(pos, { ref: 2, wet: 2 });
     const s = this.noiseSrc(this.noiseBuf), f = this.filt('bandpass', 900, 6), g = C.createGain();
     f.frequency.setValueAtTime(700, t); f.frequency.linearRampToValueAtTime(1500, t + 0.8); f.frequency.linearRampToValueAtTime(600, t + 1.8);

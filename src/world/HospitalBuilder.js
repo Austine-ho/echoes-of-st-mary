@@ -9,6 +9,7 @@ import { Door } from './InteractionManager.js';
 import * as P from './ProcProps.js';
 import * as Q from './ProcProps2.js';
 import BOUNDS from './modelBounds.json';
+import { SurfaceDetail } from './SurfaceDetail.js';
 
 const W = 48, D = 20;
 const SE = [42, 48, 14.5, 20], SW = [0, 6, 14.5, 20];
@@ -345,6 +346,7 @@ export class HospitalBuilder {
     k.wall(f, 'z', 42, 0, 8.5, { mat: wall, lower });
     k.wall(f, 'x', 8.5, 42, W, { mat: wall, lower, openings: [{ a: 45, w: 1 }] });
     const links = c.links || [];
+    (this.corr = this.corr || {})[f] = { south: c.south, north: c.north };
     const dividers = (list, z0, z1, sideKey) => {
       for (let i = 1; i < list.length; i++) {
         const x = list[i].x0; if (Math.abs(list[i - 1].x1 - x) > 0.01) continue;
@@ -1077,7 +1079,7 @@ export class HospitalBuilder {
       { x0: 24, x1: 32, door: 28, floor: 'floorTile', key: 'anes', metal: true },
       { x0: 32, x1: 42, door: 37, floor: 'floorTile', key: 'surgLounge' },
     ];
-    this.skeleton(f, { south: S, north: N, links: [{ x: 14, side: 'S', a: 4.25, w: 1.4, h: 2.3, noDoor: true }, { x: 18, side: 'S', a: 4.25, w: 1.4, h: 2.3, noDoor: true }, { x: 30, side: 'S', a: 4.25, w: 1.8, h: 2.3, noDoor: true }], hydrant: 31.5 });
+    this.skeleton(f, { wall: 'wallA', lower: 'tile', south: S, north: N, links: [{ x: 14, side: 'S', a: 4.25, w: 1.4, h: 2.3, noDoor: true }, { x: 18, side: 'S', a: 4.25, w: 1.4, h: 2.3, noDoor: true }, { x: 30, side: 'S', a: 4.25, w: 1.8, h: 2.3, noDoor: true }], hydrant: 31.5 });
     this.stairs(f, 'E', 'blocked', { lamp: 'flicker' });
     this.stairs(f, 'W', 'open', { lamp: 'flicker', junk: 'bags', graffiti: true });
     this.corridorLights(f, [3, 33, 39], [21, 27], 15);
@@ -1163,7 +1165,7 @@ export class HospitalBuilder {
       { x0: 22, x1: 30, door: 26, floor: 'floorLino', key: 'nicu', locked: true },
       { x0: 30, x1: 42, door: 36, floor: 'floorTile', key: 'mat4' },
     ];
-    this.skeleton(f, { south: S, north: N, hydrant: 33 });
+    this.skeleton(f, { wall: 'paper', lower: 'tile', south: S, north: N, hydrant: 33 });
     this.stairs(f, 'E', 'open', { lamp: 'on', junk: 'gurney', hand: true });
     this.stairs(f, 'W', 'blocked', { lamp: 'flicker' });
     this.corridorLights(f, [3, 27, 39], [15, 21], 33);
@@ -1233,7 +1235,7 @@ export class HospitalBuilder {
       { x0: 18, x1: 26, door: 22, floor: 'floorTile', key: 'meet5' },
       { x0: 26, x1: 42, door: 30, floor: 'floorTile', key: 'records5' },
     ];
-    this.skeleton(f, { south: S, north: N, links: [{ x: 24, side: 'S', a: 4.25, w: 1.4, h: 2.3, noDoor: true }], hydrant: 27.5 });
+    this.skeleton(f, { wall: 'paper', lower: 'wood', south: S, north: N, links: [{ x: 24, side: 'S', a: 4.25, w: 1.4, h: 2.3, noDoor: true }], hydrant: 27.5 });
     this.stairs(f, 'E', 'blocked', { lamp: 'flicker', hand: true });
     this.stairs(f, 'W', 'open', { lamp: 'flicker', junk: 'wheelchair', graffiti: true });
     this.corridorLights(f, [3, 15, 39], [27], 9);
@@ -1397,6 +1399,38 @@ export class HospitalBuilder {
     this.ctx.interact.add({ type: 'final', pos: new THREE.Vector3(30.8, f * FH + 0.65, 7.4), floor: f, label: '拿起紙條', icon: 'eye', size: 0.4, reach: 2.3, noOcclude: true });
   }
 
+  /** 天花板／牆面／地板的細節層 */
+  surfaces() {
+    const S = (this.sd = new SurfaceDetail(this));
+    const SIGNS = { 2: '病房　護理站 →', 3: '手術室　恢復室 →', 4: '加護病房　嬰兒室 →', 5: '餐廳　員工休息室 →', 6: '精神科　院長室 →' };
+    for (let f = 2; f <= 6; f++) {
+      const c = this.corr[f]; if (!c) continue;
+      const rooms = [...c.south.map((rm) => [rm.x0, rm.x1, 0, 8.5]), ...c.north.map((rm) => [rm.x0, rm.x1, 11.5, D]), [0, 42, 8.5, 11.5], [42, W, 0, 8.5], [42, W, 8.5, 14.5], [0, 6, 11.5, 14.5]];
+      S.ceiling(f, rooms, { clusters: f === 6 ? 10 : 7 });
+      const gaps = (list) => list.filter((rm) => rm.door != null).flatMap((rm) => [[rm.door, rm.dw ?? 1], ...(rm.door2 != null ? [[rm.door2, 1]] : [])]);
+      S.corridorWalls(f, [
+        { z: 8.5, side: 1, x0: 0.1, x1: 41.9, gaps: gaps(c.south) },
+        { z: 11.5, side: -1, x0: 0.1, x1: 41.9, gaps: [...gaps(c.north), [3, 3.4]] },
+      ]);
+      S.floorEdges(f, [{ z: 8.5, side: 1, x0: 0, x1: 42 }, { z: 11.5, side: -1, x0: 0, x1: 42 }]);
+      S.hangingSign(f, 13, 10, SIGNS[f], Math.PI / 2);
+      S.hangingSign(f, 35, 10, SIGNS[f], -Math.PI / 2);
+    }
+    // 1F：大廳、急診走廊、藥局、留觀區、行政室
+    S.ceiling(1, [[0, 32, 0, 12], [6, 42, 12, 15], [6, 14, 15, D], [14, 42, 15, D], [32, 42, 0, 12]], { clusters: 9, singles: 18 });
+    S.corridorWalls(1, [
+      { z: 12, side: 1, x0: 6.1, x1: 41.9, gaps: [[15.5, 2.6]] },
+      { z: 15, side: -1, x0: 6.1, x1: 41.9, gaps: [[10, 1], [22, 3.2], [34, 3.2]] },
+    ]);
+    S.floorEdges(1, [{ z: 12, side: 1, x0: 6, x1: 42 }, { z: 15, side: -1, x0: 6, x1: 42 }]);
+    S.hangingSign(1, 24, 13.5, '急診　EMERGENCY →', Math.PI / 2);
+    // B1：水泥天花板不掉板，只有滲水與鐘乳狀水漬
+    const r = rng(4242);
+    for (let n = 0; n < 40; n++) this.ctx.decals.add([DECAL.leak, DECAL.mold, DECAL.stain][n % 3], 0, new THREE.Vector3(18.5 + r() * 23, CEIL, 0.5 + r() * 19), 'y-', 1 + r() * 3, 1 + r() * 3, r() * 6);
+    S.floorEdges(0, [{ z: 8.5, side: 1, x0: 0, x1: 18 }, { z: 11.5, side: -1, x0: 0, x1: 18 }]);
+    S.build();
+  }
+
   /** 刪掉懸空的貼花：牆面貼花背後要有牆、地面貼花底下要有地板（避免門洞、樓梯洞上的漂浮塗鴉） */
   validateDecals() {
     const world = this.ctx.world, CELL = 4;
@@ -1414,6 +1448,7 @@ export class HospitalBuilder {
       const keep = [];
       for (const d of list) {
         let ok = true;
+        if (d.normal === 'y-') { keep.push(d); continue; }
         if (d.normal === 'y+') {
           for (const [ox, oz] of [[0, 0], [0.4, 0.4], [-0.4, 0.4], [0.4, -0.4], [-0.4, -0.4]]) {
             const x = d.p.x + ox * d.w, z = d.p.z + oz * d.h;
@@ -1444,6 +1479,7 @@ export class HospitalBuilder {
   build() {
     this.slabs();
     this.floorB1(); this.floor1(); this.floor2(); this.floor3(); this.floor4(); this.floor5(); this.floor6(); this.roof();
+    this.surfaces();
     this.validateDecals();
     const meshes = this.kit.finalize(this.ctx.kitMats, this.ctx.groups);
     this.ctx.decals.build(this.ctx.groups);

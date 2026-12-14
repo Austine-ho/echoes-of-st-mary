@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js';
 
 const BASE = import.meta.env.BASE_URL;
 
@@ -18,10 +19,24 @@ export class Assets {
     this.materials = {};
     this.models = {};
     this.maxAniso = renderer.capabilities.getMaxAnisotropy();
+    // KTX2（UASTC）貼圖：顯示記憶體約為 JPG 的 1/4，但下載量約 3 倍；目前只在網址加 ?ktx2 時於手機畫質啟用（測試用）
+    this.useKtx2 = quality.tex === '1k' && new URLSearchParams(location.search).has('ktx2');
+    if (this.useKtx2) this.ktx2 = new KTX2Loader(this.manager).setTranscoderPath(BASE + 'basis/').detectSupport(renderer);
+  }
+
+  /** KTX2 貼圖：先回傳空的壓縮貼圖（版本 0 不會上傳），載入後填入資料，材質的 shader 不必重編 */
+  ktx(path) {
+    const t = new THREE.CompressedTexture([], 0, 0);
+    this.ktx2.load(BASE + path, (k) => {
+      t.mipmaps = k.mipmaps; t.image = k.image; t.format = k.format; t.type = k.type;
+      t.minFilter = k.minFilter; t.magFilter = k.magFilter; t.generateMipmaps = false;
+      t.colorSpace = k.colorSpace; t.flipY = false; t.needsUpdate = true;
+    }, undefined, (e) => console.warn('ktx2 failed', path, e));
+    return t;
   }
 
   tex(path, srgb) {
-    const t = this.texLoader.load(BASE + path);
+    const t = this.useKtx2 && path.startsWith('textures/') ? this.ktx(path.replace(/\.jpg$/, '.ktx2')) : this.texLoader.load(BASE + path);
     t.wrapS = t.wrapT = THREE.RepeatWrapping;
     t.anisotropy = Math.min(8, this.maxAniso);
     if (srgb) t.colorSpace = THREE.SRGBColorSpace;

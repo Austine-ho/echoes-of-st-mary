@@ -119,6 +119,8 @@ class Game {
     this.hud.ready();
     $('start').onclick = () => this.start();
     window.__game = this;
+    // 把這次載入用到的素材交給離線快取保存（第一次開啟時 SW 尚未接手）
+    if (import.meta.env.PROD && 'serviceWorker' in navigator) navigator.serviceWorker.ready.then((r) => r.active?.postMessage({ cache: performance.getEntriesByType('resource').map((e) => e.name) })).catch(() => {});
     if (import.meta.env.DEV) window.__exportFloor = (f) => this.exportFloorForBake(f);
   }
 
@@ -496,6 +498,8 @@ class Game {
 }
 
 const game = new Game();
+// 離線快取（只在正式版）：第二次開始幾乎不用重新下載素材
+if (import.meta.env.PROD && 'serviceWorker' in navigator) addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch((e) => console.warn('sw', e)));
 const clock = new THREE.Clock();
 let t = 0;
 function loop() {

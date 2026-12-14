@@ -19,9 +19,13 @@ export class Assets {
     this.materials = {};
     this.models = {};
     this.maxAniso = renderer.capabilities.getMaxAnisotropy();
-    // KTX2（UASTC）貼圖：顯示記憶體約為 JPG 的 1/4，但下載量約 3 倍；目前只在網址加 ?ktx2 時於手機畫質啟用（測試用）
-    this.useKtx2 = quality.tex === '1k' && new URLSearchParams(location.search).has('ktx2');
-    if (this.useKtx2) this.ktx2 = new KTX2Loader(this.manager).setTranscoderPath(BASE + 'basis/').detectSupport(renderer);
+    // 手機畫質改用 GPU 壓縮貼圖（KTX2）：顯示記憶體約為 JPG/WebP 的 1/4～1/6，手機較不會發燙、卡頓或閃退。
+    // 下載量較大，但有離線快取，只有第一次要下載。?jpg 可改回原本的 JPG/WebP 比較。
+    this.useKtx2 = quality.tex === '1k' && !new URLSearchParams(location.search).has('jpg');
+    if (this.useKtx2) {
+      this.ktx2 = new KTX2Loader(this.manager).setTranscoderPath(BASE + 'basis/').detectSupport(renderer);
+      this.gltf.setKTX2Loader(this.ktx2);
+    }
   }
 
   /** KTX2 貼圖：先回傳空的壓縮貼圖（版本 0 不會上傳），載入後填入資料，材質的 shader 不必重編 */
@@ -69,9 +73,9 @@ export class Assets {
     return m;
   }
 
-  model(name) {
+  model(name, dir = this.useKtx2 ? 'props_m' : 'props') {
     return new Promise((res) => {
-      this.gltf.load(BASE + `props/${name}.glb`, (g) => {
+      this.gltf.load(BASE + `${dir}/${name}.glb`, (g) => {
         g.scene.traverse((o) => {
           if (o.isMesh) {
             o.castShadow = true; o.receiveShadow = true;
@@ -80,7 +84,11 @@ export class Assets {
         });
         this.models[name] = g.scene;
         res(g.scene);
-      }, undefined, () => { console.warn('model failed', name); res(null); });
+      }, undefined, () => {
+        // 手機版模型讀不到就退回原版
+        if (dir !== 'props') return this.model(name, 'props').then(res);
+        console.warn('model failed', name); res(null);
+      });
     });
   }
 

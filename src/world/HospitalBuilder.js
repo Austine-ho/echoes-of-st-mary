@@ -390,7 +390,7 @@ export class HospitalBuilder {
     k.wall(f, 'z', 42, 0, 8.5, { mat: wall, lower });
     k.wall(f, 'x', 8.5, 42, W, { mat: wall, lower, openings: [{ a: 45, w: 1 }] });
     const links = c.links || [];
-    (this.corr = this.corr || {})[f] = { south: c.south, north: c.north };
+    (this.corr = this.corr || {})[f] = { south: c.south, north: c.north, links };
     const dividers = (list, z0, z1, sideKey) => {
       for (let i = 1; i < list.length; i++) {
         const x = list[i].x0; if (Math.abs(list[i - 1].x1 - x) > 0.01) continue;
@@ -439,24 +439,34 @@ export class HospitalBuilder {
 
   /** 公共衛浴（東南角 x∈[42,48]×z∈[0,8.5]） */
   bathroom(f, seed = 1) {
+    // 配置：門在北牆 x=45；西牆一排洗手台＋鏡子；東牆一排 4 間隔間（門朝西）；入口有一道遮擋牆
     const k = this.kit, r = rng(seed);
     k.overlay(f, 'floorBath', 42.1, 47.9, 0.1, 8.4, { uv: 1.2 });
-    for (const [ax, at, a0, a1] of [['x', 0.25, 42.1, 47.9], ['z', 42.25, 0.1, 8.4], ['z', 47.75, 0.1, 8.4]]) {
-      if (ax === 'x') this.kb(f, 'tile', a0, a1, 0, 2.0, at - 0.06, at + 0.06, { solid: false, uv: 1.2 });
-      else this.kb(f, 'tile', at - 0.06, at + 0.06, 0, 2.0, a0, a1, { solid: false, uv: 1.2 });
-    }
+    for (const [ax, at, a0, a1] of [['x', 0.25, 42.1, 47.9], ['z', 42.25, 0.1, 8.4], ['z', 47.75, 0.1, 8.4], ['x', 8.25, 42.1, 47.9]]) this.cladTile(f, ax, at, a0, a1, 2.0);
+    // 洗手台（靠西牆、面向東）
     for (let i = 0; i < 3; i++) {
-      const x = 43.3 + i * 1.6;
-      this.put(f, Q.sink(this.X, this.ctx.B), x, 0.32, 0, [0.6, 0.45, 0.9]);
-      const mir = new THREE.Mesh(new THREE.PlaneGeometry(0.6, 0.8), this.ctx.mirrorMat); this.add(f, mir, x, 1.55, 0.33);
-      this.decalWall(DECAL.crack, f, 'x', 0.23, 1, x, 1.55, 0.6, 0.7, r() * 6);
+      const z = 1.6 + i * 1.5;
+      this.put(f, Q.sink(this.X, this.ctx.B), 42.32, z, Math.PI / 2, [0.6, 0.45, 0.9]);
+      const mir = new THREE.Mesh(new THREE.PlaneGeometry(0.6, 0.8), this.ctx.mirrorMat); this.add(f, mir, 42.33, 1.55, z, Math.PI / 2);
+      this.decalWall(DECAL.crack, f, 'z', 42.31, 1, z, 1.55, 0.6, 0.7, r() * 6);
     }
-    for (let i = 0; i < 3; i++) this.put(f, Q.toiletStall(this.X, this.ctx.B, this.ctx.M, 0.3 + r() * 1.0), 43.0 + i * 1.02, 7.6, Math.PI);
-    for (let i = 0; i < 4; i++) this.solid(f, 42.5 + i * 1.02, 7.6, 0.06, 1.5, 2.0);
-    this.prop('plastic_broom', f, 47.5, 4, -Math.PI / 2, { collide: false });
-    this.prop('bleach_bottle', f, 47.6, 3.3, 0.3);
+    // 隔間（靠東牆、門朝西；背板貼東牆）
+    const n = 4, sp = 1.04, zs = 0.85;
+    for (let i = 0; i < n; i++) {
+      const z = zs + i * sp, st = Q.toiletStall(this.X, this.ctx.B, this.ctx.M, i === 2 ? 0 : 0.25 + r() * 1.1);
+      this.put(f, st, 47.0, z, -Math.PI / 2);
+    }
+    // 隔板碰撞（n+1 片）與隔間門前的立柱
+    for (let i = 0; i <= n; i++) this.solid(f, 47.0, zs - sp / 2 + i * sp, 1.5, 0.08, 2.0);
+    for (let i = 0; i < n; i++) this.solid(f, 46.25, zs + i * sp + 0.37, 0.06, 0.26, 2.0);
+    // 入口遮擋牆（從門口看不到隔間，要繞進來）
+    this.kb(f, 'tile', 45.9, 47.9, 0, 2.1, 6.35, 6.47, { uv: 1.2 });
+    this.prop('plastic_broom', f, 42.6, 7.7, Math.PI / 2, { collide: false });
+    this.prop('bleach_bottle', f, 43.1, 8.0, 0.3);
+    this.prop('trashbag', f, 47.3, 7.4, r() * 6);
+    this.decalFloor(DECAL.puddle, f, 46.2, 2.6, 1.6, 2.2, r());
     this.scatterRoomDecals(f, 42, W, 0, 8.5, 1.4, false);
-    this.papers(f, 43, 47, 2, 5, 6);
+    this.papers(f, 43, 45.5, 1, 7, 6);
   }
 
   // ======================= 房間佈景 =======================
@@ -645,13 +655,36 @@ export class HospitalBuilder {
   }
 
   /** 手術室：手術台、無影燈、麻醉機、器械車、櫃子、血跡 */
+  /** 牆面上的開口（門、連通門、外窗）→ 回傳貼磚要留空的區段 [[a0,a1],...]，避免貼磚把門洞蓋成「看得到卻穿得過」的假牆 */
+  wallSegs(f, axis, at, a0, a1) {
+    const gaps = [], c = this.corr?.[f], near = (v) => Math.abs(v - at) < 0.45;
+    if (c && axis === 'x') for (const [list, z] of [[c.south, 8.5], [c.north, 11.5]]) if (near(z)) for (const rm of list) {
+      if (rm.door != null) gaps.push([rm.door, rm.dw ?? 1]); if (rm.door2 != null) gaps.push([rm.door2, 1]);
+    }
+    if (c && axis === 'x' && near(8.5)) gaps.push([45, 1]); // 東南角廁所門
+    if (c && axis === 'z') for (const l of c.links || []) if (near(l.x)) gaps.push([l.a, l.w ?? 1]);
+    for (const o of this.extOpen || []) if (o.f === f && ((axis === 'x' && ((o.face === 'S' && near(0)) || (o.face === 'N' && near(D)))) || (axis === 'z' && ((o.face === 'W' && near(0)) || (o.face === 'E' && near(W)))))) gaps.push([o.a, o.w]);
+    const segs = []; let s = a0;
+    for (const [a, w] of gaps.filter(([a, w]) => a + w / 2 > a0 && a - w / 2 < a1).sort((p, q) => p[0] - q[0])) {
+      const g0 = a - w / 2 - 0.04, g1 = a + w / 2 + 0.04;
+      if (g0 > s + 0.05) segs.push([s, g0]); s = Math.max(s, g1);
+    }
+    if (s < a1 - 0.05) segs.push([s, a1]);
+    return segs;
+  }
+
+  /** 室內貼磚牆（避開門窗） */
+  cladTile(f, ax, at, a0, a1, h) {
+    for (const [b0, b1] of this.wallSegs(f, ax, at, a0, a1)) {
+      if (ax === 'x') this.kb(f, 'tile', b0, b1, 0, h, at - 0.06, at + 0.06, { solid: false, uv: 1.2 });
+      else this.kb(f, 'tile', at - 0.06, at + 0.06, 0, h, b0, b1, { solid: false, uv: 1.2 });
+    }
+  }
+
   operatingRoom(f, x0, x1, z0, z1, seed = 1, o = {}) {
     const r = rng(seed * 29 + f), B = this.ctx.B, X = this.X;
     const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
-    for (const [ax, at, a0, a1] of [['x', z0 + 0.25, x0 + 0.1, x1 - 0.1], ['x', z1 - 0.25, x0 + 0.1, x1 - 0.1], ['z', x0 + 0.25, z0 + 0.1, z1 - 0.1], ['z', x1 - 0.25, z0 + 0.1, z1 - 0.1]]) {
-      if (ax === 'x') this.kb(f, 'tile', a0, a1, 0, 2.6, at - 0.06, at + 0.06, { solid: false, uv: 1.2 });
-      else this.kb(f, 'tile', at - 0.06, at + 0.06, 0, 2.6, a0, a1, { solid: false, uv: 1.2 });
-    }
+    for (const [ax, at, a0, a1] of [['x', z0 + 0.25, x0 + 0.1, x1 - 0.1], ['x', z1 - 0.25, x0 + 0.1, x1 - 0.1], ['z', x0 + 0.25, z0 + 0.1, z1 - 0.1], ['z', x1 - 0.25, z0 + 0.1, z1 - 0.1]]) this.cladTile(f, ax, at, a0, a1, 2.6);
     const table = P.operatingTable(B, this.ctx.kM); this.add(f, table, cx, 0, cz, Math.PI / 2);
     this.solid(f, cx, cz, 2.0, 0.7, 1.0);
     const lamp = P.surgicalLamp(B); this.add(f, lamp, cx - 0.6, CEIL, cz, 0, false);
@@ -662,7 +695,7 @@ export class HospitalBuilder {
     this.prop('vintage_cabinet_01', f, x0 + 1.4, z0 + 0.6, 0);
     this.prop('drawer_cabinet', f, x1 - 1.0, z0 + 0.6, 0);
     this.add(f, P.ivStand(B), cx - 0.8, 0, cz + 1.3);
-    this.add(f, Q.xrayViewer(X, B, o.lit), x1 - 0.32, 0, cz, -Math.PI / 2);
+    this.add(f, Q.xrayViewer(X, B, o.lit), x1 - 0.32, 0, cz + 2.4, -Math.PI / 2); // 避開連通門（門在 cz）
     this.decalFloor(DECAL.blood, f, cx + 0.8, cz + 0.8, 1.4, 1.0, r() * 6);
     this.decalFloor(DECAL.stain, f, cx - 0.6, cz - 0.4, 1.8, 1.8, r() * 6);
     this.papers(f, x0 + 0.8, x1 - 0.8, z0 + 0.8, z1 - 0.8, 6);
@@ -731,7 +764,10 @@ export class HospitalBuilder {
     const f = 0, k = this.kit, B = this.ctx.B, X = this.X, r = rng(808);
     // 外牆（地下室無窗；南側車道出口鐵捲門）
     this.exterior(f, [{ a: 36, w: 3.2, sill: 0, h: 2.6, noFrame: true }], [], [], [], { mat: 'conc', lower: 'wallB' });
-    this.prop('rollershutter_door', f, 34.5, 0.05, 0, { scale: 1.0, collide: false, cull: false });
+    // 整片鏽死的鐵捲門把車道口封住（地下室看不到外面）
+    this.kb(f, 'shutter', 34.3, 37.7, 0, 2.62, -0.2, -0.1, { solid: false, uv: 1.6, grime: false });
+    this.kb(f, 'rustyK', 34.2, 37.8, 2.5, 2.75, -0.3, 0.02, { solid: false, uv: 1 });
+    this.kb(f, 'rustyK', 34.3, 37.7, 0, 0.08, -0.22, -0.08, { solid: false, uv: 1 });
     this.solid(f, 36, -0.05, 3.4, 0.4, 2.8);
     this.info(f, 36, 1.2, 0.6, '車道鐵捲門鏽死了', 'shutterStuck');
     // 內牆

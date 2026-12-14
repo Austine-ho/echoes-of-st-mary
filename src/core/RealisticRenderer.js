@@ -72,7 +72,7 @@ export class RealisticRenderer {
     this.tone = new ToneMappingEffect({ mode: ToneMappingMode.ACES_FILMIC });
     this.vignette = new VignetteEffect({ offset: 0.16, darkness: 0.92 });
     this.noise = new NoiseEffect({ blendFunction: BlendFunction.OVERLAY, premultiply: false });
-    this.noise.blendMode.opacity.value = 0.32;
+    this.noise.blendMode.opacity.value = 0.13;
     c.addPass(new EffectPass(camera, ...effects, this.bloom, this.chroma));
     c.addPass(new EffectPass(camera, this.tone, new GradeEffect(), new SMAAEffect(), this.vignette, this.noise));
   }

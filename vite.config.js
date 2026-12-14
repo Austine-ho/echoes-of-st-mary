@@ -8,7 +8,7 @@ const bakeSave = {
   configureServer(server) {
     server.middlewares.use('/__bake_save', (req, res) => {
       const name = new URL(req.url, 'http://x').searchParams.get('name') || '';
-      if (!/^L\d\/(in\.glb|mats\.json|lights\.json)$/.test(name)) { res.statusCode = 400; return res.end('bad name'); }
+      if (!/^L\d[a-z]?\/(in\.glb|mats\.json|lights\.json)$/.test(name)) { res.statusCode = 400; return res.end('bad name'); }
       const out = path.resolve(__dirname, '../qa/bake', name);
       fs.mkdirSync(path.dirname(out), { recursive: true });
       const chunks = [];

@@ -7,9 +7,12 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 const MAX_VERTS = 4000;
 
+// seen 記錄每個物件被走到的最淺深度：先從很深的路徑碰到、後來又從淺的路徑碰到時要重走一次，
+// 否則深處被截斷的子物件（例如互動清單裡的鑰匙網格）會漏掉保護，被合併後就藏不起來
 function collectRefs(v, set, seen, depth = 0) {
-  if (!v || typeof v !== 'object' || seen.has(v) || depth > 6) return;
-  seen.add(v);
+  if (!v || typeof v !== 'object' || depth > 6) return;
+  const d0 = seen.get(v); if (d0 !== undefined && d0 <= depth) return;
+  seen.set(v, depth);
   if (v.isObject3D) { set.add(v); return; }
   if (v.isMaterial || v.isTexture || v.isBufferGeometry || v.isVector3 || v.isColor || ArrayBuffer.isView(v)) return;
   for (const x of Array.isArray(v) ? v : Object.values(v)) collectRefs(x, set, seen, depth + 1);
@@ -44,7 +47,7 @@ const cellOf = (c) => `${Math.floor((c.x - 6.5) / 5.84)}:${Math.floor(c.z / 5.5)
 /** groups：各樓層 Group；protect：會被程式動到的東西（anchors、doors、互動清單），連同其子物件都不合併 */
 export function batchStatic(groups, protect, opt = {}) {
   const keep = new Set();
-  collectRefs(protect, keep, new WeakSet());
+  collectRefs(protect, keep, new WeakMap());
   // 樓層 Group 或場景本身若被引用（例如 anchors 存了 group），不能把整層都當成受保護
   for (const o of [...keep]) if (o.isScene || groups.includes(o) || groups.some((g) => o.children.includes(g))) keep.delete(o);
   const deep = new Set();

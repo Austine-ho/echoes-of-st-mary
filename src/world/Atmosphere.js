@@ -109,7 +109,7 @@ export class Atmosphere {
     if (this.assignT <= 0) {
       this.assignT = 0.5;
       const spots = this.anchors.lights.filter((s) => s.floor === floor).sort((a, b) => a.pos.distanceToSquared(camPos) - b.pos.distanceToSquared(camPos)).slice(0, 3);
-      this.pool.forEach((l, i) => { const s = spots[i] || null; l.userData.spot = s; if (s) { l.position.copy(s.pos); l.color.copy(s.color); l.distance = s.dist; } else l.intensity = 0; });
+      this.pool.forEach((l, i) => { const s = spots[i] || null; if (s !== l.userData.spot) l.intensity = 0; l.userData.spot = s; if (s) { l.position.copy(s.pos); l.color.copy(s.color); l.distance = s.dist; } else l.intensity = 0; });
     }
     for (const l of this.pool) {
       const s = l.userData.spot; if (!s) continue;
@@ -129,7 +129,9 @@ export class Atmosphere {
       } else if (s.mode === 'monitor') k = 0.6 + 0.4 * Math.sin(t * 3.1) * Math.sin(t * 0.7) + (Math.random() < 0.03 ? -0.6 : 0);
       else if (s.mode === 'on') k = 1;
       else k = s.level ?? 0;
-      l.intensity = s.intensity * Math.max(0, k);
+      // 常亮的燈：換分配時淡入，不會因為光源池重新分配而一跳一跳
+      if (s.mode === 'on') l.intensity += (s.intensity - l.intensity) * Math.min(1, dt * 3);
+      else l.intensity = s.intensity * Math.max(0, k);
       s.current = k;
     }
   }

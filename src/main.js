@@ -445,7 +445,7 @@ class Game {
     if (e === 'shutterStuck') this.hud.subtitle('鏽死了。', 1.8);
     
     if (e === 'crawledB1' && !this.flags.crawledB1) { this.flags.crawledB1 = true; this.hud.objective(OBJECTIVES.garbage); }
-    if (e === 'key') { this.hud.subtitle('頂樓的鑰匙。', 2); this.hud.objective(OBJECTIVES.gotKey); this.audio.click(); }
+    if (e === 'key') { this.hud.subtitle('拿到頂樓的鑰匙了。', 3); this.hud.objective(OBJECTIVES.gotKey); this.audio.click(); }
     if (e === 'roof') { this.hud.objective(OBJECTIVES.roof); this.hud.subtitle('……風。', 2); }
   }
 

@@ -1613,12 +1613,12 @@ export class HospitalBuilder {
     k.overlay(f, 'roof', 42.1, W - 0.1, 12.1, 14.45, { uv: 3 });
     const roofDoor = this.door('roofDoor', { floor: f, axis: 'z', at: 42, a: 13.25, into: -1, locked: true, metal: true, glass: false });
     roofDoor.needsKey = true;
-    this.lightSpot(f, 45, 2.4, 13.2, 0xffc890, 0.8, 'flicker', 5);
+    this.lightSpot(f, 45, 2.4, 13.2, 0xffc890, 0.8, 'on', 5);
     const tower = P.waterTower(this.ctx.kM, B); this.add(f, tower, 34, 0, 7, 0, false);
     this.solid(f, 34, 7, 3, 3, 6);
     this.prop('modular_airduct_rectangular_01', f, 37, 3, 0, { y: 0.6, scale: 0.8, cull: false });
-    this.prop('metal_trash_can', f, 35, 18.6, Math.PI);
-    this.prop('utility_box_01', f, 30, 18.8, Math.PI, { scale: 1.4 }); this.prop('portable_generator', f, 32.5, 18.6, 0.3);
+    this.prop('metal_trash_can', f, 41.2, 9.6, -Math.PI / 2);
+    this.prop('utility_box_01', f, 40.8, 6.4, -Math.PI / 2, { scale: 1.4 }); this.prop('portable_generator', f, 38.6, 6.6, 0.3);
     for (let i = 0; i < 12; i++) this.decalFloor(i % 3 ? DECAL.puddle : DECAL.stain, f, 29 + this.r() * 12, 1 + this.r() * 18, 1 + this.r() * 3, 1 + this.r() * 3, this.r() * 6);
     this.anchors.waters.push({ floor: f, x0: 20, x1: 30, z0: 8, z1: 14, roof: true });
     // 結局：水塔下的輪椅
@@ -1629,99 +1629,306 @@ export class HospitalBuilder {
     this.ctx.interact.add({ type: 'final', pos: new THREE.Vector3(30.8, f * FH + 0.65, 7.4), floor: f, label: '拿起紙條', icon: 'eye', size: 0.4, reach: 2.3, noOcclude: true });    this.roofGarden(f);
   }
 
-  /** 頂樓空中花園（荒廢）：步道、花台、乾掉的噴水池、藤架、長椅、晾床單的曬衣繩、枯樹 */
+  /**
+   * 頂樓空中花園（荒廢）：走出樓梯間 → 入口拱門與病童畫作告示板 → 溫室 → 兒童遊戲區 → 祈願樹與噴水池
+   * → 藤架休憩區 → 步道盡頭的小祭壇；南側觀景台與望遠鏡；南側女兒牆上的醫院大招牌（背面）。結局仍在水塔下。
+   */
   roofGarden(f) {
-    const A = this.ctx.assets, B = this.ctx.B, r = rng(707), kM = this.ctx.kM;
+    const A = this.ctx.assets, B = this.ctx.B, X = this.X, r = rng(707), kM = this.ctx.kM, M = this.ctx.M, y0 = f * FH;
     const mud = A.pbr('brown_mud_leaves_01', { key: 'xMud' }), grass = A.pbr('withered_grass', { key: 'xGrass' }), paving = A.pbr('grass_concrete_pavement', { key: 'xPaving' });
+    const red = new THREE.MeshStandardMaterial({ color: 0x6e1612, roughness: 0.8 });
+    const warm = new THREE.MeshBasicMaterial({ color: 0xffc27a });
+    const mesh = (geo, mat, x, y, z, ry = 0, shadow = true) => { const m = new THREE.Mesh(geo, mat); m.castShadow = shadow; m.receiveShadow = true; this.add(f, m, x, y, z, ry, false); return m; };
     const plane = (mat, x0, x1, z0, z1, y, rep = 2) => {
       const g = new THREE.PlaneGeometry(x1 - x0, z1 - z0).rotateX(-Math.PI / 2); const uv = g.attributes.uv;
       for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * (x1 - x0) / rep, uv.getY(i) * (z1 - z0) / rep);
-      const m = new THREE.Mesh(g, mat); m.receiveShadow = true; this.add(f, m, (x0 + x1) / 2, y, (z0 + z1) / 2, 0, false); return m;
+      return mesh(g, mat, (x0 + x1) / 2, y, (z0 + z1) / 2, 0, false);
     };
-    // 草皮（枯草）與步道
+    const plants = ['shrub_03', 'shrub_04', 'weed_plant_02', 'nettle_plant', 'dry_branches_medium_01'];
+    const plant = (x, z, y = 0, sc = 1) => this.prop(plants[Math.floor(r() * plants.length)], f, x, z, r() * 6, { y, scale: sc * (0.8 + r() * 0.6), collide: false });
+    const pot = (x, z, tip = false) => {
+      const m = mesh(new THREE.CylinderGeometry(0.22, 0.16, 0.36, 14), kM.conc, x, 0.18, z, r() * 6);
+      if (tip) m.rotation.z = Math.PI / 2; else plant(x, z, 0.34, 0.6);
+    };
+    // ---------- 地面：枯草、十字步道 ----------
     plane(grass, 0.2, 30, 0.2, 19.8, 0.012, 3);
     plane(paving, 4, 41.9, 12.3, 14.2, 0.02, 2.5);
-    plane(paving, 15.1, 16.9, 1.2, 12.3, 0.02, 2.5);
-    plane(paving, 15.1, 16.9, 14.2, 18.8, 0.02, 2.5);
-    // 花台（矮水泥牆＋泥土＋植物）
-    const plants = ['shrub_03', 'shrub_04', 'weed_plant_02', 'nettle_plant', 'dry_branches_medium_01'];
+    plane(paving, 15.1, 16.9, 5.0, 12.3, 0.02, 2.5);
+    plane(paving, 15.1, 16.9, 14.2, 15.6, 0.02, 2.5);
+    // ---------- 花台 ----------
     const bed = (x0, x1, z0, z1) => {
       const h = 0.48, t = 0.14;
       this.kb(f, 'conc', x0, x1, 0, h, z0, z0 + t, { uv: 1.5 }); this.kb(f, 'conc', x0, x1, 0, h, z1 - t, z1, { uv: 1.5 });
       this.kb(f, 'conc', x0, x0 + t, 0, h, z0 + t, z1 - t, { uv: 1.5 }); this.kb(f, 'conc', x1 - t, x1, 0, h, z0 + t, z1 - t, { uv: 1.5 });
       plane(mud, x0 + t, x1 - t, z0 + t, z1 - t, h - 0.06, 1.5);
       this.solid(f, (x0 + x1) / 2, (z0 + z1) / 2, x1 - x0 - 0.3, z1 - z0 - 0.3, h);
-      const n = Math.round((x1 - x0) * (z1 - z0) * 0.9);
-      for (let i = 0; i < n; i++) this.prop(plants[Math.floor(r() * plants.length)], f, x0 + 0.35 + r() * (x1 - x0 - 0.7), z0 + 0.35 + r() * (z1 - z0 - 0.7), r() * 6, { y: h - 0.06, scale: 0.8 + r() * 0.8, collide: false });
+      const n = Math.round((x1 - x0) * (z1 - z0) * 0.7);
+      for (let i = 0; i < n; i++) plant(x0 + 0.35 + r() * (x1 - x0 - 0.7), z0 + 0.35 + r() * (z1 - z0 - 0.7), h - 0.06);
     };
-    bed(2.5, 13.5, 16.6, 19.4); bed(18.5, 28.5, 16.6, 19.4); bed(2.5, 13.5, 0.6, 3.4); bed(18.5, 27.5, 0.6, 3.4);
-    // 乾掉的噴水池（圓形池壁、積著黑水、中央斷掉的噴嘴）
+    bed(2.5, 13.5, 16.6, 19.4); bed(18.5, 27.5, 0.6, 3.4);
+
+    // ---------- 1. 入口：生鏽的鐵拱門、病童畫作告示板 ----------
+    {
+      const x = 29.6;
+      for (const z of [12.0, 14.5]) this.kb(f, 'rustyK', x - 0.06, x + 0.06, 0, 2.5, z - 0.06, z + 0.06, { uv: 1 });
+      const arch = new THREE.Mesh(new THREE.TorusGeometry(1.25, 0.05, 8, 24, Math.PI), M.rusty); arch.rotation.y = Math.PI / 2; arch.castShadow = true; this.add(f, arch, x, 2.5, 13.25, 0, false);
+      // 告示板：貼滿褪色的病童蠟筆畫
+      this.kb(f, 'wood', 33.2, 33.32, 0, 1.0, 11.7, 11.82, { uv: 1 }); this.kb(f, 'wood', 35.6, 35.72, 0, 1.0, 11.7, 11.82, { uv: 1 });
+      this.kb(f, 'wood', 33.1, 35.82, 1.0, 2.1, 11.7, 11.8, { uv: 1 });
+      const cv = document.createElement('canvas'); cv.width = 512; cv.height = 256; const g = cv.getContext('2d');
+      g.fillStyle = '#5a4a38'; g.fillRect(0, 0, 512, 256);
+      for (let i = 0; i < 7; i++) {
+        const px = 20 + (i % 4) * 122 + r() * 10, py = 14 + Math.floor(i / 4) * 120 + r() * 8;
+        g.save(); g.translate(px + 50, py + 50); g.rotate((r() - 0.5) * 0.2); g.fillStyle = '#d8d0bc'; g.fillRect(-50, -50, 100, 100);
+        g.lineWidth = 4; g.lineCap = 'round';
+        const col = ['#b8483a', '#4a6ab0', '#e0b040', '#3a8a4a', '#222'];
+        g.strokeStyle = col[i % 5]; g.beginPath(); g.arc(-10, -5, 16, 0, Math.PI * 2); g.stroke(); // 頭
+        g.beginPath(); g.moveTo(-10, 11); g.lineTo(-10, 34); g.moveTo(-26, 20); g.lineTo(6, 20); g.stroke(); // 身體
+        g.strokeStyle = '#e0b040'; g.beginPath(); g.arc(30, -30, 10, 0, Math.PI * 2); g.stroke(); // 太陽
+        if (i === 5) { g.strokeStyle = '#111'; g.lineWidth = 6; g.beginPath(); g.moveTo(14, -30); g.lineTo(18, 40); g.stroke(); g.fillStyle = '#eee'; g.fillRect(10, -40, 14, 30); } // 一張畫著白衣人
+        g.restore();
+      }
+      const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
+      const board = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 1.0), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.95 })); board.rotation.y = Math.PI; this.add(f, board, 34.46, 1.55, 11.69, 0, false);
+      this.solid(f, 34.46, 11.76, 2.7, 0.2, 2.1);
+    }
+
+    // ---------- 2. 玻璃溫室（破掉一半的玻璃、枯死的盆栽、搖椅） ----------
+    {
+      const x0 = 30.6, x1 = 40.4, z0 = 15.6, z1 = 19.6, H = 2.3, door = 35.5;
+      for (let x = x0; x <= x1 + 0.01; x += 1.96) for (const z of [z0, z1]) this.kb(f, 'rustyK', x - 0.04, x + 0.04, 0, H, z - 0.04, z + 0.04, { uv: 1 });
+      for (let z = z0 + 2; z < z1; z += 2) for (const x of [x0, x1]) this.kb(f, 'rustyK', x - 0.04, x + 0.04, 0, H, z - 0.04, z + 0.04, { uv: 1 });
+      for (const z of [z0, z1]) this.kb(f, 'rustyK', x0, x1, H, H + 0.06, z - 0.04, z + 0.04, { solid: false, uv: 1 });
+      for (const x of [x0, x1]) this.kb(f, 'rustyK', x - 0.04, x + 0.04, H, H + 0.06, z0, z1, { solid: false, uv: 1 });
+      this.kb(f, 'rustyK', x0, x1, H + 0.75, H + 0.8, (z0 + z1) / 2 - 0.04, (z0 + z1) / 2 + 0.04, { solid: false, uv: 1 }); // 屋脊
+      const pane = (w, h, x, y, z, ry, rx = 0) => { if (r() < 0.35) return; const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), B.glass); m.rotation.set(rx, ry, 0, 'YXZ'); this.add(f, m, x, y, z, ry, false); m.rotation.set(rx, ry, 0, 'YXZ'); };
+      for (let x = x0 + 0.98; x < x1; x += 1.96) {
+        if (Math.abs(x - door) > 0.9) pane(1.9, H, x, H / 2, z0, 0);
+        pane(1.9, H, x, H / 2, z1, 0);
+        for (const [z, s] of [[z0 + 1.0, 1], [z1 - 1.0, -1]]) pane(1.9, 2.2, x, H + 0.38, z, 0, s * -1.15); // 斜屋頂
+      }
+      for (let z = z0 + 1; z < z1; z += 2) { pane(1.9, H, x0, H / 2, z, Math.PI / 2); pane(1.9, H, x1, H / 2, z, Math.PI / 2); }
+      // 牆的碰撞（門口留空）
+      this.solid(f, (x0 + door - 0.8) / 2, z0, door - 0.8 - x0, 0.1, H); this.solid(f, (door + 0.8 + x1) / 2, z0, x1 - door - 0.8, 0.1, H);
+      this.solid(f, (x0 + x1) / 2, z1, x1 - x0, 0.1, H); this.solid(f, x0, (z0 + z1) / 2, 0.1, z1 - z0, H); this.solid(f, x1, (z0 + z1) / 2, 0.1, z1 - z0, H);
+      // 碎玻璃
+      for (let i = 0; i < 6; i++) { const sh = new THREE.Mesh(new THREE.PlaneGeometry(0.2 + r() * 0.3, 0.15 + r() * 0.2).rotateX(-Math.PI / 2), B.glass); this.add(f, sh, x0 + r() * (x1 - x0), 0.03, z0 - 0.6 + r() * 1.0, r() * 6, false); }
+      // 植物台（有腳的木台＋枯盆栽）
+      const bench = (bx0, bx1, bz) => {
+        this.kb(f, 'wood', bx0, bx1, 0.78, 0.84, bz - 0.35, bz + 0.35, { uv: 1 });
+        for (const lx of [bx0 + 0.05, bx1 - 0.05]) for (const lz of [bz - 0.3, bz + 0.3]) this.kb(f, 'wood', lx - 0.04, lx + 0.04, 0, 0.78, lz - 0.04, lz + 0.04, { solid: false, uv: 1 });
+        this.solid(f, (bx0 + bx1) / 2, bz, bx1 - bx0, 0.7, 0.84);
+        for (let x = bx0 + 0.3; x < bx1 - 0.2; x += 0.55) { if (r() < 0.2) continue; const m = mesh(new THREE.CylinderGeometry(0.13, 0.1, 0.2, 12), kM.conc, x, 0.94, bz + (r() - 0.5) * 0.3); if (r() < 0.75) plant(m.position.x, m.position.z, 0.92, 0.45); }
+      };
+      bench(x0 + 0.4, x1 - 0.4, z1 - 0.55); bench(x0 + 0.4, door - 1.2, (z0 + z1) / 2 - 0.2);
+      this.prop('ArmChair_01', f, 38.6, 16.6, -2.4);
+      this.prop('side_table_01', f, 39.6, 16.3, 0.2);
+      this.prop('vintage_radio_transceiver', f, 39.6, 16.3, -0.4, { y: 0.55, scale: 0.6, collide: false });
+      this.prop('plastic_jerrycan', f, 31.2, 16.1, 0.6);
+      for (let i = 0; i < 3; i++) pot(37 + r() * 1.5, 16.1 + r() * 0.6, r() < 0.5);
+      this.lightSpot(f, 36, 2.0, 17.6, 0xbfd8ff, 0.5, 'on', 6);
+    }
+
+    // ---------- 3. 兒童遊戲區：鞦韆、溜滑梯、搖搖馬 ----------
+    {
+      const sx = 21, sz = 18.2;
+      // 鞦韆（A 字形鐵架，兩個座位，一個鍊子斷了）
+      for (const dx of [-1.4, 1.4]) for (const dz of [-0.6, 0.6]) {
+        const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 2.55, 8), M.rusty); leg.rotation.x = -dz * 0.38; leg.castShadow = true; this.add(f, leg, sx + dx, 1.2, sz + dz * 0.5, 0, false);
+      }
+      this.kb(f, 'rustyK', sx - 1.5, sx + 1.5, 2.36, 2.44, sz - 0.04, sz + 0.04, { solid: false, uv: 1 });
+      for (const [i, dx] of [[0, -0.6], [1, 0.6]]) {
+        const broken = i === 1;
+        for (const cx of [-0.22, 0.22]) {
+          const len = broken && cx > 0 ? 0.9 : 1.95;
+          const ch = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, len, 4), B.chrome); this.add(f, ch, sx + dx + cx, 2.4 - len / 2, sz, 0, false);
+        }
+        const seat = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.04, 0.2), M.wood); seat.castShadow = true;
+        if (broken) { seat.rotation.z = 1.1; this.add(f, seat, sx + dx - 0.05, 0.38, sz, 0, false); } else this.add(f, seat, sx + dx, 0.44, sz, 0, false);
+      }
+      this.solid(f, sx, sz, 3.0, 1.0, 2.4);
+      // 溜滑梯
+      {
+        const x = 25.6, z = 17.6;
+        this.kb(f, 'rustyK', x - 0.5, x + 0.5, 1.1, 1.16, z - 0.5, z + 0.5, { uv: 1 });
+        for (const dx of [-0.46, 0.46]) for (const dz of [-0.46, 0.46]) this.kb(f, 'rustyK', x + dx - 0.03, x + dx + 0.03, 0, 1.1, z + dz - 0.03, z + dz + 0.03, { solid: false, uv: 1 });
+        for (let i = 0; i < 4; i++) this.kb(f, 'rustyK', x - 0.35, x + 0.35, 0.25 + i * 0.25, 0.28 + i * 0.25, z + 0.62 + (3 - i) * 0.0, z + 0.66, { solid: false, uv: 1 }); // 梯子橫桿
+        const sl = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.04, 2.0), new THREE.MeshStandardMaterial({ color: 0x9a3a2a, roughness: 0.6, metalness: 0.2 }));
+        sl.rotation.x = 0.55; sl.castShadow = true; this.add(f, sl, x, 0.6, z - 1.35, 0, false);
+        this.solid(f, x, z - 0.4, 1.1, 2.4, 1.2);
+      }
+      // 搖搖馬（彈簧＋馬身）
+      {
+        const x = 18.4, z = 16.4, g = new THREE.Group();
+        const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.16, 0.5, 4, 10).rotateZ(Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0xb89a54, roughness: 0.7 })); body.position.y = 0.62; g.add(body);
+        const head = new THREE.Mesh(new THREE.CapsuleGeometry(0.1, 0.26, 4, 8), body.material); head.position.set(0.38, 0.86, 0); head.rotation.z = -0.5; g.add(head);
+        const spring = new THREE.Mesh(new THREE.TorusKnotGeometry(0.1, 0.02, 40, 6, 1, 6).scale(1, 2.2, 1), M.rusty); spring.position.y = 0.3; g.add(spring);
+        const base = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.24, 0.06, 12), M.rusty); base.position.y = 0.03; g.add(base);
+        g.rotation.z = 0.12; g.traverse((m) => { if (m.isMesh) m.castShadow = true; });
+        this.add(f, g, x, 0, z, 0.8, false); this.solid(f, x, z, 0.6, 0.6, 0.8);
+      }
+      const ball = new THREE.Mesh(new THREE.SphereGeometry(0.11, 16, 10), new THREE.MeshStandardMaterial({ color: 0x8a2a24, roughness: 0.6 })); this.add(f, ball, 23.4, 0.11, 16.0, 0, false);
+      this.decalFloor(DECAL.footprints, f, 22.5, 16.8, 0.6, 1.4, 1.2);
+    }
+
+    // ---------- 4. 乾掉的噴水池 ----------
     {
       const cx = 16, cz = 8, R = 1.7, conc = kM.conc;
-      const ring = new THREE.Mesh(new THREE.CylinderGeometry(R, R, 0.5, 40, 1, true), conc); ring.material.side = THREE.DoubleSide; this.add(f, ring, cx, 0.25, cz, 0, false);
-      const rim = new THREE.Mesh(new THREE.TorusGeometry(R, 0.1, 8, 40).rotateX(Math.PI / 2), conc); this.add(f, rim, cx, 0.5, cz, 0, false);
-      const water = new THREE.Mesh(new THREE.CircleGeometry(R - 0.05, 40).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x0b0e0c, roughness: 0.06, metalness: 0.2 })); this.add(f, water, cx, 0.18, cz, 0, false);
-      const col = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.22, 0.9, 14), conc); this.add(f, col, cx, 0.45, cz, 0, false);
-      const bowl = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.2, 0.2, 20, 1, true), conc); bowl.material = conc; this.add(f, bowl, cx, 0.95, cz, 0.3, false);
+      const ring = mesh(new THREE.CylinderGeometry(R, R, 0.5, 40, 1, true), conc, cx, 0.25, cz); ring.material = conc.clone(); ring.material.side = THREE.DoubleSide;
+      mesh(new THREE.TorusGeometry(R, 0.1, 8, 40).rotateX(Math.PI / 2), conc, cx, 0.5, cz);
+      mesh(new THREE.CircleGeometry(R - 0.05, 40).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x0b0e0c, roughness: 0.06, metalness: 0.2 }), cx, 0.18, cz, 0, false);
+      mesh(new THREE.CylinderGeometry(0.16, 0.22, 0.9, 14), conc, cx, 0.45, cz);
+      mesh(new THREE.CylinderGeometry(0.55, 0.2, 0.2, 20), conc, cx, 0.95, cz);
       this.solid(f, cx, cz, R * 1.7, R * 1.7, 0.5);
-      for (let i = 0; i < 6; i++) this.prop('dry_branches_medium_01', f, cx + (r() - 0.5) * 2.2, cz + (r() - 0.5) * 2.2, r() * 6, { y: 0.18, scale: 0.6, collide: false });
+      for (let i = 0; i < 4; i++) this.prop('dry_branches_medium_01', f, cx + (r() - 0.5) * 2.2, cz + (r() - 0.5) * 2.2, r() * 6, { y: 0.18, scale: 0.6, collide: false });
+      // 池邊一隻小孩的鞋
+      mesh(new THREE.BoxGeometry(0.16, 0.07, 0.07), red, cx + 1.9, 0.04, cz - 0.6, 0.7);
     }
-    // 藤架與長椅（西側休憩區）
+
+    // ---------- 5. 祈願樹：枯樹上掛滿紙條與紅繩 ----------
     {
-      const wood = 'wood', x0 = 3, x1 = 9.5, z0 = 6, z1 = 10.6, H = 2.45;
-      for (const x of [x0, x1]) for (const z of [z0, z1]) this.kb(f, wood, x - 0.09, x + 0.09, 0, H, z - 0.09, z + 0.09, { uv: 1 });
-      for (const z of [z0, z1]) this.kb(f, wood, x0 - 0.3, x1 + 0.3, H, H + 0.16, z - 0.06, z + 0.06, { solid: false, uv: 1 });
-      for (let x = x0; x <= x1 + 0.01; x += 0.55) this.kb(f, wood, x - 0.04, x + 0.04, H + 0.16, H + 0.26, z0 - 0.35, z1 + 0.35, { solid: false, uv: 1 });
-      // 枯藤：垂下的乾枝
-      for (let i = 0; i < 10; i++) this.prop('dry_branches_medium_01', f, x0 + r() * (x1 - x0), z0 + r() * (z1 - z0), r() * 6, { y: H + 0.2, scale: 0.7, tilt: [Math.PI, 0], collide: false });
+      const cx = 24, cz = 8, conc = kM.conc;
+      mesh(new THREE.CylinderGeometry(1.3, 1.35, 0.55, 32), conc, cx, 0.275, cz);
+      mesh(new THREE.CircleGeometry(1.2, 32).rotateX(-Math.PI / 2), mud, cx, 0.555, cz, 0, false);
+      this.solid(f, cx, cz, 2.4, 2.4, 0.55);
+      const bark = M.wood.clone(); bark.color.set(0x4a4238);
+      const tree = new THREE.Group(), tips = [];
+      const limb = (x, y, z, len, rad, rx, rz, depth) => {
+        const m = new THREE.Mesh(new THREE.CylinderGeometry(rad * 0.6, rad, len, 7).translate(0, len / 2, 0), bark);
+        m.position.set(x, y, z); m.rotation.set(rx, 0, rz); m.castShadow = true; tree.add(m);
+        const tip = new THREE.Vector3(0, len, 0).applyEuler(m.rotation).add(m.position);
+        if (depth <= 0) { tips.push(tip, new THREE.Vector3().lerpVectors(m.position, tip, 0.5)); return; }
+        for (let i = 0; i < 2 + (depth > 1 ? 1 : 0); i++) limb(tip.x, tip.y, tip.z, len * (0.6 + r() * 0.2), rad * 0.62, rx + (r() - 0.5) * 1.3, rz + (r() - 0.5) * 1.4, depth - 1);
+      };
+      limb(0, 0, 0, 2.0, 0.22, 0.05, -0.08, 3);
+      // 祈願紙條（白紙＋紅繩），一律從枝頭垂下
+      const tag = new THREE.PlaneGeometry(0.07, 0.16), rope = new THREE.CylinderGeometry(0.004, 0.004, 0.22, 3);
+      for (const t of tips) for (let k = 0; k < 2; k++) {
+        if (r() < 0.25) continue;
+        const px = t.x + (r() - 0.5) * 0.2, pz = t.z + (r() - 0.5) * 0.2;
+        const rp = new THREE.Mesh(rope, red); rp.position.set(px, t.y - 0.11, pz); tree.add(rp);
+        const tg = new THREE.Mesh(tag, this.ctx.paperMat); tg.position.set(px, t.y - 0.3, pz); tg.rotation.y = r() * 6; tg.rotation.z = (r() - 0.5) * 0.3; tree.add(tg);
+      }
+      this.add(f, tree, cx, 0.5, cz, 0, false);
+      // 樹下：成圈的矮凳
+      for (let i = 0; i < 5; i++) { const a = i / 5 * Math.PI * 2 + 0.3; this.prop('wooden_stool_01', f, cx + Math.cos(a) * 1.9, cz + Math.sin(a) * 1.9, a, i === 3 ? { tilt: [1.5, 0], y: 0.2, collide: false } : {}); }
+    }
+
+    // ---------- 6. 藤架休憩區 ----------
+    {
+      const x0 = 3, x1 = 9.5, z0 = 6, z1 = 10.6, H = 2.45;
+      for (const x of [x0, x1]) for (const z of [z0, z1]) this.kb(f, 'wood', x - 0.09, x + 0.09, 0, H, z - 0.09, z + 0.09, { uv: 1 });
+      for (const z of [z0, z1]) this.kb(f, 'wood', x0 - 0.3, x1 + 0.3, H, H + 0.16, z - 0.06, z + 0.06, { solid: false, uv: 1 });
+      for (let x = x0; x <= x1 + 0.01; x += 0.55) this.kb(f, 'wood', x - 0.04, x + 0.04, H + 0.16, H + 0.26, z0 - 0.35, z1 + 0.35, { solid: false, uv: 1 });
+      // 枯藤：細長的乾枝沿柱子往上爬、從橫樑垂下幾條
+      const vine = M.wood.clone(); vine.color.set(0x3a3428);
+      for (let i = 0; i < 14; i++) {
+        const len = 0.5 + r() * 1.0, m = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.012, len, 4), vine);
+        const x = x0 + r() * (x1 - x0), z = r() < 0.5 ? z0 : z1; m.rotation.z = (r() - 0.5) * 0.4; this.add(f, m, x, H - len / 2, z + (r() - 0.5) * 0.1, 0, false);
+      }
       const bench = (x, z, rot) => {
-        const g = new THREE.Group(), wm = this.ctx.M.wood, cm = kM.conc;
+        const g = new THREE.Group(), wm = M.wood, cm = kM.conc;
         for (const lx of [-0.65, 0.65]) { const l = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.42, 0.42), cm); l.position.set(lx, 0.21, 0); g.add(l); }
         for (let j = 0; j < 3; j++) { const sl = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.04, 0.12), wm); sl.position.set(0, 0.44, -0.14 + j * 0.14); sl.rotation.z = j === 1 ? 0.06 : 0; g.add(sl); }
         g.traverse((m) => { if (m.isMesh) { m.castShadow = true; m.receiveShadow = true; } });
-        this.add(f, g, x, 0, z, rot, false); this.solid(f, x, z, Math.abs(Math.cos(rot)) > 0.5 ? 1.6 : 0.45, Math.abs(Math.cos(rot)) > 0.5 ? 0.45 : 1.6, 0.46);
+        this.add(f, g, x, 0, z, rot, false); const c = Math.abs(Math.cos(rot)) > 0.5; this.solid(f, x, z, c ? 1.6 : 0.45, c ? 0.45 : 1.6, 0.46);
       };
       bench(6.2, z0 + 0.5, 0); bench(6.2, z1 - 0.5, Math.PI);
       this.prop('side_table_01', f, 6.2, (z0 + z1) / 2, 0.3);
       this.prop('WoodenChair_01', f, 8.6, 8.4, 2.2, { tilt: [1.45, 0], y: 0.25, collide: false });
       bench(20.5, 11.6, Math.PI); bench(11.5, 14.9, 0);
     }
-    // 枯樹（大圓花台）
+
+    // ---------- 7. 步道盡頭的小祭壇（蠟燭、遺照、枯掉的花束） ----------
     {
-      const cx = 24, cz = 8, conc = kM.conc;
-      const pot = new THREE.Mesh(new THREE.CylinderGeometry(1.3, 1.35, 0.55, 32), conc); this.add(f, pot, cx, 0.275, cz, 0, false);
-      const soil = new THREE.Mesh(new THREE.CircleGeometry(1.2, 32).rotateX(-Math.PI / 2), mud); this.add(f, soil, cx, 0.555, cz, 0, false);
-      this.solid(f, cx, cz, 2.4, 2.4, 0.55);
-      const bark = this.ctx.M.wood.clone(); bark.color.set(0x4a4238);
-      const tree = new THREE.Group();
-      const limb = (x, y, z, len, rad, rx, rz, depth) => {
-        const m = new THREE.Mesh(new THREE.CylinderGeometry(rad * 0.6, rad, len, 7).translate(0, len / 2, 0), bark);
-        m.position.set(x, y, z); m.rotation.set(rx, 0, rz); m.castShadow = true; tree.add(m);
-        if (depth <= 0) return;
-        const tip = new THREE.Vector3(0, len, 0).applyEuler(m.rotation).add(m.position);
-        for (let i = 0; i < 2 + (depth > 1 ? 1 : 0); i++) limb(tip.x, tip.y, tip.z, len * (0.55 + r() * 0.2), rad * 0.6, rx + (r() - 0.5) * 1.2, rz + (r() - 0.5) * 1.3, depth - 1);
-      };
-      limb(0, 0, 0, 2.2, 0.2, 0.05, -0.08, 3);
-      this.add(f, tree, cx, 0.5, cz, 0, false);
+      const x = 2.2, z = 13.25;
+      this.kb(f, 'conc', x - 0.5, x + 0.5, 0, 0.75, z - 0.8, z + 0.8, { uv: 1 });
+      this.kb(f, 'wood', x - 0.55, x + 0.55, 0.75, 0.8, z - 0.85, z + 0.85, { solid: false, uv: 1 });
+      const ph = new THREE.Mesh(new THREE.PlaneGeometry(0.26, 0.34), this.ctx.paperMat); ph.rotation.set(-0.15, Math.PI / 2, 0, 'YXZ'); this.add(f, ph, x - 0.25, 0.98, z, 0, false); ph.rotation.set(-0.15, Math.PI / 2, 0, 'YXZ');
+      const frame = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.4, 0.32), M.wood); frame.rotation.z = 0.15; this.add(f, frame, x - 0.27, 0.98, z, 0, false);
+      for (let i = 0; i < 7; i++) {
+        const cz = z - 0.6 + r() * 1.2, cx = x + (r() - 0.3) * 0.6, h = 0.06 + r() * 0.16;
+        mesh(new THREE.CylinderGeometry(0.025, 0.028, h, 10), X.porcelain || B.chrome, cx, 0.8 + h / 2, cz, 0, false);
+        if (r() < 0.75) { const fl = new THREE.Mesh(new THREE.ConeGeometry(0.012, 0.045, 6), warm); this.add(f, fl, cx, 0.8 + h + 0.03, cz, 0, false); }
+      }
+      for (let i = 0; i < 3; i++) this.prop('dry_branches_medium_01', f, x + 0.25, z - 0.5 + i * 0.5, r() * 6, { y: 0.8, scale: 0.3, collide: false });
+      this.prop('vintage_suitcase', f, x + 0.6, z + 1.2, 0.5, { scale: 0.5, collide: false });
+      this.decalFloor(DECAL.stain, f, x + 0.6, z, 1.2, 1.6, 0.3);
+      this.lightSpot(f, x + 0.3, 1.0, z, 0xffa860, 0.9, 'on', 5);
     }
-    // 曬衣繩：兩根鐵柱之間掛著發黃的床單
+
+    // ---------- 8. 觀景台：抬高的木平台、欄杆、投幣望遠鏡 ----------
     {
-      const x0 = 19.5, x1 = 27.5, z = 5.2;
+      const x0 = 2.4, x1 = 10.4, z0 = 0.5, z1 = 4.6, h = 0.42;
+      this.kb(f, 'wood', x0, x1, 0, h, z0, z1, { solid: false, uv: 1.2 });
+      this.ctx.world.addFlat(x0, x1, z0, z1, y0 + h);
+      this.kb(f, 'wood', 5.4, 7.4, 0, 0.21, z1, z1 + 0.35, { solid: false, uv: 1.2 }); this.ctx.world.addFlat(5.4, 7.4, z1, z1 + 0.35, y0 + 0.21);
+      // 欄杆（台階處留空）
+      for (const [a0, a1] of [[x0, 5.4], [7.4, x1]]) { this.kb(f, 'rustyK', a0, a1, h + 0.95, h + 1.0, z1 - 0.04, z1, { uv: 1 }); this.solid(f, (a0 + a1) / 2, z1 - 0.02, a1 - a0, 0.08, h + 1.0, 0); }
+      this.kb(f, 'rustyK', x1 - 0.04, x1, h + 0.95, h + 1.0, z0, z1, { uv: 1 }); this.solid(f, x1 - 0.02, (z0 + z1) / 2, 0.08, z1 - z0, h + 1.0);
+      for (let x = x0 + 0.2; x < x1; x += 1.0) for (const z of [z1 - 0.02]) if (x < 5.4 || x > 7.4) this.kb(f, 'rustyK', x - 0.02, x + 0.02, h, h + 0.95, z - 0.02, z + 0.02, { solid: false, uv: 1 });
+      // 投幣望遠鏡（朝南，看向市區）
+      const g = new THREE.Group();
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.1, 1.1, 10), M.rusty); post.position.y = 0.55; g.add(post);
+      const body = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.14, 0.55, 12).rotateX(Math.PI / 2), M.rusty); body.position.set(0, 1.22, 0); body.rotation.x = -0.12; g.add(body);
+      const eye = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.12, 8).rotateX(Math.PI / 2), B.rubber || B.chrome); eye.position.set(0, 1.25, 0.32); g.add(eye);
+      g.traverse((m) => { if (m.isMesh) m.castShadow = true; });
+      this.add(f, g, 6.4, h, 1.1, Math.PI, false); this.solid(f, 6.4, 1.1, 0.3, 0.3, h + 1.3);
+      this.prop('plastic_monobloc_chair_01', f, 8.8, 2.4, 2.6, { y: h });
+      this.prop('metal_trash_can', f, 3.4, 1.0, 0, { y: h, scale: 0.6 });
+    }
+
+    // ---------- 9. 曬衣繩（發黃的床單） ----------
+    {
+      const x0 = 19.5, x1 = 27.5, z = 5.0;
       for (const x of [x0, x1]) { this.kb(f, 'rustyK', x - 0.04, x + 0.04, 0, 2.1, z - 0.04, z + 0.04, { uv: 1 }); this.kb(f, 'rustyK', x - 0.04, x + 0.04, 2.0, 2.05, z - 0.5, z + 0.5, { solid: false, uv: 1 }); }
-      for (const dz of [-0.45, 0.45]) { const line = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.006, x1 - x0, 4).rotateZ(Math.PI / 2), B.chrome); this.add(f, line, (x0 + x1) / 2, 2.02, z + dz, 0, false); }
-      for (let i = 0; i < 4; i++) { const sh = P.curtain(B, 1.2 + r() * 0.4, 1.4); sh.traverse((m) => { if (m.isMesh) { m.material = this.X.sheet; m.castShadow = true; } }); this.add(f, sh, x0 + 0.9 + i * 1.9, 0.62, z + (i % 2 ? 0.45 : -0.45), 0, false); }
+      for (const dz of [-0.45, 0.45]) mesh(new THREE.CylinderGeometry(0.006, 0.006, x1 - x0, 4).rotateZ(Math.PI / 2), B.chrome, (x0 + x1) / 2, 2.02, z + dz, 0, false);
+      for (let i = 0; i < 4; i++) { const sh = P.curtain(B, 1.2 + r() * 0.4, 1.4); sh.traverse((m) => { if (m.isMesh) { m.material = X.sheet; m.castShadow = true; } }); this.add(f, sh, x0 + 0.9 + i * 1.9, 0.62, z + (i % 2 ? 0.45 : -0.45), 0, false); }
     }
-    // 散落的花盆（有的倒了）、生鏽的路燈、園藝工具
-    for (let i = 0; i < 9; i++) {
-      const x = 2.5 + r() * 26, z = 4 + r() * 12; if (Math.abs(x - 16) < 2.4 && Math.abs(z - 8) < 2.4) continue; if (Math.abs(x - 24) < 1.8 && Math.abs(z - 8) < 1.8) continue; if (z > 12 && z < 14.4) continue;
-      const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.16, 0.36, 14), kM.conc); const tip = r() < 0.3;
-      if (tip) { pot.rotation.z = Math.PI / 2; this.add(f, pot, x, 0.18, z, r() * 6, false); }
-      else { this.add(f, pot, x, 0.18, z, 0, false); this.prop(plants[Math.floor(r() * 3)], f, x, z, r() * 6, { y: 0.34, scale: 0.6, collide: false }); }
+
+    // ---------- 10. 南側女兒牆上的醫院大招牌（從背面看：鋼架＋燈泡，有一個字暗掉） ----------
+    {
+      const z = -0.6, x0 = 9, x1 = 27, H0 = 1.0, H1 = 3.4;
+      for (let x = x0; x <= x1 + 0.01; x += 2.25) { this.kb(f, 'rustyK', x - 0.05, x + 0.05, 0, H1, z - 0.05, z + 0.05, { solid: false, uv: 1 }); const br = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 1.8, 4), M.rusty); br.rotation.x = 0.6; this.add(f, br, x, 0.7, z + 0.5, 0, false); }
+      for (const y of [H0, (H0 + H1) / 2, H1]) this.kb(f, 'rustyK', x0, x1, y - 0.04, y + 0.04, z - 0.04, z + 0.04, { solid: false, uv: 1 });
+      // 字（面向南方，從外面與遠處看得到；從頂樓看是背面的鐵框）
+      const text = '聖瑪麗醫院', cw = (x1 - x0) / text.length;
+      for (let i = 0; i < text.length; i++) {
+        const cv = document.createElement('canvas'); cv.width = 256; cv.height = 256; const g = cv.getContext('2d');
+        g.fillStyle = '#1a0806'; g.fillRect(0, 0, 256, 256);
+        g.font = 'bold 210px "PingFang TC","Noto Sans TC","Microsoft JhengHei",sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+        const dead = i === 3; g.fillStyle = dead ? '#3a1410' : '#ff4a30'; g.fillText(text[i], 128, 136);
+        const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
+        const m = new THREE.Mesh(new THREE.PlaneGeometry(cw * 0.9, cw * 0.9), new THREE.MeshStandardMaterial({ map: tex, emissiveMap: tex, emissive: 0xffffff, emissiveIntensity: dead ? 0.1 : 0.9, roughness: 0.8, side: THREE.DoubleSide }));
+        m.rotation.y = Math.PI; this.add(f, m, x0 + cw * (i + 0.5), (H0 + H1) / 2 + 0.1, z - 0.08, Math.PI, false);
+      }
     }
-    for (const [x, z] of [[10, 12], [22, 12], [16, 18.6]]) this.prop('street_lamp_01', f, x, z, 0, { scale: 0.7 });
-    this.prop('plastic_broom', f, 13.8, 3.9, 0.4, { tilt: [1.5, 0], y: 0.05, collide: false });
+
+    // ---------- 11. 步道串燈（暖黃，固定不閃） ----------
+    {
+      const bulb = new THREE.SphereGeometry(0.035, 8, 6), wire = new THREE.MeshStandardMaterial({ color: 0x111111, roughness: 0.9 });
+      const posts = [[28.6, 11.9], [22, 11.9], [16.9, 11.9], [10, 11.9], [4.4, 11.9]];
+      for (const [x, z] of posts) this.kb(f, 'rustyK', x - 0.03, x + 0.03, 0, 2.6, z - 0.03, z + 0.03, { solid: false, uv: 1 });
+      for (let i = 0; i < posts.length - 1; i++) {
+        const [ax, az] = posts[i], [bx] = posts[i + 1], n = Math.round((ax - bx) / 0.6);
+        for (let k = 0; k <= n; k++) {
+          const t = k / n, x = ax + (bx - ax) * t, y = 2.55 - Math.sin(t * Math.PI) * 0.35;
+          if (k < n) { const w = new THREE.Mesh(new THREE.CylinderGeometry(0.004, 0.004, (ax - bx) / n + 0.02, 3).rotateZ(Math.PI / 2), wire); this.add(f, w, x + (bx - ax) / n / 2, y - 0.01, az, 0, false); }
+          if (k % 2 === 0 && r() < 0.8) this.add(f, new THREE.Mesh(bulb, warm), x, y - 0.06, az, 0, false);
+        }
+      }
+      this.lightSpot(f, 16, 2.3, 12.4, 0xffb46a, 0.8, 'on', 8);
+    }
+
+    // 散落的花盆、路燈、園藝工具
+    for (let i = 0; i < 8; i++) {
+      const x = 11 + r() * 17, z = 4.6 + r() * 2.6; if (Math.abs(x - 16) < 2.4) continue; if (Math.abs(x - 24) < 2.4) continue;
+      pot(x, z, r() < 0.3);
+    }
+    this.prop('street_lamp_01', f, 12.5, 11.4, 0, { scale: 0.7 });
+    this.prop('plastic_broom', f, 13.8, 4.3, 0.4, { tilt: [1.5, 0], y: 0.05, collide: false });
     this.prop('metal_jerrycan', f, 29.2, 16.2, 0.5);
-    this.prop('wooden_stool_01', f, 29.0, 3.6, 0.4);
+    this.prop('wooden_ladder', f, 29.4, 18.6, Math.PI / 2, { tilt: [0.25, 0] });
   }
 
   /** 天花板／牆面／地板的細節層 */

@@ -121,6 +121,13 @@
   #note-title { font-size: 19px; font-weight: 700; border-bottom: 1px solid rgba(40,30,20,.35); padding-bottom: 8px; margin-bottom: 14px; letter-spacing: .08em; }
   #note-body { white-space: pre-wrap; font-size: 15.5px; line-height: 1.95; }
   #note-count { font-size: 12px; margin-top: 16px; color: #5d5242; text-align: right; }
+  #note-img { display: none; }
+  #note.story .paper { width: min(920px, 94vw); display: grid; grid-template-columns: 1.45fr 1fr; grid-template-rows: auto 1fr auto auto; column-gap: 22px; align-items: start; transform: rotate(-0.5deg); padding: 20px 22px 16px; }
+  #note.story #note-img { display: block; grid-row: 1 / span 4; width: 100%; max-height: 74vh; object-fit: contain; box-shadow: 0 4px 14px rgba(0,0,0,.45); }
+  #note.story #note-body { font-size: 14.5px; line-height: 1.85; }
+  body.mobile #note.story .paper { padding: 12px 14px 10px; column-gap: 14px; }
+  body.mobile #note.story #note-title { font-size: 15px; margin-bottom: 8px; padding-bottom: 5px; }
+  body.mobile #note.story #note-body { font-size: 12px; line-height: 1.65; }
   #note-close { margin-top: 10px; font-size: 12px; color: #5d5242; text-align: center; letter-spacing: .2em; }
   /* 暫停 / 結局 */
   .panel { position: fixed; inset: 0; z-index: 40; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; background: rgba(0,0,0,.82); opacity: 0; pointer-events: none; transition: opacity .6s; padding: 24px; }
@@ -160,7 +167,7 @@
       <li>正門被木板釘死，繞著醫院找別的入口；走廊和樓梯多處坍塌，走不通就穿過旁邊的房間。</li>
       <li>2F 起每層樓有一件事要做（畫面上方會寫），做完往上的鐵柵門才會打開。</li>
       <li>做完的那一刻，她會從背後追過來：快跑上樓梯。被抓到會回到這層的樓梯口。</li>
-      <li>頂樓的鑰匙在 6F 院長室，走到頂樓水塔下一切就會結束；沿途 10 份病歷能拼出真相。</li>
+      <li>6F 要找到小雨的 2 張畫和院長室的鑰匙，頂樓的門才會打開；走到頂樓水塔下一切就會結束。沿途 10 份病歷能拼出更多真相。</li>
       <li>準星變成圖示時可以互動：門、蹲下鑽過、攀爬、檢視。</li>
     </ul>
     <p class="dim">除了畫面上方的任務，不會再有其他文字提示。</p>
@@ -190,7 +197,7 @@
 
 <div id="jump"><div class="face"></div></div>
 
-<div id="note"><div class="paper"><div id="note-title"></div><div id="note-body"></div><div id="note-count"></div><div id="note-close">— 點擊或按 E 收起 —</div></div></div>
+<div id="note"><div class="paper"><img id="note-img" alt="" /><div id="note-title"></div><div id="note-body"></div><div id="note-count"></div><div id="note-close">— 點擊或按 E 收起 —</div></div></div>
 
 <div id="pause" class="panel">
   <h2>暫停</h2>

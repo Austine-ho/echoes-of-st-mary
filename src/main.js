@@ -464,6 +464,7 @@ class Game {
     this.hud.hideNote(); this.controller.enabled = this.state === 'playing';
     if (!IS_MOBILE && this.state === 'playing') $('c').requestPointerLock?.();
     if (this.pendingEnding) { this.pendingEnding = false; this.ending(); }
+    this.tasks?.noteClosed();
   }
   finalNote(it) {
     it.enabled = false; this.audio.paper();

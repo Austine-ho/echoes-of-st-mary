@@ -152,7 +152,23 @@ export function buildTasks(b) {
     T.floors[f] = { kind: 'deliver', n: 3, items, deposit: dep, placed, tablePos: new THREE.Vector3(tx, f * FH + ty + 0.2, tz) };
   }
 
-  // ---- 6F：院長室鑰匙（原有的鑰匙互動，完成時由 main 呼叫） ----
-  T.floors[6] = { kind: 'key', n: 1, items: [] };
+  // ---- 6F：小雨的兩張畫＋院長室鑰匙（三件都拿到，頂樓的門才打開） ----
+  {
+    const f = 6, loader = new THREE.TextureLoader(), base = import.meta.env.BASE_URL + 'story/';
+    const pics = [
+      { id: 1, x: 14.105, y: 1.5, z: 15.2, rot: Math.PI / 2 }, // ECT 治療室西牆
+      { id: 2, x: 21.0, y: 1.5, z: 0.385, rot: 0 }, // 隔離病房（18～24）南牆軟墊
+    ].map((p) => {
+      const tex = loader.load(base + `xiaoyu_draw_${p.id}.jpg`); tex.colorSpace = THREE.SRGBColorSpace;
+      const g = new THREE.Group();
+      const paper = new THREE.Mesh(new THREE.PlaneGeometry(0.6, 0.45), new THREE.MeshStandardMaterial({ map: tex, color: 0xc8c2b4, roughness: 0.95, emissive: 0x0c0a07, polygonOffset: true, polygonOffsetFactor: -2 }));
+      paper.rotation.z = (p.id === 1 ? -0.04 : 0.05); g.add(paper);
+      b.add(f, g, p.x, p.y, p.z, p.rot, false);
+      const it = ctx.interact.add({ type: 'task', task: 6, story: p.id, pos: new THREE.Vector3(p.x, f * FH + p.y, p.z), floor: f, label: '檢視小雨的畫', icon: 'eye', size: 0.45, reach: 2.4, mesh: g, noOcclude: true, img: base + `xiaoyu_draw_${p.id}.jpg` });
+      it.glint = glint(g, 0.32, 0.5);
+      return it;
+    });
+    T.floors[6] = { kind: 'collect', n: 3, items: pics };
+  }
   return T;
 }

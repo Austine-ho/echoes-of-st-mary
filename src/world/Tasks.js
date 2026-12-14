@@ -12,9 +12,13 @@ const TEXT = {
   3: (s) => `找到保險絲，裝回走廊東邊的配電箱　${s.placed}/2${carry(s, '個')}`,
   4: (s) => `關掉一直在響的監視器　${s.placed}/3`,
   5: (s) => `找到蠟燭，拿到休息室點起來　${s.placed}/3${carry(s, '根')}`,
-  6: () => '到院長室找頂樓的鑰匙',
+  6: (s) => `找到小雨的 2 張畫和頂樓的鑰匙　${s.placed}/3`,
 };
 const OPPOSITE = { E: 'W', W: 'E' };
+const STORY = {
+  1: { title: '小雨的畫（一）　那天晚上', body: '畫的背面用鉛筆寫著：\n院長說，只要做完六樓的「特別治療」，\n白衣服的人就不會再來找我。\n他們把我綁在床上，然後關了燈。\n我一直喊，一直喊，\n可是那天晚上，再也沒有人開燈。' },
+  2: { title: '小雨的畫（二）　我想回家', body: '畫的背面寫著：\n他們跟媽媽說我轉院了，\n把頂樓的門鎖起來，把我的名字擦掉。\n我一直坐在水塔下面等。\n如果有人拿著燈找到這裡，\n請帶我回家。' },
+};
 
 export class Tasks {
   constructor(game, T) {
@@ -33,6 +37,7 @@ export class Tasks {
   // ---------- 任務 ----------
   pick(f, it) {
     const s = this.s[f], spec = this.T.floors[f];
+    if (it.story) return this.readStory(f, it);
     it.enabled = false; it.mesh.visible = false; s.carry++;
     spec.deposit.enabled = true;
     this.g.audio.cloth(); this.g.controller.impulse(0.05);
@@ -58,8 +63,21 @@ export class Tasks {
     this.refresh(true);
     if (s.placed >= this.T.floors[f].n) this.complete(f);
   }
+  /** 6F：檢視小雨的畫（撿起來帶走） */
+  readStory(f, it) {
+    const g = this.g, s = this.s[f];
+    it.enabled = false; it.mesh.visible = false; s.placed++;
+    g.audio.paper();
+    g.hud.showNote({ ...STORY[it.story], img: it.img });
+    if (document.pointerLockElement) document.exitPointerLock();
+    g.controller.enabled = false;
+    this.refresh(true);
+    if (s.placed >= 3) this.afterNote = () => this.complete(f);
+  }
   /** 6F 拿到鑰匙時由 main 呼叫 */
-  keyTaken() { this.s[6].placed = 1; this.complete(6); }
+  keyTaken() { const s = this.s[6]; s.placed++; this.refresh(true); if (s.placed >= 3) this.complete(6); }
+  /** 關掉畫的檢視畫面後才開始（不要在看畫時被追） */
+  noteClosed() { const fn = this.afterNote; this.afterNote = null; fn?.(); }
 
   complete(f) {
     const s = this.s[f], g = this.g, spec = this.T.floors[f];
@@ -74,6 +92,7 @@ export class Tasks {
       setTimeout(() => g.audio.whisperSwell(spec.tablePos), 1200);
       delay = 2.8;
     }
+    if (f === 6 && g.doors.roofDoor) g.doors.roofDoor.locked = false;
     setTimeout(() => { if (f !== 6) this.unlock(f); this.startChase(f); }, delay * 1000);
   }
 

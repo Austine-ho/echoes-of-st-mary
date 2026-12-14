@@ -54,6 +54,7 @@ export class MinimalHUD {
   }
   showNote(note, found, total) {
     $('note-title').textContent = note.title; $('note-body').textContent = note.body;
+    $('note').classList.toggle('story', !!note.img); if (note.img) $('note-img').src = note.img;
     $('note-count').textContent = found !== undefined ? `病歷碎片 ${found} / ${total}` : '';
     $('note').classList.add('on'); this.noteOpen = true;
   }

@@ -1589,7 +1589,7 @@ export class HospitalBuilder {
     const key = new THREE.Mesh(new THREE.TorusGeometry(0.02, 0.006, 6, 14), new THREE.MeshStandardMaterial({ color: 0x8a6a2a, metalness: 1, roughness: 0.4 }));
     key.add(new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.008, 0.012), key.material).translateX(0.05));
     key.rotation.x = -Math.PI / 2; this.add(f, key, 36.4, 0.795, 17.3, 0, false);
-    this.ctx.interact.add({ type: 'key', pos: new THREE.Vector3(36.4, f * FH + 0.8, 17.3), floor: f, label: '拿起鑰匙', icon: 'hand', size: 0.25, reach: 2.0, mesh: key, action: (it) => { it.enabled = false; key.visible = false; this.doors.roofDoor.locked = false; this.ctx.onEvent('key'); } });
+    this.ctx.interact.add({ type: 'key', pos: new THREE.Vector3(36.4, f * FH + 0.8, 17.3), floor: f, label: '拿起鑰匙', icon: 'hand', size: 0.25, reach: 2.0, mesh: key, action: (it) => { it.enabled = false; key.visible = false; this.ctx.onEvent('key'); } });
     this.prop('office_notepads', f, 36.8, 17.8, 0.2, { y: 0.79, collide: false });
     this.prop('desk_lamp_arm_01', f, 35.2, 17.9, 0.4, { y: 0.79, collide: false });
     this.lightSpot(f, 36, 1.2, 17.2, 0xffb070, 0.0, 'off', 6);

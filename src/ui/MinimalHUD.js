@@ -61,7 +61,7 @@ export class MinimalHUD {
   fade(on) { $('fade').classList.toggle('on', on); }
   ending(stats) {
     $('end-time').textContent = stats.time; $('end-notes').textContent = `${stats.notes} / ${stats.notesTotal}`;
-    $('end-events').textContent = `${stats.events.length} / 7`;
+    $('end-events').textContent = `${stats.events.length} / ${stats.allEvents.length}`;
     $('end-list').innerHTML = stats.allEvents.map((n, i) => `<li class="${stats.events.includes(i) ? 'seen' : ''}">${stats.events.includes(i) ? '●' : '○'} ${n}</li>`).join('');
     $('ending').classList.add('on'); $('hud').classList.add('hidden');
   }

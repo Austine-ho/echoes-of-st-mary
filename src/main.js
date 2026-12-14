@@ -375,6 +375,7 @@ class Game {
     $('resume').onclick = () => { this.setPause(false); if (!IS_MOBILE) c.requestPointerLock?.(); };
     $('restart').onclick = () => location.reload();
     $('again').onclick = () => location.reload();
+    $('again-top').onclick = () => location.reload();
     $('sens').oninput = (e) => { const v = +e.target.value; this.controller.lookSens = 0.0022 * v; this.controller.touchSens = 0.0048 * v; };
   }
   fDown() { this.fT = performance.now(); this.focusHold = setTimeout(() => { this.focusing = true; }, 280); }

@@ -29,7 +29,7 @@ export const OBJECTIVES = {
     null,
     null,
   ],
-  needKey: '找鑰匙',
+  needKey: '找頂樓鑰匙（6F 院長室）',
   gotKey: '上頂樓',
   roof: null,
 };

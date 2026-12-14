@@ -438,35 +438,95 @@ export class HospitalBuilder {
   }
 
   /** 公共衛浴（東南角 x∈[42,48]×z∈[0,8.5]） */
+  /** 廁所隔間：rot 是隔間門朝向（0＝門朝 +z）；附隔板碰撞 */
+  stall(f, x, z, rot, open = 0.6, o = {}) {
+    const st = Q.toiletStall(this.X, this.ctx.B, this.ctx.M, open);
+    this.put(f, st, x, z, rot);
+    const c = Math.round(Math.cos(rot)), sn = Math.round(Math.sin(rot));
+    const w = (lx, lz) => [x + lx * c + lz * sn, z - lx * sn + lz * c];
+    for (const lx of [-0.5, 0.5]) { const [px, pz] = w(lx, 0); this.solid(f, px, pz, sn ? 1.5 : 0.08, sn ? 0.08 : 1.5, 2.0); }
+    { const [px, pz] = w(0.37, 0.75); this.solid(f, px, pz, sn ? 0.06 : 0.26, sn ? 0.26 : 0.06, 2.0); }
+    return st;
+  }
+
+  /** 洗手台＋鏡子（貼牆，rot＝面向） */
+  sinkAt(f, x, z, rot, mirror = true, r = Math.random) {
+    this.put(f, Q.sink(this.X, this.ctx.B), x, z, rot, [0.6, 0.45, 0.9]);
+    if (!mirror) return;
+    const sx = Math.sin(rot), sz = Math.cos(rot);
+    const mir = new THREE.Mesh(new THREE.PlaneGeometry(0.6, 0.8), this.ctx.mirrorMat); this.add(f, mir, x - sx * 0.0 + sx * 0.01, 1.55, z + sz * 0.01, rot);
+    if (Math.abs(sx) > 0.5) this.decalWall(DECAL.crack, f, 'z', x - sx * 0.02, Math.sign(sx), z, 1.55, 0.6, 0.7, r() * 6);
+    else this.decalWall(DECAL.crack, f, 'x', z - sz * 0.02, Math.sign(sz), x, 1.55, 0.6, 0.7, r() * 6);
+  }
+
+  /** 小便斗（貼東牆，面向西） */
+  urinal(f, x, z) {
+    const X = this.X, g = new THREE.Group();
+    const bowl = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.13, 0.6, 16, 1, false, Math.PI, Math.PI).scale(1, 1, 0.9), X.porcelain); bowl.position.set(0, 0.85, 0); g.add(bowl);
+    const back = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.7, 0.05), X.porcelain); back.position.set(0, 0.88, -0.02); g.add(back);
+    const pipe = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.5, 8), this.ctx.B.chrome); pipe.position.set(0, 1.45, 0.02); g.add(pipe);
+    this.add(f, g, x, 0, z, -Math.PI / 2);
+    this.solid(f, x - 0.1, z, 0.3, 0.4, 1.2);
+  }
+
+  /** 淋浴間（東牆，z0～z1 一格） */
+  shower(f, z0, z1, r) {
+    const B = this.ctx.B, zc = (z0 + z1) / 2;
+    for (const zz of [z0, z1]) this.kb(f, 'tile', 46.1, 47.75, 0, 2.0, zz - 0.04, zz + 0.04, { uv: 1.2 });
+    const head = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.03, 0.05, 12), B.chrome); this.add(f, head, 47.55, 2.05, zc, 0, false);
+    const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.3, 6).rotateZ(Math.PI / 2), B.chrome); this.add(f, arm, 47.62, 2.1, zc, 0, false);
+    const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, z1 - z0, 6).rotateX(Math.PI / 2), B.chrome); this.add(f, rod, 46.12, 2.05, zc, 0, false);
+    if (r() < 0.75) this.add(f, P.curtain(B, (z1 - z0) * (0.35 + r() * 0.5), 1.8), 46.15, 0.22, z0 + 0.4 + r() * 0.3, Math.PI / 2);
+    this.decalFloor(DECAL.mold, f, 47, zc, 1.2, 1.2, r() * 6);
+  }
+
+  /** 公共衛浴（東南角 x∈[42,48]×z∈[0,8.5]，門在北牆 x=45）：每層配置不同 */
   bathroom(f, seed = 1) {
-    // 配置：門在北牆 x=45；西牆一排洗手台＋鏡子；東牆一排 4 間隔間（門朝西）；入口有一道遮擋牆
-    const k = this.kit, r = rng(seed);
+    const k = this.kit, r = rng(seed * 7 + 3), B = this.ctx.B;
     k.overlay(f, 'floorBath', 42.1, 47.9, 0.1, 8.4, { uv: 1.2 });
-    for (const [ax, at, a0, a1] of [['x', 0.25, 42.1, 47.9], ['z', 42.25, 0.1, 8.4], ['z', 47.75, 0.1, 8.4], ['x', 8.25, 42.1, 47.9]]) this.cladTile(f, ax, at, a0, a1, 2.0);
-    // 洗手台（靠西牆、面向東）
-    for (let i = 0; i < 3; i++) {
-      const z = 1.6 + i * 1.5;
-      this.put(f, Q.sink(this.X, this.ctx.B), 42.32, z, Math.PI / 2, [0.6, 0.45, 0.9]);
-      const mir = new THREE.Mesh(new THREE.PlaneGeometry(0.6, 0.8), this.ctx.mirrorMat); this.add(f, mir, 42.33, 1.55, z, Math.PI / 2);
-      this.decalWall(DECAL.crack, f, 'z', 42.31, 1, z, 1.55, 0.6, 0.7, r() * 6);
+    for (const [ax, at, a0, a1] of [['x', 0.25, 42.1, 47.9], ['z', 42.25, 0.1, 8.4], ['z', 47.75, 0.1, 8.4], ['x', 8.25, 42.1, 47.9]]) this.cladTile(f, ax, at, a0, a1, f === 6 ? 1.4 : 2.0);
+    const v = (f - 2) % 5;
+    if (v === 0) {
+      // 2F 病房：西牆洗手台、東牆 4 間隔間、入口遮擋牆
+      for (let i = 0; i < 3; i++) this.sinkAt(f, 42.32, 1.6 + i * 1.5, Math.PI / 2, true, r);
+      for (let i = 0; i < 4; i++) this.stall(f, 47.0, 0.85 + i * 1.04, -Math.PI / 2, i === 2 ? 0 : 0.25 + r() * 1.1);
+      this.kb(f, 'tile', 45.9, 47.9, 0, 2.1, 6.35, 6.47, { uv: 1.2 });
+      this.prop('plastic_broom', f, 42.6, 7.7, Math.PI / 2, { collide: false });
+      this.prop('bleach_bottle', f, 43.1, 8.0, 0.3);
+    } else if (v === 1) {
+      // 3F 手術部：南牆一排 5 間、東牆洗手台，牆角堆著手術袍
+      for (let i = 0; i < 5; i++) this.stall(f, 42.8 + i * 1.04, 1.0, 0, i === 0 ? 1.5 : 0.2 + r() * 1.0);
+      for (let i = 0; i < 3; i++) this.sinkAt(f, 47.68, 3.9 + i * 1.3, -Math.PI / 2, i !== 1, r);
+      this.add(f, Q.coveredBody(this.X, this.X.sheet, 0.4, 0), 42.9, 0.02, 6.8, 0.6);
+      this.prop('metal_trash_can', f, 43.2, 4.0, Math.PI / 2, { scale: 0.6 });
+    } else if (v === 2) {
+      // 4F 加護病房：東牆 3 間淋浴間（浴簾）、西牆 2 間隔間＋洗手台、淋浴椅
+      for (let i = 0; i < 3; i++) this.shower(f, 0.3 + i * 1.6, 1.9 + i * 1.6, r);
+      for (let i = 0; i < 2; i++) this.stall(f, 43.0, 1.0 + i * 1.04, Math.PI / 2, 0.3 + r());
+      for (let i = 0; i < 2; i++) this.sinkAt(f, 42.32, 4.6 + i * 1.4, Math.PI / 2, true, r);
+      this.prop('plastic_monobloc_chair_01', f, 46.9, 2.7, -Math.PI / 2 + 0.3);
+      this.prop('wheelchair_01', f, 45.2, 6.6, 2.4);
+    } else if (v === 3) {
+      // 5F 員工區：東牆小便斗、西牆 3 間隔間、北牆洗手台
+      for (let i = 0; i < 4; i++) { this.urinal(f, 47.7, 1.4 + i * 0.95); if (i) this.kb(f, 'tile', 47.25, 47.75, 0.5, 1.6, 0.93 + i * 0.95 - 0.02, 0.93 + i * 0.95 + 0.02, { solid: false, uv: 1 }); }
+      for (let i = 0; i < 3; i++) this.stall(f, 43.0, 1.0 + i * 1.04, Math.PI / 2, i === 1 ? 0 : 0.4 + r());
+      this.sinkAt(f, 43.3, 8.18, Math.PI, true, r); this.sinkAt(f, 46.7, 8.18, Math.PI, true, r);
+      this.prop('WetFloorSign_01', f, 45.6, 5.2, 0.7);
+      this.prop('plastic_broom', f, 47.5, 7.2, -Math.PI / 2, { collide: false });
+    } else {
+      // 6F 精神科：沒有門的隔間、鋼製洗手槽、拿掉鏡子只留不鏽鋼板、牆上指甲抓痕
+      for (let i = 0; i < 3; i++) this.stall(f, 47.0, 1.0 + i * 1.04, -Math.PI / 2, 1.6);
+      this.kb(f, 'steelShelf', 42.25, 42.85, 0, 0.88, 2.0, 5.2, { uv: 1 });
+      this.kb(f, 'frame', 42.25, 42.9, 0.88, 0.95, 1.95, 5.25, { solid: false, uv: 1, grime: false });
+      for (const z of [2.6, 4.6]) this.kb(f, 'steelShelf', 42.25, 42.3, 1.25, 1.95, z - 0.3, z + 0.3, { solid: false, uv: 1 });
+      for (let i = 0; i < 4; i++) this.decalWall(DECAL.scratch, f, 'x', 8.25, -1, 43 + r() * 4, 0.6 + r() * 1.2, 0.8, 0.8, r() * 6);
+      this.decalWall(DECAL.hand, f, 'z', 47.72, -1, 5.8, 1.3, 0.8, 0.8);
+      this.decalFloor(DECAL.puddle, f, 45, 3.5, 3.2, 3.0, r());
+      this.prop('vintage_suitcase', f, 44.6, 6.8, 0.4, { scale: 0.5, collide: false });
     }
-    // 隔間（靠東牆、門朝西；背板貼東牆）
-    const n = 4, sp = 1.04, zs = 0.85;
-    for (let i = 0; i < n; i++) {
-      const z = zs + i * sp, st = Q.toiletStall(this.X, this.ctx.B, this.ctx.M, i === 2 ? 0 : 0.25 + r() * 1.1);
-      this.put(f, st, 47.0, z, -Math.PI / 2);
-    }
-    // 隔板碰撞（n+1 片）與隔間門前的立柱
-    for (let i = 0; i <= n; i++) this.solid(f, 47.0, zs - sp / 2 + i * sp, 1.5, 0.08, 2.0);
-    for (let i = 0; i < n; i++) this.solid(f, 46.25, zs + i * sp + 0.37, 0.06, 0.26, 2.0);
-    // 入口遮擋牆（從門口看不到隔間，要繞進來）
-    this.kb(f, 'tile', 45.9, 47.9, 0, 2.1, 6.35, 6.47, { uv: 1.2 });
-    this.prop('plastic_broom', f, 42.6, 7.7, Math.PI / 2, { collide: false });
-    this.prop('bleach_bottle', f, 43.1, 8.0, 0.3);
-    this.prop('trashbag', f, 47.3, 7.4, r() * 6);
-    this.decalFloor(DECAL.puddle, f, 46.2, 2.6, 1.6, 2.2, r());
+    this.decalFloor(DECAL.puddle, f, 44.4 + r() * 2, 2 + r() * 4, 1.4, 2.0, r());
     this.scatterRoomDecals(f, 42, W, 0, 8.5, 1.4, false);
-    this.papers(f, 43, 45.5, 1, 7, 6);
+    this.papers(f, 43.2, 45.8, 3.6, 7, 5);
   }
 
   // ======================= 房間佈景 =======================
@@ -522,21 +582,71 @@ export class HospitalBuilder {
     this.ceilingDebris(f, x0 + 1, x1 - 1, z0 + 1, z1 - 1, 2);
   }
 
-  /** 倉庫／布草間：四周鐵架、紙箱、布草車 */
+  /** 倉庫：依 o.kind 有不同用途（linen 布草、sterile 無菌耗材、equip 器材、janitor 清潔、effects 病患遺物、records 病歷檔案、gas 氣瓶） */
   storage(f, x0, x1, z0, z1, seed = 1, o = {}) {
-    const r = rng(seed * 53 + f);
-    const racks = ['worn_metal_rack', 'steel_frame_shelves_02', 'Shelf_01'];
-    for (let x = x0 + 0.7; x < x1 - 0.6; x += 1.05) {
-      const outerZ = z0 < 9 ? z0 + 0.35 : z1 - 0.35;
-      const n = racks[Math.floor(r() * racks.length)];
-      this.prop(n, f, x, outerZ + (n === 'Shelf_01' ? (z0 < 9 ? -0.13 : 0.13) : 0), z0 < 9 ? 0 : Math.PI);
-      if (r() < 0.6) this.prop(r() < 0.5 ? 'cardboard_box_01' : 'medical_box', f, x + (r() - 0.5) * 0.3, outerZ, r() * 3, { y: 0.95 + Math.floor(r() * 2) * 0.5, collide: false });
+    const r = rng(seed * 53 + f), B = this.ctx.B, X = this.X, south = z0 < 9, s = south ? 1 : -1;
+    const outerZ = south ? z0 + 0.35 : z1 - 0.35, rotOut = south ? 0 : Math.PI, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
+    const pick = (a) => a[Math.floor(r() * a.length)];
+    const along = (fn, step = 1.05) => { for (let x = x0 + 0.7; x < x1 - 0.6; x += step) fn(x); };
+    const side = (fn, step = 0.95) => { for (let z = z0 + 1.2; z < z1 - 1.0; z += step) fn(z); };
+    const kind = o.kind || 'general';
+    if (kind === 'linen') {
+      along((x) => { this.prop('painted_wooden_shelves', f, x, outerZ - s * 0.2, rotOut); for (const y of [0.32, 0.72]) if (r() < 0.8) this.add(f, new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.1 + r() * 0.12, 0.3), X.sheet), x, y + 0.07, outerZ - s * 0.02, r() * 0.2, false); }, 0.6);
+      for (let i = 0; i < 3; i++) this.put(f, Q.linenCart(X, B, seed + i), x0 + 1.3 + i * 1.3, cz + (r() - 0.5) * 1.5, r() * 0.6, [0.65, 0.95, 1.0]);
+      for (let i = 0; i < 3; i++) { const h = Q.coveredBody(X, X.sheet, r(), 0); h.scale.set(0.6, 0.5, 0.5); this.add(f, h, x0 + 1 + r() * (x1 - x0 - 2), 0.02, cz + s * (1.5 + r() * 1.5), r() * 6); }
+      side((z) => this.prop('worn_metal_rack', f, x1 - 0.35, z, -Math.PI / 2), 1.0);
+    } else if (kind === 'sterile') {
+      along((x) => { this.prop('steel_frame_shelves_02', f, x, outerZ, rotOut); for (const y of [0.42, 1.02, 1.62]) if (r() < 0.75) this.prop('medical_box', f, x, outerZ, r() * 0.3, { y, collide: false }); }, 0.7);
+      side((z) => { this.prop('steel_frame_shelves_02', f, x1 - 0.3, z, -Math.PI / 2); if (r() < 0.6) this.prop('medical_box', f, x1 - 0.3, z, Math.PI / 2, { y: 1.02, collide: false }); }, 0.7);
+      this.prop('industrial_storage_cart', f, cx - 0.3, cz, Math.PI / 2);
+      this.prop('tool_cart', f, cx - 0.6, cz + s * 2.4, 0.3);
+      for (let i = 0; i < 6; i++) this.prop('medical_box', f, x0 + 0.8 + r() * (x1 - x0 - 2), cz + (r() - 0.5) * 4, r() * 6, { collide: false });
+      this.addBottles(f, cx - 0.3, cz, 3, 1.38);
+    } else if (kind === 'equip') {
+      for (let i = 0; i < 3; i++) this.prop('wheelchair_01', f, x0 + 1.0 + i * 0.7, outerZ + s * 0.4, rotOut + Math.PI, { collide: i === 1 });
+      this.prop('old_bed_frame', f, x1 - 0.5, cz, -Math.PI / 2 + 0.1, { tilt: [0, 0.25], y: 0.05 });
+      for (let i = 0; i < 4; i++) this.add(f, P.ivStand(B), x0 + 0.5 + r() * 0.8, cz + s * (1.6 + r() * 0.8));
+      for (let i = 0; i < 3; i++) this.prop('vintage_crutches_01', f, x0 + 0.3, cz - s * (1.0 + i * 0.3), Math.PI / 2, { tilt: [0.15, 0], collide: false });
+      this.put(f, Q.gurney(X, B, null, seed), cx + 0.6, cz - s * 1.8, Math.PI / 2 + 0.15, [2.0, 0.7, 0.9]);
+      this.put(f, Q.screenPartition(X, B, seed), cx, cz + s * 0.6, 0.3, [1.6, 0.5, 1.7]);
+      this.prop('metal_tool_chest', f, x1 - 0.5, outerZ + s * 0.5, -Math.PI / 2);
+    } else if (kind === 'janitor') {
+      along((x) => { this.prop('Shelf_01', f, x, outerZ + (south ? -0.13 : 0.13), rotOut); for (const y of [0.5, 1.0]) if (r() < 0.7) this.prop(pick(['bleach_bottle', 'multi_cleaner_5_litre', 'plastic_jerrycan']), f, x + (r() - 0.5) * 0.5, outerZ + s * 0.05, r() * 3, { y, collide: false }); });
+      this.put(f, Q.sink(X, B), x1 - 0.32, cz, -Math.PI / 2, [0.45, 0.6, 0.9]);
+      for (let i = 0; i < 2; i++) this.prop('plastic_broom', f, x1 - 0.25, cz + 1.0 + i * 0.35, -Math.PI / 2, { collide: false });
+      this.prop('WetFloorSign_01', f, cx, cz + s * 1.5, 0.8);
+      for (let i = 0; i < 5; i++) this.prop(pick(['metal_jerrycan', 'plastic_jerrycan', 'industrial_pastic_container', 'plastic_crate_01']), f, x0 + 0.6 + r() * (x1 - x0 - 1.8), cz + s * (2 + r() * 1.5), r() * 6);
+      this.prop('hand_truck', f, x0 + 0.5, cz - s * 1.8, 1.2);
+      this.decalFloor(DECAL.puddle, f, cx + 0.8, cz, 2.2, 1.6, r());
+    } else if (kind === 'effects') {
+      // 病患私人物品：行李箱、衣物、舊鞋櫃（精神科住院時被收走的東西）
+      along((x) => { this.prop('worn_metal_rack', f, x, outerZ, rotOut); for (const y of [0.05, 0.62, 1.2]) if (r() < 0.7) this.prop('vintage_suitcase', f, x, outerZ, rotOut + (r() - 0.5) * 0.2, { y, scale: 0.5, collide: false }); });
+      this.prop('painted_wooden_cabinet', f, x1 - 0.35, cz - 1.0, -Math.PI / 2);
+      this.prop('vintage_wooden_drawer_01', f, x1 - 0.5, cz + 1.4, -Math.PI / 2);
+      for (let i = 0; i < 6; i++) this.prop(pick(['vintage_suitcase', 'cardboard_box_01', 'cardboard_box_01']), f, x0 + 0.8 + r() * (x1 - x0 - 2), cz + (r() - 0.5) * 3.5, r() * 6, { scale: 0.5 + r() * 0.15, collide: false, y: 0 });
+      for (let i = 0; i < 4; i++) { const c = Q.coveredBody(X, X.gown || X.sheet, r(), 0); c.scale.set(0.35, 0.3, 0.3); this.add(f, c, x0 + 1 + r() * (x1 - x0 - 2), 0.02, cz + (r() - 0.5) * 3, r() * 6); }
+      this.prop('WoodenChair_01', f, x0 + 0.6, cz + s * 2.6, 0.8);
+      this.prop('old_gas_mask', f, cx, cz, 0.5, { y: 0.06, tilt: [Math.PI / 2, 0], collide: false });
+    } else if (kind === 'records') {
+      // 病歷檔案室：一排排書架，地上散滿病歷
+      for (let row = 0; row < 3; row++) {
+        const z = (south ? z0 + 1.6 : z1 - 1.6) + s * row * 2.2;
+        for (let x = x0 + 1.0; x < x1 - 1.5; x += 1.4) this.prop(r() < 0.75 ? 'wooden_bookshelf_worn' : 'drawer_cabinet', f, x, z, rotOut + (r() < 0.1 ? 0.4 : 0));
+      }
+      this.prop('wooden_bookshelf_worn', f, x1 - 1.2, cz, Math.PI / 2 + 0.2, { tilt: [1.45, 0], y: 0.3, collide: false });
+      for (let i = 0; i < 8; i++) this.prop(pick(['binder_notebook', 'clipboard', 'office_notepads']), f, x0 + 0.6 + r() * (x1 - x0 - 1.2), z0 + 0.8 + r() * (z1 - z0 - 1.6), r() * 6, { collide: false, scale: 0.6 });
+      this.papers(f, x0 + 0.5, x1 - 0.5, z0 + 0.5, z1 - 0.5, 30);
+    } else if (kind === 'gas') {
+      along((x) => this.prop('steel_frame_shelves_02', f, x, outerZ, rotOut), 0.7);
+      for (let i = 0; i < 10; i++) this.prop('propane_tank', f, x0 + 0.6 + (i % 5) * 0.4, cz + Math.floor(i / 5) * 0.42, 0);
+      for (let i = 0; i < 3; i++) this.prop(i % 2 ? 'Barrel_01' : 'Barrel_02', f, x1 - 0.6, cz - 1 + i * 0.65, r() * 3);
+      this.prop('propane_tank', f, cx, cz + s * 2, 0.3, { tilt: [Math.PI / 2, 0], y: 0.17, collide: false });
+    } else {
+      const racks = ['worn_metal_rack', 'steel_frame_shelves_02', 'Shelf_01'];
+      along((x) => { const n = pick(racks); this.prop(n, f, x, outerZ + (n === 'Shelf_01' ? (south ? -0.13 : 0.13) : 0), rotOut); if (r() < 0.6) this.prop(r() < 0.5 ? 'cardboard_box_01' : 'medical_box', f, x + (r() - 0.5) * 0.3, outerZ, r() * 3, { y: 0.95 + Math.floor(r() * 2) * 0.5, collide: false }); });
+      side((z) => this.prop('worn_metal_rack', f, x1 - 0.35, z, -Math.PI / 2));
+      for (let i = 0; i < 7; i++) this.prop(pick(['cardboard_box_01', 'plastic_crate_01', 'wooden_crate_01', 'industrial_pastic_container']), f, x0 + 0.8 + r() * (x1 - x0 - 2.5), z0 + 2.2 + r() * (z1 - z0 - 4.4), r() * 3);
     }
-    for (let z = z0 + 1.2; z < z1 - 1.0; z += 0.95) this.prop('worn_metal_rack', f, x1 - 0.35, z, -Math.PI / 2);
-    for (let i = 0; i < 7; i++) this.prop(['cardboard_box_01', 'plastic_crate_01', 'wooden_crate_01', 'industrial_pastic_container'][Math.floor(r() * 4)], f, x0 + 0.8 + r() * (x1 - x0 - 2.5), z0 + 2.2 + r() * (z1 - z0 - 4.4), r() * 3);
-    if (o.linen !== false) this.put(f, Q.linenCart(this.X, this.ctx.B, seed), x0 + 1.2, (z0 + z1) / 2, r() * 0.5, [0.65, 0.95, 1.0]);
-    if (r() < 0.5) this.prop('hand_truck', f, x0 + 0.5, z0 < 9 ? z1 - 0.8 : z0 + 0.8, 1.2);
-    this.prop('multi_cleaner_5_litre', f, x0 + 0.4, z0 < 9 ? z0 + 1.2 : z1 - 1.2, 0.2);
     this.papers(f, x0 + 0.5, x1 - 0.5, z0 + 1, z1 - 1, 8);
     this.scatterRoomDecals(f, x0, x1, z0, z1, 1, false);
   }
@@ -1132,7 +1242,7 @@ export class HospitalBuilder {
     this.decalWall(DECAL.scratch, f, 'x', 11.5, 1, 26, 1.0, 0.9, 1.0);
 
     // 南側
-    this.storage(f, 0, 6, 0, 8.5, 1);
+    this.storage(f, 0, 6, 0, 8.5, 1, { kind: 'linen' });
     this.ward(f, 6, 12, true, 2, 1, { wins: [9] });
     this.ward(f, 12, 18, true, 3, 2, { wins: [15] });
     this.treatment(f, 18, 24, 0, 8.5, 3);
@@ -1239,17 +1349,20 @@ export class HospitalBuilder {
     this.operatingRoom(f, 6, 14, 0, 8.5, 1);
     this.note(f, 10.4, 0.98, 4.0, 'n6');
     // 無菌儲藏 x∈[0,6]
-    this.storage(f, 0, 6, 0, 8.5, 31, { linen: false });
+    this.storage(f, 0, 6, 0, 8.5, 31, { kind: 'sterile' });
     // 北側：病理標本室、恢復室、麻醉藥品庫、外科醫師休息室
     {
       const k = this.kit;
       for (let s = 0; s < 2; s++) {
         const x = 8 + s * 3.6;
-        for (const yy of [0.85, 1.45, 2.05]) this.kb(f, 'steelShelf', x - 1.3, x + 1.3, yy, yy + 0.05, 19.3, 19.9, { solid: false, uv: 1 });
+        for (const yy of [0.25, 0.85, 1.45, 2.05]) this.kb(f, 'steelShelf', x - 1.3, x + 1.3, yy, yy + 0.05, 19.3, 19.9, { solid: false, uv: 1 });
+        for (const lx of [x - 1.27, x + 1.27]) for (const lz of [19.33, 19.87]) this.kb(f, 'frame', lx - 0.025, lx + 0.025, 0, 2.15, lz - 0.025, lz + 0.025, { solid: false, grime: false, uv: 1 });
         for (const y of [0.9, 1.5, 2.1]) for (let j = 0; j < 4; j++) { if (this.r() < 0.2) continue; this.add(f, P.specimenJar(B, s * 13 + j * 3 + Math.floor(y * 10)), x - 1.0 + j * 0.65 + (this.r() - 0.5) * 0.15, y, 19.6); }
       }
       this.solid(f, 9.8, 19.6, 7.4, 0.7, 2.2);
       this.kb(f, 'steelShelf', 7.5, 11, 0.88, 0.92, 14.5, 15.5, { uv: 1 });
+      this.kb(f, 'steelShelf', 7.5, 11, 0.12, 0.15, 14.6, 15.4, { solid: false, uv: 1 }); // 下層板
+      for (const lx of [7.56, 10.94]) for (const lz of [14.56, 15.44]) this.kb(f, 'frame', lx - 0.03, lx + 0.03, 0, 0.88, lz - 0.03, lz + 0.03, { solid: false, grime: false, uv: 1 });
       this.solid(f, 9.25, 15, 3.5, 1, 0.9);
       for (let j = 0; j < 4; j++) this.add(f, P.specimenJar(B, 40 + j), 7.9 + j * 0.8, 0.92, 15 + (this.r() - 0.5) * 0.4);
       this.prop('vintage_microscope', f, 10.6, 15.2, 2.5, { y: 0.92, collide: false });
@@ -1258,7 +1371,7 @@ export class HospitalBuilder {
       void k;
     }
     this.bays(f, 14, 24, false, 3, 6, { vent: false });
-    this.storage(f, 24, 32, 11.5, D, 33, { linen: false });
+    this.storage(f, 24, 32, 11.5, D, 33, { kind: 'gas' });
     for (let i = 0; i < 6; i++) this.prop('propane_tank', f, 30.5 + (i % 3) * 0.38, 13 + Math.floor(i / 3) * 0.4, 0);
     this.lockerRoom(f, 32, 42, 11.5, D, 9);
     this.prop('Sofa_01', f, 40.6, 14.5, -Math.PI / 2);
@@ -1316,7 +1429,7 @@ export class HospitalBuilder {
     this.scatterRoomDecals(f, 30, 42, 0, 8.5, 0.9, true);
     this.lightSpot(f, 36, CEIL - 0.2, 3.5, 0xd0e6ff, 1.2, 'flicker', 7);
     // 0～6：加護病房器材室
-    this.storage(f, 0, 6, 0, 8.5, 41);
+    this.storage(f, 0, 6, 0, 8.5, 41, { kind: 'equip' });
     // 北側：產房、待產室、新生兒加護、產後病房
     this.prop('old_bed_frame', f, 10, 17.8, Math.PI); this.add(f, Q.mattress(X, 2), 10, 0.44, 17.8, Math.PI);
     this.add(f, P.curtain(B, 3, 2.3), 8.0, 0.2, 16.2, 0); this.prop('vintage_cabinet_01', f, 13.4, 16.5, -Math.PI / 2);
@@ -1364,7 +1477,7 @@ export class HospitalBuilder {
     this.papers(f, 1, 41, 8.8, 11.2, 22);
     this.anchors.ghostSpots.push({ floor: f, pos: new THREE.Vector3(1.2, f * FH + 0.3, 10), trigger: (p) => p.x > 8 && p.x < 20 && p.z > 8.5 && p.z < 11.5, yaw: Math.PI / 2 });
     // 南側
-    this.storage(f, 0, 6, 0, 8.5, 51);
+    this.storage(f, 0, 6, 0, 8.5, 51, { kind: 'janitor' });
     this.prop('plastic_broom', f, 5.5, 7.8, 0, { collide: false }); this.prop('multi_cleaner_5_litre', f, 4.8, 7.6, 0.4);
     this.lockerRoom(f, 6, 12, 0, 8.5, 52);
     this.lockerRoom(f, 12, 18, 0, 8.5, 53);
@@ -1438,9 +1551,9 @@ export class HospitalBuilder {
     this.prop('wheelchair_01', f, 40, 6.5, 2); this.put(f, Q.anesthesiaMachine(X, B), 33.2, 2.4, Math.PI / 2, [0.6, 0.55, 1.5]);
     this.add(f, P.ivStand(B), 38.2, 0, 2.0);
     this.scatterRoomDecals(f, 30, 42, 0, 8.5, 1.2);
-    this.storage(f, 0, 6, 0, 8.5, 61, { linen: false });
+    this.storage(f, 0, 6, 0, 8.5, 61, { kind: 'effects' });
     // 北側：儲藏室、ECT 治療室、院長室
-    this.storage(f, 6, 14, 11.5, D, 62);
+    this.storage(f, 6, 14, 11.5, D, 62, { kind: 'records' });
     this.prop('wooden_crate_01', f, 8, 14, 0.3); this.prop('wooden_crate_01', f, 8.9, 14.3, 0.1);
     // ECT 治療室（電療床、機器、浴缸般的水療槽）
     for (let i = 0; i < 3; i++) {
@@ -1513,7 +1626,102 @@ export class HospitalBuilder {
     this.anchors.ghostSpots.push({ floor: f, pos: new THREE.Vector3(30.8, f * FH + 0.2, 6.2), trigger: (p) => p.x > 12 && p.x < 26, yaw: Math.PI / 2, final: true });
     const paper = new THREE.Mesh(new THREE.PlaneGeometry(0.21, 0.29), this.ctx.paperMat); paper.rotation.x = -Math.PI / 2;
     this.add(f, paper, 30.8, 0.62, 7.4, 0, false);
-    this.ctx.interact.add({ type: 'final', pos: new THREE.Vector3(30.8, f * FH + 0.65, 7.4), floor: f, label: '拿起紙條', icon: 'eye', size: 0.4, reach: 2.3, noOcclude: true });
+    this.ctx.interact.add({ type: 'final', pos: new THREE.Vector3(30.8, f * FH + 0.65, 7.4), floor: f, label: '拿起紙條', icon: 'eye', size: 0.4, reach: 2.3, noOcclude: true });    this.roofGarden(f);
+  }
+
+  /** 頂樓空中花園（荒廢）：步道、花台、乾掉的噴水池、藤架、長椅、晾床單的曬衣繩、枯樹 */
+  roofGarden(f) {
+    const A = this.ctx.assets, B = this.ctx.B, r = rng(707), kM = this.ctx.kM;
+    const mud = A.pbr('brown_mud_leaves_01', { key: 'xMud' }), grass = A.pbr('withered_grass', { key: 'xGrass' }), paving = A.pbr('grass_concrete_pavement', { key: 'xPaving' });
+    const plane = (mat, x0, x1, z0, z1, y, rep = 2) => {
+      const g = new THREE.PlaneGeometry(x1 - x0, z1 - z0).rotateX(-Math.PI / 2); const uv = g.attributes.uv;
+      for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * (x1 - x0) / rep, uv.getY(i) * (z1 - z0) / rep);
+      const m = new THREE.Mesh(g, mat); m.receiveShadow = true; this.add(f, m, (x0 + x1) / 2, y, (z0 + z1) / 2, 0, false); return m;
+    };
+    // 草皮（枯草）與步道
+    plane(grass, 0.2, 30, 0.2, 19.8, 0.012, 3);
+    plane(paving, 4, 41.9, 12.3, 14.2, 0.02, 2.5);
+    plane(paving, 15.1, 16.9, 1.2, 12.3, 0.02, 2.5);
+    plane(paving, 15.1, 16.9, 14.2, 18.8, 0.02, 2.5);
+    // 花台（矮水泥牆＋泥土＋植物）
+    const plants = ['shrub_03', 'shrub_04', 'weed_plant_02', 'nettle_plant', 'dry_branches_medium_01'];
+    const bed = (x0, x1, z0, z1) => {
+      const h = 0.48, t = 0.14;
+      this.kb(f, 'conc', x0, x1, 0, h, z0, z0 + t, { uv: 1.5 }); this.kb(f, 'conc', x0, x1, 0, h, z1 - t, z1, { uv: 1.5 });
+      this.kb(f, 'conc', x0, x0 + t, 0, h, z0 + t, z1 - t, { uv: 1.5 }); this.kb(f, 'conc', x1 - t, x1, 0, h, z0 + t, z1 - t, { uv: 1.5 });
+      plane(mud, x0 + t, x1 - t, z0 + t, z1 - t, h - 0.06, 1.5);
+      this.solid(f, (x0 + x1) / 2, (z0 + z1) / 2, x1 - x0 - 0.3, z1 - z0 - 0.3, h);
+      const n = Math.round((x1 - x0) * (z1 - z0) * 0.9);
+      for (let i = 0; i < n; i++) this.prop(plants[Math.floor(r() * plants.length)], f, x0 + 0.35 + r() * (x1 - x0 - 0.7), z0 + 0.35 + r() * (z1 - z0 - 0.7), r() * 6, { y: h - 0.06, scale: 0.8 + r() * 0.8, collide: false });
+    };
+    bed(2.5, 13.5, 16.6, 19.4); bed(18.5, 28.5, 16.6, 19.4); bed(2.5, 13.5, 0.6, 3.4); bed(18.5, 27.5, 0.6, 3.4);
+    // 乾掉的噴水池（圓形池壁、積著黑水、中央斷掉的噴嘴）
+    {
+      const cx = 16, cz = 8, R = 1.7, conc = kM.conc;
+      const ring = new THREE.Mesh(new THREE.CylinderGeometry(R, R, 0.5, 40, 1, true), conc); ring.material.side = THREE.DoubleSide; this.add(f, ring, cx, 0.25, cz, 0, false);
+      const rim = new THREE.Mesh(new THREE.TorusGeometry(R, 0.1, 8, 40).rotateX(Math.PI / 2), conc); this.add(f, rim, cx, 0.5, cz, 0, false);
+      const water = new THREE.Mesh(new THREE.CircleGeometry(R - 0.05, 40).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x0b0e0c, roughness: 0.06, metalness: 0.2 })); this.add(f, water, cx, 0.18, cz, 0, false);
+      const col = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.22, 0.9, 14), conc); this.add(f, col, cx, 0.45, cz, 0, false);
+      const bowl = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.2, 0.2, 20, 1, true), conc); bowl.material = conc; this.add(f, bowl, cx, 0.95, cz, 0.3, false);
+      this.solid(f, cx, cz, R * 1.7, R * 1.7, 0.5);
+      for (let i = 0; i < 6; i++) this.prop('dry_branches_medium_01', f, cx + (r() - 0.5) * 2.2, cz + (r() - 0.5) * 2.2, r() * 6, { y: 0.18, scale: 0.6, collide: false });
+    }
+    // 藤架與長椅（西側休憩區）
+    {
+      const wood = 'wood', x0 = 3, x1 = 9.5, z0 = 6, z1 = 10.6, H = 2.45;
+      for (const x of [x0, x1]) for (const z of [z0, z1]) this.kb(f, wood, x - 0.09, x + 0.09, 0, H, z - 0.09, z + 0.09, { uv: 1 });
+      for (const z of [z0, z1]) this.kb(f, wood, x0 - 0.3, x1 + 0.3, H, H + 0.16, z - 0.06, z + 0.06, { solid: false, uv: 1 });
+      for (let x = x0; x <= x1 + 0.01; x += 0.55) this.kb(f, wood, x - 0.04, x + 0.04, H + 0.16, H + 0.26, z0 - 0.35, z1 + 0.35, { solid: false, uv: 1 });
+      // 枯藤：垂下的乾枝
+      for (let i = 0; i < 10; i++) this.prop('dry_branches_medium_01', f, x0 + r() * (x1 - x0), z0 + r() * (z1 - z0), r() * 6, { y: H + 0.2, scale: 0.7, tilt: [Math.PI, 0], collide: false });
+      const bench = (x, z, rot) => {
+        const g = new THREE.Group(), wm = this.ctx.M.wood, cm = kM.conc;
+        for (const lx of [-0.65, 0.65]) { const l = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.42, 0.42), cm); l.position.set(lx, 0.21, 0); g.add(l); }
+        for (let j = 0; j < 3; j++) { const sl = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.04, 0.12), wm); sl.position.set(0, 0.44, -0.14 + j * 0.14); sl.rotation.z = j === 1 ? 0.06 : 0; g.add(sl); }
+        g.traverse((m) => { if (m.isMesh) { m.castShadow = true; m.receiveShadow = true; } });
+        this.add(f, g, x, 0, z, rot, false); this.solid(f, x, z, Math.abs(Math.cos(rot)) > 0.5 ? 1.6 : 0.45, Math.abs(Math.cos(rot)) > 0.5 ? 0.45 : 1.6, 0.46);
+      };
+      bench(6.2, z0 + 0.5, 0); bench(6.2, z1 - 0.5, Math.PI);
+      this.prop('side_table_01', f, 6.2, (z0 + z1) / 2, 0.3);
+      this.prop('WoodenChair_01', f, 8.6, 8.4, 2.2, { tilt: [1.45, 0], y: 0.25, collide: false });
+      bench(20.5, 11.6, Math.PI); bench(11.5, 14.9, 0);
+    }
+    // 枯樹（大圓花台）
+    {
+      const cx = 24, cz = 8, conc = kM.conc;
+      const pot = new THREE.Mesh(new THREE.CylinderGeometry(1.3, 1.35, 0.55, 32), conc); this.add(f, pot, cx, 0.275, cz, 0, false);
+      const soil = new THREE.Mesh(new THREE.CircleGeometry(1.2, 32).rotateX(-Math.PI / 2), mud); this.add(f, soil, cx, 0.555, cz, 0, false);
+      this.solid(f, cx, cz, 2.4, 2.4, 0.55);
+      const bark = this.ctx.M.wood.clone(); bark.color.set(0x4a4238);
+      const tree = new THREE.Group();
+      const limb = (x, y, z, len, rad, rx, rz, depth) => {
+        const m = new THREE.Mesh(new THREE.CylinderGeometry(rad * 0.6, rad, len, 7).translate(0, len / 2, 0), bark);
+        m.position.set(x, y, z); m.rotation.set(rx, 0, rz); m.castShadow = true; tree.add(m);
+        if (depth <= 0) return;
+        const tip = new THREE.Vector3(0, len, 0).applyEuler(m.rotation).add(m.position);
+        for (let i = 0; i < 2 + (depth > 1 ? 1 : 0); i++) limb(tip.x, tip.y, tip.z, len * (0.55 + r() * 0.2), rad * 0.6, rx + (r() - 0.5) * 1.2, rz + (r() - 0.5) * 1.3, depth - 1);
+      };
+      limb(0, 0, 0, 2.2, 0.2, 0.05, -0.08, 3);
+      this.add(f, tree, cx, 0.5, cz, 0, false);
+    }
+    // 曬衣繩：兩根鐵柱之間掛著發黃的床單
+    {
+      const x0 = 19.5, x1 = 27.5, z = 5.2;
+      for (const x of [x0, x1]) { this.kb(f, 'rustyK', x - 0.04, x + 0.04, 0, 2.1, z - 0.04, z + 0.04, { uv: 1 }); this.kb(f, 'rustyK', x - 0.04, x + 0.04, 2.0, 2.05, z - 0.5, z + 0.5, { solid: false, uv: 1 }); }
+      for (const dz of [-0.45, 0.45]) { const line = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.006, x1 - x0, 4).rotateZ(Math.PI / 2), B.chrome); this.add(f, line, (x0 + x1) / 2, 2.02, z + dz, 0, false); }
+      for (let i = 0; i < 4; i++) { const sh = P.curtain(B, 1.2 + r() * 0.4, 1.4); sh.traverse((m) => { if (m.isMesh) { m.material = this.X.sheet; m.castShadow = true; } }); this.add(f, sh, x0 + 0.9 + i * 1.9, 0.62, z + (i % 2 ? 0.45 : -0.45), 0, false); }
+    }
+    // 散落的花盆（有的倒了）、生鏽的路燈、園藝工具
+    for (let i = 0; i < 9; i++) {
+      const x = 2.5 + r() * 26, z = 4 + r() * 12; if (Math.abs(x - 16) < 2.4 && Math.abs(z - 8) < 2.4) continue; if (Math.abs(x - 24) < 1.8 && Math.abs(z - 8) < 1.8) continue; if (z > 12 && z < 14.4) continue;
+      const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.16, 0.36, 14), kM.conc); const tip = r() < 0.3;
+      if (tip) { pot.rotation.z = Math.PI / 2; this.add(f, pot, x, 0.18, z, r() * 6, false); }
+      else { this.add(f, pot, x, 0.18, z, 0, false); this.prop(plants[Math.floor(r() * 3)], f, x, z, r() * 6, { y: 0.34, scale: 0.6, collide: false }); }
+    }
+    for (const [x, z] of [[10, 12], [22, 12], [16, 18.6]]) this.prop('street_lamp_01', f, x, z, 0, { scale: 0.7 });
+    this.prop('plastic_broom', f, 13.8, 3.9, 0.4, { tilt: [1.5, 0], y: 0.05, collide: false });
+    this.prop('metal_jerrycan', f, 29.2, 16.2, 0.5);
+    this.prop('wooden_stool_01', f, 29.0, 3.6, 0.4);
   }
 
   /** 天花板／牆面／地板的細節層 */
@@ -1607,6 +1815,35 @@ export class HospitalBuilder {
     this.decalRemoved = removed;
   }
 
+  /** 病歷紙條往下貼齊底下的家具或地板（家具被隨機拿掉時，紙條不會浮在半空） */
+  settleNotes() {
+    const rc = new THREE.Raycaster(), down = new THREE.Vector3(0, -1, 0), moved = [];
+    this.ctx.groups.forEach((g) => g.updateMatrixWorld(true));
+    for (const it of this.ctx.interact.items) {
+      if ((it.type !== 'note' && it.type !== 'key') || !it.mesh) continue;
+      const g = this.ctx.groups[it.floor], m = it.mesh, y0 = it.floor * FH;
+      const o = m.getWorldPosition(new THREE.Vector3()); o.y += 0.03;
+      rc.set(o, down); rc.far = 3;
+      const hit = rc.intersectObjects(g.children, true).find((h) => {
+        let p = h.object; while (p) { if (p === m) return false; p = p.parent; }
+        return h.object.visible !== false && !h.object.material?.transparent;
+      });
+      let top = hit ? Math.max(hit.point.y, y0) : y0;
+      // 建築方塊（櫃台、桌面）在這時還沒合併成網格，用碰撞盒補上
+      for (const b of this.ctx.world.boxes) if (b.enabled !== false && o.x > b.minX && o.x < b.maxX && o.z > b.minZ && o.z < b.maxZ && b.maxY <= o.y + 0.02 && b.maxY > top) top = b.maxY;
+      // 底下完全沒有家具（原本的櫃子被隨機拿掉）：補一件高度相符的家具，而不是讓紙條掉到地上
+      const h = o.y - 0.03 - y0;
+      if (h > 0.3 && top < o.y - 0.15) {
+        const [name, base] = h < 0.8 ? ['painted_wooden_nightstand', 0.62] : h < 1.35 ? ['painted_wooden_cabinet', 1.18] : ['drawer_cabinet', 1.88];
+        this.prop(name, it.floor, o.x, o.z, Math.round(Math.random() * 3) * Math.PI / 2, { scale: h / base });
+        top = o.y - 0.03;
+      }
+      const dy = top + 0.004 - (o.y - 0.03);
+      if (Math.abs(dy) > 0.02) { m.position.y += dy; it.pos.y += dy; moved.push(`${it.id || it.type}@${it.floor}:${dy.toFixed(2)}`); }
+    }
+    this.notesMoved = moved; if (typeof window !== "undefined") window.__notesMoved = moved;
+  }
+
   build() {
     this.slabs();
     this.floorB1(); this.floor1(); this.floor2(); this.floor3(); this.floor4(); this.floor5(); this.floor6(); this.roof();
@@ -1614,6 +1851,7 @@ export class HospitalBuilder {
     this.anchors.exterior = new Exterior(this).build();
     this.anchors.extOpen = this.extOpen || [];
     this.validateDecals();
+    this.settleNotes();
     // 隨機靈異的點位（每次遊玩用 Math.random 重新挑選；被挑中的物件會受保護、不參與靜態合併）
     const curt = [], bodies = [], usable = [], swings = [], radios = [], beds = [];
     this.ctx.groups.forEach((g, f) => g.traverse((o) => {

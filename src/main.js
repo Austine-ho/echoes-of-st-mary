@@ -416,7 +416,7 @@ class Game {
   useDoor(d, fast) {
     if (d.locked) {
       this.audio.doorRattle(d.center); this.controller.impulse(0.15);
-      if (d.needsKey) { this.hud.subtitle('鎖住了……要鑰匙。', 2.2); if (!this.flags.needKey) { this.flags.needKey = true; this.hud.objective(OBJECTIVES.needKey); } }
+      if (d.needsKey) { this.hud.subtitle('鎖住了……院長應該有鑰匙。', 2.6); if (!this.flags.needKey) { this.flags.needKey = true; this.hud.objective(OBJECTIVES.needKey); } }
       else if (d === this.doors.w1chain) this.hud.subtitle('鐵鍊纏死了。', 1.8);
       return;
     }

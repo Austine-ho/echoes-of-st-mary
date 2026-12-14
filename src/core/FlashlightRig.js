@@ -11,11 +11,13 @@ function makeCookie() {
   for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
     const dx = (x - S / 2) / (S / 2), dy = (y - S / 2) / (S / 2);
     const r = Math.hypot(dx, dy);
-    // 沒有熱點、沒有環紋：中央平均，往外慢慢暗下去，看不出光斑邊界
-    let v = Math.pow(Math.max(0, 1 - r * r), 1.4);
-    v = 0.12 + 0.88 * v;
-    v *= THREE.MathUtils.smoothstep(1.0, 0.2, r);
-    v *= 0.97 + 0.03 * rnd(x, y);
+    // 真實手電筒：中央有柔和的亮芯、主光束往外漸暗、外圍一圈淡淡的溢光；
+    // 不做反光杯環紋、外環、色散與鏡片污漬（那些會形成一圈圈的假光斑）
+    let v = 0.42 * Math.exp(-r * r * 7);                  // 柔和亮芯
+    v += 0.5 * Math.pow(Math.max(0, 1 - r * r), 1.3);    // 主光束
+    v *= THREE.MathUtils.smoothstep(1.0, 0.45, r);
+    v += 0.09 * THREE.MathUtils.smoothstep(1.0, 0.6, r); // 外圍溢光
+    v *= 0.96 + 0.04 * rnd(x, y);
     const fringe = 0;
     const i = (y * S + x) * 4;
     img.data[i] = Math.min(255, (v + fringe * 0.6) * 255);
@@ -90,11 +92,11 @@ export class FlashlightRig {
   constructor(scene, camera, quality) {
     this.scene = scene; this.camera = camera; this.quality = quality;
     this.on = true; this.focus = 0; this.flickerT = 0; this.dead = 0;
-    this.baseIntensity = 300; this.baseAngle = 0.95;
+    this.baseIntensity = 330; this.baseAngle = 0.78;
     this.holder = new THREE.Object3D(); // 手持位置，延遲跟隨鏡頭
     this.handOffset = [0.18, -0.2, -0.15];
     scene.add(this.holder);
-    const spot = (this.spot = new THREE.SpotLight(0xffe6c4, this.baseIntensity, 34, this.baseAngle, 1.0, 2));
+    const spot = (this.spot = new THREE.SpotLight(0xffe6c4, this.baseIntensity, 34, this.baseAngle, 0.9, 2));
     spot.castShadow = quality.shadows;
     spot.shadow.mapSize.set(quality.shadowSize, quality.shadowSize);
     spot.shadow.camera.near = 0.15; spot.shadow.camera.far = 18;

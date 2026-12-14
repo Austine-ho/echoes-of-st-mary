@@ -65,6 +65,7 @@ export class Exterior {
     m.scale.setScalar(o.scale ?? 1); m.position.set(x, o.y ?? G, z); m.rotation.y = ry;
     if (o.tilt) { m.rotation.x = o.tilt[0]; m.rotation.z = o.tilt[1]; }
     m.traverse((c) => { if (c.isMesh) { c.castShadow = o.shadow ?? true; c.receiveShadow = true; } });
+    m.userData.shadow = o.shadow ?? true; // 邊玩邊下載：模型晚點才放進來時沿用
     this.grp.add(m);
     if (o.solid) this.solid(x - o.solid[0] / 2, x + o.solid[0] / 2, z - o.solid[1] / 2, z + o.solid[1] / 2, o.solid[2] ?? 1.2, o.y ?? G);
     return m;

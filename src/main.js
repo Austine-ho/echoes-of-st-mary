@@ -54,7 +54,7 @@ class Game {
 
   async load() {
     const T0 = performance.now(), lap = (n) => (this.loadT = this.loadT || []).push([n, Math.round(performance.now() - T0)]);
-    const A = (this.assets = new Assets(this.R.renderer, this.quality, (v) => this.hud.progress(v * 0.92, `載入素材 ${Math.round(v * 100)}%`)));
+    const A = (this.assets = new Assets(this.R.renderer, this.quality, (v) => !this.loaded && this.hud.progress(v * 0.92, `載入素材 ${Math.round(v * 100)}%`)));
     // 烘焙光照資料一開始就全部並行下載（原本是一層等一層，手機上最慢的一段）
     const bakeP = new URLSearchParams(location.search).has('nobake') ? Promise.resolve([])
       : fetch(import.meta.env.BASE_URL + 'baked/manifest.json').then((r) => (r.ok ? r.json() : {})).catch(() => ({}))
@@ -100,14 +100,17 @@ class Game {
     this.M.fabric = A.pbr('fabric_stained', { key: 'propFabric' });
     this.B = makeBasicMats({ rusty: this.M.rusty, carpet: this.M.carpet, paintTex: this.M.paintTex, fabric: this.M.fabric });
     const hdrP = Promise.all([A.hdri('debris_basement_corridor'), A.hdri('rogland_moonlit_night')]);
-    await Promise.all(MODELS.map((m) => A.model(m)));
+    // 邊玩邊下載（預設）：這裡只先載手電筒與外場樹皮材質，其餘模型建好場景後依樓層下載；?nostream 改回全部先下載
+    this.stream = !new URLSearchParams(location.search).has('nostream');
+    this.wearLQ = this.quality.key === 'mobile' || this.quality.key === 'low';
+    await Promise.all((this.stream ? ['hand_flashlight', 'tree_stump_01'] : MODELS).map((m) => A.model(m)));
     const [envHdr, skyHdr] = await hdrP;
     lap('assets'); this.hud.progress(0.94, '建構醫院');
     await new Promise((r) => setTimeout(r, 30));
-    this.setupScene(envHdr, skyHdr); lap('build');
+    await this.setupScene(envHdr, skyHdr); lap('build');
     if (A.models.hand_flashlight) this.flash.attachHand(A.models.hand_flashlight);
     for (const [f, d] of await bakeP) if (d) { try { this.applyBake(f, d); } catch (e) { console.warn('bake skipped', f, e); } }
-    lap('bake'); wearScene(this.scene, this.quality.key === 'mobile' || this.quality.key === 'low', [this.flash.hand]);
+    lap('bake'); wearScene(this.scene, this.wearLQ, [this.flash.hand]);
     this.hud.progress(0.98, '編譯著色器');
     await new Promise((r) => setTimeout(r, 30));
     // 預先編譯所有樓層的 shader，避免進入新樓層時卡頓
@@ -118,7 +121,8 @@ class Game {
     this.hud.progress(1, '');
     this.hud.ready();
     $('start').onclick = () => this.start();
-    window.__game = this;
+    window.__game = this; this.loaded = true;
+    if (this.stream) this.streamRest();
     // 把這次載入用到的素材交給離線快取保存（第一次開啟時 SW 尚未接手）
     if (import.meta.env.PROD && 'serviceWorker' in navigator) navigator.serviceWorker.ready.then((r) => r.active?.postMessage({ cache: performance.getEntriesByType('resource').map((e) => e.name) })).catch(() => {});
     if (import.meta.env.DEV) window.__exportFloor = (f) => this.exportFloorForBake(f);
@@ -210,7 +214,7 @@ class Game {
     return { b64, mats, lights: this.bakeLights.filter((l) => l.floor === f) };
   }
 
-  setupScene(envHdr, skyHdr) {
+  async setupScene(envHdr, skyHdr) {
     const scene = this.scene;
     this.R.setEnvironment(envHdr, 0.3);
     this.skyTex = skyHdr;
@@ -264,17 +268,22 @@ class Game {
     const { anchors, doors, bakeLights } = new HospitalBuilder(ctx).build();
     this.bakeLights = bakeLights;
     this.anchors = anchors; this.doors = doors;
+    // 邊玩邊下載
+    if (this.stream) {
+      // 開場站在停車場：只先下載室外模型與 1F 不剔除的（例如壁燈）；1F 室內道具在標題畫面與走向大門時於背景下載
+      const first = [...this.assets.pendingIn(this.outside), ...this.assets.pendingIn(this.groups[1]).filter((p) => !p.userData.cull)];
+      await Promise.all([...new Set(first.map((ph) => ph.userData.stream))].map((n) => this.assets.model(n)));
+      for (const ph of first) this.assets.fill(ph);
+      this.hud.progress(0.94, '建構醫院');
+    }
     // 靜態合併小道具（不改畫面，只減少 draw call）；?nobatch 可關閉比較
     if (!new URLSearchParams(location.search).has('nobatch') && !new URLSearchParams(location.search).has('nobake')) {
-      const prot = [anchors, doors, this.interact.items, bakeLights];
+      const prot = (this.batchProt = [anchors, doors, this.interact.items, bakeLights]);
       const st = [batchStatic(this.groups, prot), batchStatic([this.outside], prot, { cells: true })];
       console.info('static batch', st);
     }
     // 距離剔除：每層把道具中心算好，只畫目前樓層附近的道具；上下層只留樓梯間的
-    this.cullList = this.groups.map((g, f) => g.children.filter((o) => o.userData.cull).map((o) => {
-      const b = new THREE.Box3().setFromObject(o), c = b.getCenter(new THREE.Vector3());
-      return { o, c, r: b.getSize(new THREE.Vector3()).length() / 2, f };
-    }));
+    this.cullList = this.groups.map((g, f) => this.cullEntries(g, f));
     this.cullT = 0;
     this.atmo = new Atmosphere(this, anchors);
     this.director = new ParanormalDirector(this, anchors);
@@ -291,6 +300,52 @@ class Game {
     // 開場：站在鐵門內的停車場，面向整棟醫院
     this.controller.teleport(17.5, FH - 0.13, -27, Math.PI);
     this.bindInput();
+  }
+
+  cullEntries(g, f) {
+    return g.children.filter((o) => o.userData.cull).map((o) => {
+      const b = new THREE.Box3().setFromObject(o), c = b.getCenter(new THREE.Vector3());
+      return { o, c, r: b.getSize(new THREE.Vector3()).length() / 2, f };
+    });
+  }
+
+  /** 邊玩邊下載：其餘樓層依「離玩家目前樓層最近」的順序下載模型，一層下載完就放進場景 */
+  async streamRest() {
+    const left = new Set(this.groups.map((_, f) => f).filter((f) => this.assets.pendingIn(this.groups[f]).length));
+    this.streamLog = [];
+    while (left.size) {
+      const f = [...left].sort((a, b) => Math.abs(a - this.floor) - Math.abs(b - this.floor) || b - a)[0];
+      left.delete(f);
+      const t0 = performance.now();
+      const phs = this.assets.pendingIn(this.groups[f]);
+      await Promise.all([...new Set(phs.map((ph) => ph.userData.stream))].map((n) => this.assets.model(n)));
+      const t1 = performance.now();
+      const ms = await this.fillFloor(f, phs);
+      this.streamLog.push({ f, dl: Math.round(t1 - t0), sync: ms, at: Math.round(performance.now()) });
+    }
+    this.streamDone = true;
+    // 背景下載的模型也交給離線快取
+    if (import.meta.env.PROD && 'serviceWorker' in navigator) navigator.serviceWorker.ready.then((r) => r.active?.postMessage({ cache: performance.getEntriesByType('resource').map((e) => e.name) })).catch(() => {});
+  }
+
+  /** 把一層下載好的模型放進場景：加磨損 shader、合併靜態網格，背景編譯 shader 後才顯示，避免換樓層時卡頓 */
+  async fillFloor(f, phs) {
+    await new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
+    const t0 = performance.now(), g = this.groups[f], fresh = [];
+    for (const ph of phs) { const c = this.assets.fill(ph); if (c) fresh.push(c); }
+    wearScene(g, this.wearLQ);
+    const before = new Set(g.children);
+    // 只合併剛放進來的模型；開場後才加進樓層的物件（靈異事件、娃娃等會被程式移動）不能動
+    if (this.batchProt) batchStatic([g], this.batchProt, { tops: phs.filter((ph) => ph.parent === g) });
+    for (const o of g.children) if (!before.has(o)) fresh.push(o);
+    for (const o of fresh) if (o.parent) o.visible = false;
+    const ms = Math.round(performance.now() - t0);
+    try {
+      await Promise.race([this.R.renderer.compileAsync(g, this.camera, this.scene), new Promise((r) => setTimeout(r, 8000))]);
+    } catch (e) { console.warn('compile', e); }
+    for (const o of fresh) o.visible = true;
+    this.cullList[f] = this.cullEntries(g, f);
+    return ms;
   }
 
   bindInput() {

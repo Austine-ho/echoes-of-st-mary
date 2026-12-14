@@ -55,7 +55,7 @@ export function batchStatic(groups, protect, opt = {}) {
     grp.updateMatrixWorld(true);
     const inv = grp.matrixWorld.clone().invert();
     const buckets = new Map(), take = [];
-    for (const top of [...grp.children]) {
+    for (const top of opt.tops || [...grp.children]) { // opt.tops：只合併指定的物件（背景補上的模型）
       if (/^(kit|baked|batch|exterior)\|/.test(top.name) || deep.has(top) || !top.visible) continue;
       const cull = !!top.userData.cull;
       const walk = (o) => {

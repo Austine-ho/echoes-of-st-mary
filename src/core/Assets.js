@@ -73,7 +73,13 @@ export class Assets {
     return m;
   }
 
-  model(name, dir = this.useKtx2 ? 'props_m' : 'props') {
+  /** 載入模型（同名只下載一次） */
+  model(name) {
+    this.loading ||= new Map();
+    if (!this.loading.has(name)) this.loading.set(name, this._model(name));
+    return this.loading.get(name);
+  }
+  _model(name, dir = this.useKtx2 ? 'props_m' : 'props') {
     return new Promise((res) => {
       this.gltf.load(BASE + `${dir}/${name}.glb`, (g) => {
         g.scene.traverse((o) => {
@@ -86,7 +92,7 @@ export class Assets {
         res(g.scene);
       }, undefined, () => {
         // 手機版模型讀不到就退回原版
-        if (dir !== 'props') return this.model(name, 'props').then(res);
+        if (dir !== 'props') return this._model(name, 'props').then(res);
         console.warn('model failed', name); res(null);
       });
     });
@@ -97,9 +103,29 @@ export class Assets {
   }
 
   /** 取模型的複本（共用幾何與材質） */
+  // 邊玩邊下載：模型還沒下載時先給一個空的佔位 Group（位置、旋轉、碰撞照常設定），下載後再用 fill() 把模型放進去
   clone(name) {
     const src = this.models[name];
-    if (!src) return new THREE.Group();
-    return src.clone(true);
+    if (src) return src.clone(true);
+    const ph = new THREE.Group();
+    ph.userData.stream = name;
+    return ph;
+  }
+  /** 找出 root 底下還在等模型的佔位 */
+  pendingIn(root) {
+    const a = [];
+    root.traverse((o) => { if (o.userData.stream) a.push(o); });
+    return a;
+  }
+  /** 把下載好的模型放進佔位；回傳放進去的模型（下載失敗回傳 null） */
+  fill(ph) {
+    const name = ph.userData.stream, src = this.models[name];
+    delete ph.userData.stream;
+    if (!src) return null;
+    const c = src.clone(true);
+    const sh = ph.userData.shadow;
+    if (sh !== undefined) c.traverse((o) => { if (o.isMesh) o.castShadow = sh; });
+    ph.add(c);
+    return c;
   }
 }

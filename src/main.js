@@ -372,6 +372,7 @@ class Game {
     $('btn-p').addEventListener('click', () => this.setPause(true));
     $('btn-p').addEventListener('touchstart', (e) => { e.preventDefault(); e.stopPropagation(); this.setPause(true); }, { passive: false });
     $('note').addEventListener('click', () => this.closeNote());
+    $('files-btn').onclick = (e) => { e.stopPropagation(); $('files').classList.toggle('on'); };
     $('resume').onclick = () => { this.setPause(false); if (!IS_MOBILE) c.requestPointerLock?.(); };
     $('restart').onclick = () => location.reload();
     $('again').onclick = () => location.reload();
@@ -400,8 +401,21 @@ class Game {
     this.audio.setZone(1, true);
   }
 
+  /** 病歷夾：暫停畫面裡重讀撿過的病歷與畫 */
+  buildFiles() {
+    const box = $('files'); box.innerHTML = '';
+    const list = [...NOTES.filter((n) => this.found.has(n.id)), ...(this.tasks?.seenStory || [])];
+    $('files-btn').textContent = `病歷夾（${this.found.size} / ${NOTES.length}）`;
+    if (!list.length) { box.innerHTML = '<div class="empty">還沒有撿到任何病歷。</div>'; return; }
+    for (const n of list) {
+      const b = document.createElement('button'); b.textContent = n.title;
+      b.onclick = () => { this.setPause(false); this.hud.showNote(n, n.img ? undefined : this.found.size, NOTES.length); if (document.pointerLockElement) document.exitPointerLock(); this.controller.enabled = false; };
+      box.appendChild(b);
+    }
+  }
   setPause(on) {
     if (this.state !== 'playing' && this.state !== 'paused') return;
+    if (on) { this.buildFiles(); $('files').classList.remove('on'); }
     this.state = on ? 'paused' : 'playing'; this.hud.pause(on); this.controller.enabled = !on;
     if (this.audio.ctx) on ? this.audio.ctx.suspend() : this.audio.ctx.resume();
   }

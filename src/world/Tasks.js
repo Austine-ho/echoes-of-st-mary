@@ -4,13 +4,17 @@
 import * as THREE from 'three';
 import { FH } from './BuildKit.js';
 import { UP_SIDE, sideX } from './TaskBuilder.js';
+import { ReliefGhost } from '../horror/ReliefGhost.js';
+import { hauntTex } from '../horror/HauntArt.js';
+
+const smokeTex = () => hauntTex('smoke.png', () => { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'); const gr = g.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, 'rgba(255,255,255,0.8)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(c); });
 
 const $ = (id) => document.getElementById(id);
 const carry = (s, unit) => (s.carry ? `（手上 ${s.carry} ${unit}）` : '');
 const TEXT = {
   2: (s) => `找回小雨的布偶，放回她的病床　${s.placed}/3${carry(s, '隻')}`,
   3: (s) => `找到保險絲，裝回走廊東邊的配電箱　${s.placed}/2${carry(s, '個')}`,
-  4: (s) => `關掉一直在響的監視器　${s.placed}/3`,
+  4: (s) => (s.placed < 3 ? `關掉一直在響的監視器　${s.placed}/3` : '還有一台在響……'),
   5: (s) => `找到蠟燭，拿到休息室點起來　${s.placed}/3${carry(s, '根')}`,
   6: (s) => `找到小雨的 2 張畫和頂樓的鑰匙　${s.placed}/3`,
 };
@@ -39,7 +43,7 @@ export class Tasks {
     const s = this.s[f], spec = this.T.floors[f];
     if (it.story) return this.readStory(f, it);
     it.enabled = false; it.mesh.visible = false; s.carry++;
-    spec.deposit.enabled = true;
+    spec.deposit.enabled = true; s.firstPick ||= performance.now();
     this.g.audio.cloth(); this.g.controller.impulse(0.05);
     this.refresh(true);
   }
@@ -57,18 +61,25 @@ export class Tasks {
     if (s.placed >= spec.n) this.complete(f);
   }
   switchOff(f, it) {
-    const s = this.s[f];
+    const s = this.s[f], g = this.g, items = this.T.floors[f].items;
     it.enabled = false; it.off = true; it.screen.emissiveIntensity = 0; it.screen.emissive.setHex(0x000000);
-    this.g.audio.click(); s.placed++;
+    g.audio.click();
+    if (it.hers) { g.audio.flatline(it.pos, 0.01); this.complete(f); return; }
+    s.placed++;
     this.refresh(true);
-    if (s.placed >= this.T.floors[f].n) this.complete(f);
+    if (s.placed >= this.T.floors[f].n) { // 三台都關了……遠處又有一台響起來
+      const h = items.find((x) => x.hers);
+      if (!h) return this.complete(f);
+      setTimeout(() => { h.dormant = false; h.enabled = true; h.screen.emissiveIntensity = 1.3; g.audio.flatline(h.pos, 3.2); g.flash.flicker(0.5); this.refresh(true); }, 2200);
+    }
   }
   /** 6F：檢視小雨的畫（撿起來帶走） */
   readStory(f, it) {
     const g = this.g, s = this.s[f];
     it.enabled = false; it.mesh.visible = false; s.placed++;
     g.audio.paper();
-    g.hud.showNote({ ...STORY[it.story], img: it.img });
+    const sn = { ...STORY[it.story], img: it.img }; g.hud.showNote(sn);
+    (this.seenStory ||= []).push(sn);
     if (document.pointerLockElement) document.exitPointerLock();
     g.controller.enabled = false;
     this.refresh(true);
@@ -84,16 +95,30 @@ export class Tasks {
     if (s.done) return;
     s.done = true; this.refresh(true);
     let delay = 1.6;
-    if (f === 2) { g.audio.whisperSwell(spec.deposit.pos); delay = 2.2; }
-    if (f === 3) { g.flash.flicker(1.8); g.audio.spark?.(spec.boxPos); delay = 2.0; }
-    if (f === 4) { delay = 2.6; }
+    const R = this.T.reveal?.[f];
+    if (f === 2) { // 哼歌，床頭被刮掉的名字一筆一筆浮出來
+      g.audio.hum(spec.deposit.pos); delay = 4.5;
+      if (R) setTimeout(() => { R.plateA.visible = false; R.plateB.visible = true; g.audio.whisperSwell(spec.deposit.pos); }, 3000);
+    }
+    if (f === 3) { // 恢復供電：第一手術室的無影燈亮起
+      g.flash.flicker(1.8); g.audio.spark?.(spec.boxPos); delay = 3.0;
+      if (R) { this.orLamp = { t: 0 }; setTimeout(() => g.audio.buzz?.(R.light.position, 0.8), 600); }
+    }
+    if (f === 4) { delay = 3.0; }
+    if (f === 5 && R) setTimeout(() => { this.frameUp = { t: 0 }; g.audio.doorCreak?.(spec.tablePos, 0.6); }, 2600);
     if (f === 5) { // 蠟燭一根一根被吹熄
       spec.placed.forEach((c, i) => setTimeout(() => { c.userData.flame.visible = false; g.audio.blowOut?.(); }, 1400 + i * 350));
       setTimeout(() => g.audio.whisperSwell(spec.tablePos), 1200);
       delay = 2.8;
     }
     if (f === 6 && g.doors.roofDoor) g.doors.roofDoor.locked = false;
-    setTimeout(() => { if (f !== 6) this.unlock(f); this.startChase(f); }, delay * 1000);
+    const rw = this.T.reward?.[f];
+    setTimeout(() => {
+      if (f !== 6) this.unlock(f);
+      // 線索出現（有微光）；讀完、或 15 秒後，她才追過來
+      if (rw && g.floor === f) { rw.enabled = true; rw.mesh.visible = true; this.pending = { f, id: rw.id, t: 0 }; g.audio.paper?.(); }
+      else this.startChase(f);
+    }, delay * 1000 + (f === 5 ? 1800 : 0));
   }
 
   unlock(f) {
@@ -130,9 +155,8 @@ export class Tasks {
     const g = this.g;
     if (g.floor !== f || this.chase || g.state === 'ending') { this.s[f].escaped = true; this.refresh(); return; }
     const map = g.haunts?.app?.ghostMaps?.[1] || g.haunts?.app?.ghostMaps?.[0];
-    const mat = new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false, fog: true, opacity: 0, color: 0xb4bab6 });
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(0.95, 1.9), mat);
-    const p = this.spawnPos(f); m.position.set(p.x, f * FH + 1.0, p.z); g.scene.add(m);
+    const m = new ReliefGhost(map, 1.72, { mistTex: smokeTex() }); // 伸手的那張：立體浮雕
+    const p = this.spawnPos(f); m.position.set(p.x, f * FH + 0.98, p.z); g.scene.add(m);
     this.chase = { f, m, t: 0, beat: 0, wh: 1.5 };
     g.audio.sting(1); g.audio.scream?.(m.position, 0.6); g.flash.flicker(1.2); g.controller.impulse(0.5);
     this.refresh(true);
@@ -151,7 +175,7 @@ export class Tasks {
     const C = this.chase; if (!C) return;
     const g = this.g;
     if (how === 'escaped') { this.s[C.f].escaped = true; g.audio.tinnitus(1.6); g.flash.flicker(0.6); }
-    C.m.removeFromParent(); C.m.geometry.dispose(); C.m.material.dispose();
+    C.m.dispose();
     this.chase = null; this.refresh(true);
   }
   checkpoint(f) {
@@ -190,28 +214,40 @@ export class Tasks {
     // 4F 監視器警報聲（玩家在 4F 才響）
     if (g.floor === 4 && !this.s[4].done) {
       this.beepT -= dt;
-      if (this.beepT <= 0) { this.beepT = 0.9; this.T.floors[4].items.forEach((it, i) => { if (!it.off) setTimeout(() => g.audio.beep?.(it.pos), i * 230); }); }
+      if (this.beepT <= 0) { this.beepT = 0.9; this.T.floors[4].items.forEach((it, i) => { if (it.off || it.dormant) return; if (it.hers) { if ((this.flT = (this.flT || 0) + 1) % 4 === 0) g.audio.flatline(it.pos, 3.4); } else setTimeout(() => g.audio.beep?.(it.pos), i * 230); }); }
       const on = (t * 1.1) % 1 < 0.5;
-      for (const it of this.T.floors[4].items) if (!it.off) it.screen.emissiveIntensity = on ? 1.6 : 0.5;
+      for (const it of this.T.floors[4].items) if (!it.off && !it.dormant) it.screen.emissiveIntensity = it.hers ? 1.3 : on ? 1.6 : 0.5;
     }
     // 任務物品與放置點的微光（只在本層、任務未完成時）
     const sp = this.T.floors[g.floor], st = this.s[g.floor];
+    const k = 0.18 + 0.16 * Math.sin(t * 2.6);
     if (sp && !st.done) {
-      const k = 0.18 + 0.16 * Math.sin(t * 2.6);
       for (const it of sp.items) if (it.glint && it.enabled) it.glint.material.opacity = k;
-      if (sp.deposit) { sp.deposit.glintObj ||= (() => { const o = this.T.glint(new THREE.Group(), 0, 0.8); o.parent.position.copy(sp.deposit.pos); g.scene.add(o.parent); return o; })(); sp.deposit.glintObj.visible = sp.deposit.enabled; sp.deposit.glintObj.material.opacity = k * 1.3; }
+      // 2F 要自己認出她的床（床頭貼著星星）；讀過日記、或拿著布偶找了 75 秒，床才會發光
+      if (g.floor === 2 && !st.hint && (g.found?.has('n3') || (st.firstPick && performance.now() - st.firstPick > 75000))) st.hint = true;
+      const showDep = sp.deposit?.enabled && (g.floor !== 2 || st.hint);
+      if (sp.deposit) { sp.deposit.glintObj ||= (() => { const o = this.T.glint(new THREE.Group(), 0, 0.8); o.parent.position.copy(sp.deposit.pos); g.scene.add(o.parent); return o; })(); sp.deposit.glintObj.visible = !!showDep; sp.deposit.glintObj.material.opacity = k * 1.3; }
     } else if (sp?.deposit?.glintObj) sp.deposit.glintObj.visible = false;
+    const rw = this.T.reward?.[g.floor];
+    if (rw?.glint) rw.glint.material.opacity = rw.mesh.visible && !g.found?.has(rw.id) ? k * 1.4 : 0;
+    // 3F 無影燈慢慢亮起（先閃幾下）
+    if (this.orLamp) { const L = this.orLamp, R = this.T.reveal[3]; L.t += dt; const on = L.t < 1.2 ? (Math.random() < 0.5 ? 1 : 0) : Math.min(1, (L.t - 1.2) * 1.5); R.light.intensity = 9 * on; R.disc.material.color.setScalar(on * 1.6); if (L.t > 3) this.orLamp = null; }
+    // 5F 倒扣的相框自己立起來
+    if (this.frameUp) { const F = this.frameUp, P = this.T.reveal[5].pivot; F.t += dt; const u = Math.min(1, F.t / 1.4), e = u < 1 ? 1 - Math.pow(1 - u, 3) : 1; P.rotation.x = Math.PI / 2 + (-0.18 - Math.PI / 2) * e; P.position.y = 0.021 * (1 - e); if (u >= 1) this.frameUp = null; }
+    // 線索出現後：讀完（關掉病歷）或 15 秒，她才追過來
+    if (this.pending && !g.hud.noteOpen) { const P = this.pending; P.t += dt; if (g.found?.has(P.id) || P.t > 15 || g.floor !== P.f) { this.pending = null; this.startChase(P.f); } }
     // 換樓層時更新任務文字
     if (this.lastFloor !== g.floor || this.lastOut !== g.outdoor) { this.lastFloor = g.floor; this.lastOut = g.outdoor; this.refresh(true); }
     // 追逐
     const C = this.chase;
     if (!C) return;
+    if (g.hud.noteOpen) return; // 看病歷時暫停
     C.t += dt;
     const m = C.m, cam = g.camera.position, cp = g.controller.pos;
-    m.lookAt(cam.x, m.position.y, cam.z);
-    m.material.opacity = Math.min(0.95, C.t / 0.8) * (Math.random() < 0.04 ? 0.3 : 1);
-    m.position.y = C.f * FH + 1.0 + Math.sin(C.t * 2.2) * 0.04;
     const to = new THREE.Vector2(cp.x - m.position.x, cp.z - m.position.z), d = to.length();
+    m.tick(dt, t, cam, d < 7 ? 1 : 0.45);
+    m.material.opacity = Math.min(0.97, C.t / 0.8) * (Math.random() < 0.04 ? 0.35 : 1);
+    m.position.y = C.f * FH + 0.98 + Math.sin(C.t * 2.2) * 0.04;
     if (C.t > 1.1) {
       const sp = Math.min(2.6, 1.3 + (C.t - 1.1) * 0.55) + (d > 12 ? 0.6 : 0);
       to.normalize(); m.position.x += to.x * sp * dt; m.position.z += to.y * sp * dt;

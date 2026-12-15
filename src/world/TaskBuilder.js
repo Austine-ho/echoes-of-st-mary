@@ -1,7 +1,7 @@
 // 各樓層任務的場景物件：任務物品、放置點、往上樓梯的鐵柵門（任務完成才打開）
 // 2F 找回小雨的布偶放回她的病床、3F 找保險絲裝回配電箱、4F 關掉一直響的監視器、5F 找蠟燭在休息室點起來、6F 院長室的鑰匙（原有）
 import * as THREE from 'three';
-import { FH } from './BuildKit.js';
+import { FH, CEIL } from './BuildKit.js';
 import * as P from './ProcProps.js';
 import * as Q from './ProcProps2.js';
 import { hauntTex } from '../horror/HauntArt.js';
@@ -100,6 +100,28 @@ export function buildTasks(b) {
     it.glint = glint(mesh, (extra.gy ?? 0.2) / (extra.scale ?? 1));
     return it;
   };
+  // 任務完成才出現的線索（一開始藏起來；Tasks.complete 打開）
+  T.reward = {}; T.reveal = {};
+  const reward = (f, id, x, z, y = null) => {
+    const yy = y ?? settle(f, new THREE.Group(), x, z, 1.3, false);
+    const it = b.note(f, x, yy, z, id, Math.random() * 6);
+    it.enabled = false; it.mesh.visible = false; it.glint = glint(it.mesh, 0.12, 0.45);
+    T.reward[f] = it; return it;
+  };
+  const canvasTex = (w, h, draw) => { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; };
+  const plate = (text, scratch) => canvasTex(256, 96, (g, w, h) => {
+    g.fillStyle = '#d9d2bf'; g.fillRect(0, 0, w, h); g.strokeStyle = '#6d6556'; g.lineWidth = 6; g.strokeRect(3, 3, w - 6, h - 6);
+    g.fillStyle = '#2b2620'; g.font = 'bold 58px "Noto Serif TC","Songti TC",serif'; g.textAlign = 'center'; g.fillText(text, w / 2, 70);
+    if (scratch) { g.strokeStyle = 'rgba(20,18,15,0.95)'; g.lineWidth = 5; for (let i = 0; i < 40; i++) { g.beginPath(); g.moveTo(108 + Math.random() * 30, 18 + Math.random() * 60); g.lineTo(150 + Math.random() * 60, 18 + Math.random() * 60); g.stroke(); } }
+    for (let i = 0; i < 300; i++) { g.fillStyle = `rgba(60,50,40,${Math.random() * 0.25})`; g.fillRect(Math.random() * w, Math.random() * h, 2, 2); }
+  });
+  const star = () => canvasTex(96, 96, (g, w, h) => {
+    g.fillStyle = '#a89c84'; g.fillRect(0, 0, w, h);
+    g.strokeStyle = '#7a4a08'; g.fillStyle = '#e0a21c'; g.lineWidth = 5; g.beginPath();
+    for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + (i * Math.PI) / 5, r = i % 2 ? 15 : 36; g.lineTo(48 + Math.cos(a) * r + (Math.random() - 0.5) * 4, 50 + Math.sin(a) * r + (Math.random() - 0.5) * 4); }
+    g.closePath(); g.fill(); g.stroke();
+    g.fillStyle = 'rgba(200,190,160,0.8)'; g.fillRect(30, 0, 36, 9);
+  });
 
   // ---- 上樓鐵柵門：2F～5F ----
   for (const f of [2, 3, 4, 5]) {
@@ -127,7 +149,14 @@ export function buildTasks(b) {
     ctx.groups[f].traverse((o) => { if (!bed && o.userData.mattress && o.position.x > 12 && o.position.x < 18 && o.position.z > 11.5 && Math.abs(o.rotation.x) < 0.01) bed = o; });
     if (!bed) { b.prop('old_bed_frame', f, 15, 18.6, Math.PI); bed = Q.mattress(b.X, 9); b.add(f, bed, 15, 0.44, 18.6, Math.PI); }
     const bx = bed.position.x, bz = bed.position.z;
-    b.wallText(f, '林小雨', bx, 1.45, 19.86, Math.PI, 0.22, '#d8d0bc');
+    // 床頭名牌被人刮掉（院長抹掉她的名字）；床頭貼著她畫的三顆星星（日記裡的線索）
+    const plateMat = (t) => new THREE.MeshStandardMaterial({ map: t, roughness: 0.8, polygonOffset: true, polygonOffsetFactor: -2 });
+    const plateA = new THREE.Mesh(new THREE.PlaneGeometry(0.3, 0.11), plateMat(plate('林小雨', true)));
+    const plateB = new THREE.Mesh(new THREE.PlaneGeometry(0.3, 0.11), plateMat(plate('林小雨', false))); plateB.visible = false;
+    for (const pm of [plateA, plateB]) b.add(f, pm, bx, 1.25, 19.85, Math.PI, false);
+    for (let i = 0; i < 3; i++) { const s = new THREE.Mesh(new THREE.PlaneGeometry(0.2, 0.2), new THREE.MeshStandardMaterial({ map: star(), roughness: 0.9, color: 0x9a9a9a, polygonOffset: true, polygonOffsetFactor: -2 })); b.add(f, s, bx - 0.3 + i * 0.3, 1.6 + (i % 2) * 0.1, 19.855, Math.PI, false); s.rotation.z = (Math.random() - 0.5) * 0.5; }
+    T.reveal[2] = { plateA, plateB };
+    reward(f, 't2', bx + 0.15, bz + 0.25);
     const items = pickSpots(f, 3, [[bx, bz, 2.5]], [[19.0, 7.6], [11.4, 12.2], [31.0, 7.5]]).map((s, i) => item(f, 2, teddy(i === 1 ? fabric2 : fabric), s.x, s.z, '撿起布偶', { scale: s.kind === 'shelf' ? 1.25 : 1.6, gy: 0.3, fy: s.fy, kind: s.kind }));
     const placed = [0, 1, 2].map((i) => { const t = teddy(i === 1 ? fabric2 : fabric); b.add(f, t, bx - 0.35 + i * 0.35, 0.62, bz - 0.55, Math.PI + (i - 1) * 0.3, false); t.visible = false; return t; });
     const dep = ctx.interact.add({ type: 'task', task: 2, deposit: true, pos: new THREE.Vector3(bx, f * FH + 0.75, bz - 0.4), floor: f, label: '把布偶放在床上', icon: 'hand', size: 0.6, reach: 2.4, noOcclude: true, enabled: false });
@@ -150,6 +179,18 @@ export function buildTasks(b) {
     const items = pickSpots(f, 2, [[bxX, bxZ, 2]], [[5.4, 7.7], [12.8, 12.3]]).map((s) => item(f, 3, fuse(), s.x, s.z, '撿起保險絲', { scale: 1.8, size: 0.3, gy: 0.12, fy: s.fy, kind: s.kind }));
     const dep = ctx.interact.add({ type: 'task', task: 3, deposit: true, pos: new THREE.Vector3(bxX, f * FH + y, bxZ + 0.15), floor: f, label: '裝上保險絲', icon: 'hand', size: 0.45, reach: 2.2, noOcclude: true, enabled: false });
     T.floors[f] = { kind: 'deliver', n: 2, items, deposit: dep, placed, boxPos: new THREE.Vector3(bxX, f * FH + y, bxZ + 0.2) };
+    // 第一手術室（x 6～14）：電一來，無影燈亮起，照出手術台上平放的白色病人袍
+    const ox = 10, oz = 4.25;
+    const light = new THREE.SpotLight(0xfff2dc, 0, 7, 0.55, 0.6, 1.6); light.position.set(ox, f * FH + 2.45, oz); light.target.position.set(ox, f * FH, oz);
+    ctx.groups[f].add(light, light.target);
+    const disc = new THREE.Mesh(new THREE.CircleGeometry(0.3, 24).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x000000, side: THREE.DoubleSide }));
+    b.add(f, disc, ox + 0.02, CEIL - 0.87, oz, 0, false);
+    const gown = new THREE.Mesh(new THREE.PlaneGeometry(0.62, 1.15, 6, 10).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ map: hauntTex('fabric_sheet.jpg', () => new THREE.Texture()), color: 0xd8d6cf, roughness: 0.9, side: THREE.DoubleSide }));
+    { const p = gown.geometry.attributes.position; for (let i = 0; i < p.count; i++) p.setY(i, Math.sin(p.getX(i) * 9) * 0.012 + Math.cos(p.getZ(i) * 7) * 0.01); gown.geometry.computeVertexNormals(); }
+    const gy = settle(f, gown, ox - 0.4, oz, 1.4, false);
+    b.add(f, gown, ox - 0.4, gy + 0.01, oz, Math.PI / 2 + 0.15, false);
+    T.reveal[3] = { light, disc };
+    reward(f, 't3', bxX + 0.1, bxZ + 0.55, 0.005);
   }
 
   // ---- 4F：三台一直響的監視器 ----
@@ -157,15 +198,28 @@ export function buildTasks(b) {
     const f = 4, mons = [];
     // 攜帶式生理監視器：被丟在床上、桌上、櫃子上，一直響
     const shell = new THREE.MeshStandardMaterial({ color: 0x9a9a8e, roughness: 0.55, metalness: 0.05 }), dark = new THREE.MeshStandardMaterial({ color: 0x1c1d1c, roughness: 0.5 });
-    for (const s of pickSpots(f, 3, [], [[11.5, 7.6], [12.8, 12.5], [33.5, 7.6]])) {
-      const m = new THREE.Group(), scr = new THREE.MeshStandardMaterial({ color: 0x000000, emissive: 0xff3030, emissiveIntensity: 1.4, roughness: 0.3 });
+    const ecg = canvasTex(256, 154, (g, w, h) => {
+      g.fillStyle = '#020604'; g.fillRect(0, 0, w, h); g.strokeStyle = 'rgba(60,160,90,0.18)'; g.lineWidth = 1;
+      for (let x = 0; x < w; x += 16) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, h); g.stroke(); } for (let y = 0; y < h; y += 16) { g.beginPath(); g.moveTo(0, y); g.lineTo(w, y); g.stroke(); }
+      g.fillStyle = '#7dffa8'; g.font = 'bold 17px monospace'; g.fillText('LIN  ○ YU   F 17', 10, 24); g.fillText('11-13   02:31', 10, 46);
+      g.font = 'bold 30px monospace'; g.fillStyle = '#ff6060'; g.fillText('HR  0', 150, 46);
+      g.strokeStyle = '#7dffa8'; g.lineWidth = 3; g.beginPath(); g.moveTo(0, 105);
+      for (let x = 0; x <= w; x += 2) { const q = x % 64; let y = 105; if (x < 120) { if (q > 20 && q < 24) y = 105 - (q - 20) * 14; else if (q >= 24 && q < 28) y = 49 + (q - 24) * 22; else if (q >= 28 && q < 31) y = 137 - (q - 28) * 11; } g.lineTo(x, y); }
+      g.stroke();
+    });
+    const spots4 = pickSpots(f, 4, [], [[11.5, 7.6], [12.8, 12.5], [33.5, 7.6], [24, 7.6]]);
+    for (const [si, s] of spots4.entries()) {
+      const hers = si === 3; // 第 4 台：關掉 3 台以後才響起來，螢幕上是小雨的資料
+      const m = new THREE.Group(), scr = new THREE.MeshStandardMaterial({ color: 0x000000, emissive: hers ? 0xffffff : 0xff3030, emissiveMap: hers ? ecg : null, emissiveIntensity: hers ? 0 : 1.4, roughness: 0.3 });
       const body = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.25, 0.22), shell); body.position.y = 0.125; m.add(body);
       const bez = new THREE.Mesh(new THREE.BoxGeometry(0.29, 0.19, 0.01), dark); bez.position.set(-0.01, 0.135, 0.111); m.add(bez);
       const sc = new THREE.Mesh(new THREE.PlaneGeometry(0.25, 0.15), scr); sc.position.set(-0.01, 0.135, 0.117); m.add(sc);
       const hd = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.025, 0.03), dark); hd.position.set(0, 0.27, 0); m.add(hd);
       const cab = new THREE.Mesh(new THREE.TorusGeometry(0.09, 0.008, 6, 20, 4), dark); cab.rotation.x = Math.PI / 2; cab.position.set(0.16, 0.01, 0.12); m.add(cab);
+      if (hers) { const b2 = bez.clone(); b2.position.z = -0.111; m.add(b2); const s2 = sc.clone(); s2.position.z = -0.117; s2.rotation.y = Math.PI; m.add(s2); } // 兩面都有螢幕，從哪邊走過來都看得到
       const it = item(f, 4, m, s.x, s.z, '關掉監視器', { size: 0.4, gy: 0.3, fy: s.fy, kind: s.kind });
       it.screen = scr; it.obj = m; mons.push(it);
+      if (hers) { it.dormant = true; it.enabled = false; it.hers = true; reward(f, 't4', s.x + 0.32, s.z + 0.05, it.pos.y - f * FH - 0.15); }
     }
     T.floors[f] = { kind: 'switch', n: 3, items: mons };
   }
@@ -179,6 +233,20 @@ export function buildTasks(b) {
     const placed = [[-0.18, 0.05], [0, -0.08], [0.18, 0.06]].map(([dx, dz], i) => { const c = candle(0.12 + i * 0.02); b.add(f, c, tx + dx, ty + 0.002, tz + dz, 0, false); c.visible = false; return c; });
     const dep = ctx.interact.add({ type: 'task', task: 5, deposit: true, pos: new THREE.Vector3(tx, f * FH + ty + 0.1, tz), floor: f, label: '點起蠟燭', icon: 'hand', size: 0.5, reach: 2.3, noOcclude: true, enabled: false });
     T.floors[f] = { kind: 'deliver', n: 3, items, deposit: dep, placed, tablePos: new THREE.Vector3(tx, f * FH + ty + 0.2, tz) };
+    // 桌上倒扣的相框：蠟燭點齊後自己立起來，遺照上的臉就是一直追你的那個人
+    const frame = new THREE.Group(), pivot = new THREE.Group(); frame.add(pivot);
+    const wood = new THREE.MeshStandardMaterial({ color: 0x2a1d14, roughness: 0.6 });
+    const back = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.39, 0.02), wood); back.position.set(0, 0.195, -0.01); pivot.add(back);
+    const phGeo = new THREE.PlaneGeometry(0.24, 0.32), uv = phGeo.attributes.uv; // 只取圖上的臉
+    for (let i = 0; i < uv.count; i++) uv.setXY(i, 0.33 + uv.getX(i) * 0.34, 0.735 + uv.getY(i) * 0.265);
+    const photo = new THREE.Mesh(phGeo, new THREE.MeshStandardMaterial({ map: hauntTex('apparition_a.png', () => new THREE.Texture()), color: 0xb7a88c, roughness: 0.5, emissive: 0x0e0c09 }));
+    photo.position.set(0, 0.195, 0.001); pivot.add(photo);
+    const rib = new THREE.Mesh(new THREE.PlaneGeometry(0.04, 0.17), new THREE.MeshStandardMaterial({ color: 0x050505, roughness: 0.7 })); rib.position.set(0.11, 0.34, 0.003); rib.rotation.z = Math.PI / 4; pivot.add(rib);
+    const rib2 = rib.clone(); rib2.position.x = -0.11; rib2.rotation.z = -Math.PI / 4; pivot.add(rib2);
+    pivot.rotation.x = Math.PI / 2; pivot.position.y = 0.021; // 倒扣（照片朝下）
+    b.add(f, frame, tx, ty + 0.002, tz - 0.3, 0, false);
+    T.reveal[5] = { pivot };
+    reward(f, 't5', tx + 0.34, tz + 0.12, ty);
   }
 
   // ---- 6F：小雨的兩張畫＋院長室鑰匙（三件都拿到，頂樓的門才打開） ----

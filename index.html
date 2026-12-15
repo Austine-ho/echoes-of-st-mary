@@ -130,6 +130,12 @@
   body.mobile #note.story #note-body { font-size: 12px; line-height: 1.65; }
   #note-close { margin-top: 10px; font-size: 12px; color: #5d5242; text-align: center; letter-spacing: .2em; }
   /* 暫停 / 結局 */
+  #files { display: none; flex-shrink: 0; width: min(560px, 92vw); max-height: 46vh; overflow-y: auto; margin: 4px 0 10px; text-align: left; border-top: 1px solid rgba(255,255,255,.12); }
+  #files.on { display: block; }
+  #files button { display: block; width: 100%; margin: 0; padding: 9px 10px; font-size: 13.5px; text-align: left; background: none; border: 0; border-bottom: 1px solid rgba(255,255,255,.08); color: #d6cfbf; letter-spacing: .04em; }
+  #files button:hover { background: rgba(255,255,255,.06); }
+  #files .empty { padding: 12px; color: #8a8478; font-size: 13px; }
+  body.mobile #pause.on { justify-content: flex-start; overflow-y: auto; }
   .panel { position: fixed; inset: 0; z-index: 40; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; background: rgba(0,0,0,.82); opacity: 0; pointer-events: none; transition: opacity .6s; padding: 24px; }
   .panel.on { opacity: 1; pointer-events: auto; }
   .panel h2 { font-weight: 300; letter-spacing: .4em; font-size: clamp(22px, 4vw, 36px); margin: 0 0 18px; }
@@ -165,9 +171,9 @@
     <p>1987 年 11 月 13 日深夜。你帶著攝影機和手電筒，來到停用多年的聖瑪麗醫院。據說最後一位病患，是在頂樓水塔下被發現的。</p>
     <ul>
       <li>正門被木板釘死，繞著醫院找別的入口；走廊和樓梯多處坍塌，走不通就穿過旁邊的房間。</li>
-      <li>2F 起每層樓有一件事要做（畫面上方會寫），做完往上的鐵柵門才會打開。</li>
-      <li>做完的那一刻，她會從背後追過來：快跑上樓梯。被抓到會回到這層的樓梯口。</li>
-      <li>6F 要找到小雨的 2 張畫和院長室的鑰匙，頂樓的門才會打開；走到頂樓水塔下一切就會結束。沿途 10 份病歷能拼出更多真相。</li>
+      <li>2F 起每層樓有一件事要做（畫面上方會寫），道具每次出現在不同地方；做完會揭開小雨的一段過去，留下一份新線索，往上的鐵柵門也會打開。</li>
+      <li>讀完那份線索，她就會從背後追過來：快跑上樓梯。被抓到會回到這層的樓梯口。</li>
+      <li>6F 要找到小雨的 2 張畫和院長室的鑰匙，頂樓的門才會打開；走到頂樓水塔下一切就會結束。沿途 14 份病歷拼出真相，暫停畫面的「病歷夾」可以隨時重讀。</li>
       <li>準星變成圖示時可以互動：門、蹲下鑽過、攀爬、檢視。</li>
     </ul>
     <p class="dim">除了畫面上方的任務，不會再有其他文字提示。</p>
@@ -202,6 +208,8 @@
 <div id="pause" class="panel">
   <h2>暫停</h2>
   <button id="resume">繼續探索</button>
+  <button id="files-btn">病歷夾</button>
+  <div id="files"></div>
   <div class="row">畫質 <select id="p-quality"></select>（重新載入）</div>
   <div class="row">視角靈敏度 <input id="sens" type="range" min="0.4" max="2.2" step="0.1" value="1" /></div>
   <button id="restart">重新開始</button>

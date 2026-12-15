@@ -289,6 +289,23 @@ export class SpatialAudioEngine {
   paper() { const t = this.ctx.currentTime, out = this.flat(0.6, 0.1); for (let i = 0; i < 5; i++) this.burst(out, t + i * 0.05, 0.06, 0.25, 'highpass', 2500 + Math.random() * 2500); }
   /** 監視器警報嗶聲 */
   beep(pos) { if (!this.ctx) return; const t = this.ctx.currentTime, out = this.spatial(pos, { ref: 1.2, rolloff: 1.2, wet: 0.6 }); this.tone(out, 1046, t, 0.13, 0.22, 'square'); this.tone(out, 1046, t + 0.18, 0.13, 0.22, 'square'); }
+  /** 長音（心跳停止的平線） */
+  flatline(pos, dur = 2.5) { if (!this.ctx) return; const t = this.ctx.currentTime, out = this.spatial(pos, { ref: 1.2, rolloff: 1.1, wet: 0.7 }); this.tone(out, 1046, t, dur, 0.16, 'square'); }
+  /** 女孩在遠處哼歌（很慢、走音的搖籃曲） */
+  hum(pos) {
+    if (!this.ctx) return;
+    const C = this.ctx, t = C.currentTime, out = this.spatial(pos, { ref: 2, rolloff: 0.9, wet: 1.8 });
+    const notes = [392, 330, 392, 440, 392, 330, 294, 330, 262];
+    notes.forEach((f, i) => {
+      const o = C.createOscillator(), g = C.createGain(), v = C.createOscillator(), vg = C.createGain();
+      o.type = 'triangle'; o.frequency.value = f * (0.99 + Math.random() * 0.015); v.frequency.value = 5.2; vg.gain.value = f * 0.012;
+      v.connect(vg).connect(o.frequency);
+      const s = t + i * 0.62, d = i === notes.length - 1 ? 1.6 : 0.58;
+      g.gain.setValueAtTime(0.0001, s); g.gain.exponentialRampToValueAtTime(0.09, s + 0.12); g.gain.exponentialRampToValueAtTime(0.0001, s + d);
+      const lp = this.filt('lowpass', 1400, 0.5);
+      o.connect(lp).connect(g).connect(out); o.start(s); v.start(s); o.stop(s + d + 0.05); v.stop(s + d + 0.05);
+    });
+  }
   /** 劃火柴 */
   match() { if (!this.ctx) return; const t = this.ctx.currentTime, out = this.flat(0.6, 0.2); this.burst(out, t, 0.12, 0.5, 'highpass', 3200); this.burst(out, t + 0.08, 0.5, 0.2, 'bandpass', 600, 0.7); }
   /** 吹熄 */

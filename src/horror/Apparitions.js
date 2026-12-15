@@ -6,6 +6,7 @@
 import * as THREE from 'three';
 import { hauntTex, pick } from './HauntArt.js';
 import { FH } from '../world/BuildKit.js';
+import { ReliefGhost } from './ReliefGhost.js';
 
 const rnd = (a, b) => a + Math.random() * (b - a);
 const chance = (p) => Math.random() < p;
@@ -119,8 +120,7 @@ export class Apparitions {
     const side = new THREE.Vector3(-s.d.z, 0, s.d.x), at = s.p.clone();
     if (g.world.raycast(at, side, 0.6) < 0.45 || g.world.raycast(at, side.clone().negate(), 0.6) < 0.45) return false;
     this.manifest = null; // 一局只有一次
-    const mat = new THREE.MeshBasicMaterial({ map: pick(this.ghostMaps), transparent: true, depthWrite: false, fog: true, opacity: 0, color: 0xa8aeab });
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(0.83, 1.66), mat);
+    const m = new ReliefGhost(pick(this.ghostMaps), 1.66, { color: 0x767a78, mistTex: hauntTex('smoke.png', wispTex) });
     const pos = s.p.clone(); pos.y = g.floor * FH + 0.83 + 0.22; m.position.copy(pos); g.scene.add(m);
     this.ghost = { m, t: 0, stare: 0, beat: 0, gone: 0 };
     g.audio.tinnitus(2.5);
@@ -160,7 +160,7 @@ export class Apparitions {
       G.t += dt;
       const m = G.m, to = cam.position.clone().sub(m.position); to.y = 0;
       const d = to.length(); to.normalize();
-      m.lookAt(cam.position.x, m.position.y, cam.position.z);
+      m.tick(dt, t, cam.position, G.gone ? 1 : 0.25);
       if (!G.gone) {
         m.material.opacity = Math.min(0.92, G.t / 1.5);
         // 慢慢飄過來，越近越快一點；上下微微浮動
@@ -174,7 +174,7 @@ export class Apparitions {
       } else {
         const k = (G.t - G.gone) / 0.35; // 燈一閃就不見
         m.material.opacity = Math.max(0, 0.92 * (1 - k)) * (Math.random() < 0.5 ? 1 : 0.2);
-        if (k >= 1) { m.removeFromParent(); m.geometry.dispose(); m.material.dispose(); this.ghost = null; }
+        if (k >= 1) { m.dispose(); this.ghost = null; }
       }
     }
   }

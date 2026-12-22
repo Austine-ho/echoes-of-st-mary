@@ -58,6 +58,9 @@ export class GrandHotelBuilder extends HotelBuilder {
     };
     this.ext = { ...this.ext, noRoofGarden: true, frontProps: null };
     this.anchors.spawn = [24, G, -27, Math.PI];
+    // 中庭泳池比 1F 地面低 1.5 m：池底還是算 1F（不然會被當成 B1、整棟樓藏起來）
+    this.anchors.floorAt = (p) => (p.x > 16 && p.x < 32 && p.z > 13 && p.z < 21 && p.y > FH - 2 && p.y < FH) ? 1 : undefined;
+    this.anchors.hotel = { rooms: this.rooms, ballroom: [20, 31], elevator: [43.6, 9] }; // 飯店專屬靈異事件用（HotelHaunts）
     // 在建築裡（不是中庭、不是車道隧道、不是逃生梯）：給 main 判斷室內外
     this.anchors.inside = (x, z, f) => this.indoor(x, z) && !(f === 1 && x > 21 && x < 27 && z > 25.3);
   }
@@ -253,7 +256,7 @@ export class GrandHotelBuilder extends HotelBuilder {
     bl(wm, 2.2, 2.32, 0, CEIL, 0.05, 1.12); bl(wm, 2.2, 2.32, 0, CEIL, 1.98, 2.52); bl(wm, 2.2, 2.32, 2.1, CEIL, 1.12, 1.98, { solid: false });
     bl('hMosaic', 0.05, 2.18, 0.002, 0.012, 0.05, 2.38, { solid: false, uv: 1 });
     bl('hMosaic', 0.02, 0.06, 0, 1.5, 0.05, 2.38, { solid: false, uv: 1 });
-    { const [x, z] = L(1.02, 0.47); this.tub(f, x, z, F.alongX ? 0 : Math.PI / 2, 1.75, 0.72); }
+    const [tubX, tubZ] = L(1.02, 0.47), tubRot = F.alongX ? 0 : Math.PI / 2; this.tub(f, tubX, tubZ, tubRot, 1.75, 0.72);
     { const [x, z] = L(0.42, 1.55); this.put(f, Q.toilet(X), x, z, F.yL, [0.42, 0.62, 0.8]); this.spots.push({ f, x, z, kind: 'toilet' }); }
     { const [x, z] = L(1.5, 2.33); this.sinkAt(f, x, z, F.yIn, !o.noMirror, r); }
     if (r() < 0.5) { const [x, z] = L(1.1, 1.4); this.decalFloor(DECAL.puddle, f, x, z, 1.0, 0.9, r() * 6); }
@@ -292,7 +295,7 @@ export class GrandHotelBuilder extends HotelBuilder {
     if (o.burnt) this.burn(f, F, lo, len, seed);
     { const [x, z] = L(2.6, 3.5); this.add(f, Q.papers(B, 5 + Math.floor(r() * 5), 2.6, 2.6, seed * 7 + f), x, 0, z); }
     const [x0, x1, z0, z1] = this.rect(F); this.scatterRoomDecals(f, x0, x1, z0, z1, 0.6, false);
-    const rec = { id: o.id, side: F.side, x0, x1, z0, z1, bed: { x: bedX, z: bedZ, rot: bedRot }, mirror: mir, F, lo, len };
+    const rec = { id: o.id, side: F.side, x0, x1, z0, z1, bed: { x: bedX, z: bedZ, rot: bedRot }, mirror: mir, noMirror: !!o.noMirror, tub: { x: tubX, z: tubZ, rot: tubRot }, F, lo, len };
     (this.rooms[f] = this.rooms[f] || []).push(rec);
     return rec;
   }

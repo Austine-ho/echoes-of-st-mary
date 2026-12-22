@@ -19,6 +19,7 @@ import { HauntProps } from './HauntProps.js';
 import { Apparitions } from './Apparitions.js';
 import { GhostClothEntity } from './GhostClothEntity.js';
 import { Knocker } from './ScriptedScares.js';
+import { HotelHaunts } from './HotelHaunts.js';
 
 const rnd = (a, b) => a + Math.random() * (b - a);
 const chance = (p) => Math.random() < p;
@@ -123,6 +124,7 @@ export class RandomHaunts {
     this.runT = 0; this.passT = 0; this.floorDone = new Map();
     this.props = new HauntProps(this, game, anchors, doors);
     this.app = new Apparitions(this, game);
+    this.hotel = anchors.hotel ? new HotelHaunts(this, game, anchors) : null;
   }
 
   // ---------- 小工具 ----------
@@ -226,6 +228,7 @@ export class RandomHaunts {
     if (this.ghostCtx) this.updateGhost(dt);
     this.props.update(dt, t);
     this.app.update(dt, t);
+    this.hotel?.update(dt, t);
     if (floor !== this.lastFloor) { if (this.lastFloor !== undefined) this.props.stopAll(); this.lastFloor = floor; }
     for (const k of this.knockers) {
       if (k.door.floor !== floor) continue;
@@ -236,7 +239,7 @@ export class RandomHaunts {
     if (!this.canFire()) return;
     // 依隨機順序檢查各事件條件，成立就觸發一件
     const tries = shuffle([() => this.tryGlassGhost(p, floor), () => this.tryExtGhost(p), () => this.tryStairs(p, floor), () => this.tryWindowPass(p, floor, dt), () => this.tryAutoOpen(p, floor),
-      () => this.trySlam(p, floor), () => this.tryUsable(p, floor), () => this.tryRunner(p, floor, dt), () => this.tryKill(p, floor), ...this.app.tries()]);
+      () => this.trySlam(p, floor), () => this.tryUsable(p, floor), () => this.tryRunner(p, floor, dt), () => this.tryKill(p, floor), ...this.app.tries(), ...(this.hotel ? this.hotel.tries(p, floor) : [])]);
     for (const f of tries) if (f()) break;
   }
 

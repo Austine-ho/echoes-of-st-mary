@@ -11,6 +11,10 @@ from PIL import Image
 SIZE = {  # 輸出最長邊
     'figure_stand': 512, 'figure_walk': 512, 'figure_blur': 384, 'wisp_a': 256, 'wisp_b': 256,
     'candle_flame': 128, 'smoke': 256, 'apparition_a': 768, 'apparition_b': 768, 'crawler': 512,
+    'bride_figure_stand': 512, 'bride_figure_walk': 512, 'bride_figure_blur': 384, 'red_veil': 256,
+    'bride_a': 768, 'bride_b': 768, 'bride_crawler': 512, 'bride_hanging': 768, 'bride_bed_a': 768, 'bride_bed_b': 768,
+    'bride_mirror': 384, 'burnt_guest': 512, 'handprints': 512, 'red_shoes': 384,
+    'fabric_red': 512, 'tub_hair': 512, 'wedding_photo': 256,
     'fabric_quilt': 512, 'fabric_gown': 512, 'fabric_sheet': 512, 'fabric_curtain': 512, 'memorial_photo': 256,
 }
 

@@ -25,7 +25,7 @@ export const SITES = {
       <li>飯店是「口」字形，中間是露天中庭。正門的旋轉門被木板封死：繞到飯店後面，從車道隧道的鐵門底下鑽進去。</li>
       <li>每層走廊都繞中庭一圈，但到處坍塌、上鍊；走不通就換一邊繞，或穿過相連的客房。每層往上的路都不一樣：大廳的大樓梯、東西兩座樓梯、卡住的電梯井、中庭的逃生梯。</li>
       <li>2F 起每層樓有一件事要做（畫面上方會寫），道具每次出現在不同地方；做完會揭開那一夜的一段真相，留下一份新線索，往上的路也會打開。</li>
-      <li>讀完那份線索，穿白紗的她就會從背後追過來：快往上逃。被抓到會回到這層的入口。</li>
+      <li>讀完那份線索，穿紅色禮服的她就會從背後追過來：快往上逃。被抓到會回到這層的入口。</li>
       <li>6F 要找到新郎留下的 2 頁筆記和行政辦公室的鑰匙，往頂樓的門才會打開；走到頂樓的招牌下面，一切就會結束。沿途 14 份遺物拼出真相，暫停畫面的「遺物夾」可以隨時重讀。</li>
       <li>準星變成圖示時可以互動：門、蹲下鑽過、攀爬、檢視。</li>
     </ul>
@@ -36,7 +36,13 @@ export const SITES = {
       floors: ['B1 洗衣房・鍋爐室', '1F 大廳・中庭', '2F 金鳳廳', '3F 客房', '4F 客房', '5F 員工區', '6F 套房', 'RF 頂樓'],
     },
     files: '遺物夾', docs: '遺物碎片',
-    ending: { h2: '你離開了金悅大飯店', epi: '頂樓的招牌只剩「金」字還亮著。<br>十二點整，遠方的煙火升起來，<br>白紗的身影再也沒有出現。<br>錄影帶在 00:03 停止。' },
+    // 鬼換成穿紅色禮服的新娘（public/haunts/bride_*）
+    haunts: {
+      alias: { 'figure_stand.png': 'bride_figure_stand.png', 'figure_walk.png': 'bride_figure_walk.png', 'figure_blur.png': 'bride_figure_blur.png',
+        'apparition_a.png': 'bride_a.png', 'apparition_b.png': 'bride_b.png', 'crawler.png': 'bride_crawler.png', 'fabric_gown.jpg': 'fabric_red.jpg', 'memorial_photo.jpg': 'wedding_photo.jpg' },
+      style: { cloth: 'fabric_red.jpg', clothColor: 0xd8b0a8, rim: [0.85, 0.32, 0.28], reliefColor: 0xb4aaa6, reliefEmissive: 0x2a1c1c, reliefRim: [0.7, 0.36, 0.34] },
+    },
+    ending: { h2: '你離開了金悅大飯店', epi: '頂樓的招牌只剩「金」字還亮著。<br>十二點整，遠方的煙火升起來，<br>那個紅色的身影再也沒有出現。<br>錄影帶在 00:03 停止。' },
     posters: {
       footer: '金悅大飯店  GRAND GOLDEN HOTEL', cross: false,
       list: [

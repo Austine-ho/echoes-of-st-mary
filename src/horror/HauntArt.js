@@ -11,7 +11,13 @@ const loader = new THREE.ImageLoader();
  * fallback：() => THREE.Texture（程式畫的版本）
  * opt.repeat：布料要重複貼
  */
+/** 景點換圖：例如飯店把白衣病人換成紅衣新娘（main 開場時設定） */
+let ALIAS = {};
+export const HAUNT_STYLE = { cloth: 'fabric_sheet.jpg', clothColor: 0xf4f3ee, rim: [0.62, 0.72, 0.85], figTint: 0xffffff };
+export function setHauntSite(alias = {}, style = {}) { ALIAS = alias; Object.assign(HAUNT_STYLE, style); }
+
 export function hauntTex(name, fallback, opt = {}) {
+  name = ALIAS[name] || name;
   const key = name + (opt.repeat ? '|r' : '');
   if (cache.has(key)) return cache.get(key);
   const tex = fallback();
@@ -19,6 +25,7 @@ export function hauntTex(name, fallback, opt = {}) {
   if (opt.repeat) tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
   if (typeof location === 'undefined' || /[?&]procart\b/.test(location.search)) { cache.set(key, tex); return tex; }
   loader.load(BASE + name, (img) => {
+    tex.dispose(); // 備用圖若已經上傳過，GPU 上的貼圖尺寸是舊的：先釋放，下一次會用新尺寸重建
     tex.image = img; tex.userData.real = true;
     tex.generateMipmaps = true; tex.minFilter = THREE.LinearMipmapLinearFilter;
     tex.needsUpdate = true;

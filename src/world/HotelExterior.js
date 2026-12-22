@@ -128,16 +128,30 @@ export class HotelExterior extends Exterior {
     for (const [a, b, c, e] of [[x0 - t, x1 + t, z0 - t, z0], [x0 - t, x1 + t, z1, z1 + t], [x0 - t, x0, z0, z1], [x1, x1 + t, z0, z1]]) { this.box(this.mat.tile, a, b, yb, G - 0.02, c, e, 1.0); this.box(this.mat.marble, a - 0.05, b + 0.05, G - 0.02, G + 0.06, c - 0.05, e + 0.05, 1.2); }
     this.box(this.mat.tile, x0, x1, yb - 0.2, yb, z0, z1, 1.0);
     this.world.addFlat(x0, x1, z0, z1, yb);
-    // 入池階梯（西端，x0 → x0 + 2.4）
-    const n = 6, run = 2.4 / n;
-    for (let i = 0; i < n; i++) { const x = x0 + i * run, top = G - (i + 1) * d / (n + 1); this.box(this.mat.marble, x, x + run, yb, top, z0 + 0.2, z0 + 2.2, 1); }
-    this.world.addRamp(x0, x0 + 2.4, z0 + 0.2, z0 + 2.2, 'x', x0, G, x0 + 2.4, yb);
-    // 池底的水和落葉
-    const pm = new THREE.MeshStandardMaterial({ color: 0x141a16, roughness: 0.05, envMapIntensity: 2.2, transparent: true, opacity: 0.88, depthWrite: false });
-    const water = new THREE.Mesh(new THREE.PlaneGeometry(9, 4.6), pm); water.rotation.x = -Math.PI / 2; water.position.set(27, yb + 0.02, 18.2); this.grp.add(water);
-    this.ground(this.mat.mud, x0 + 3, x1 - 0.2, z0 + 0.2, z1 - 0.2, 2, yb + 0.008);
-    // 扶手梯（鏽）
-    for (const z of [z0 + 0.45, z0 + 1.95]) { const g = new THREE.TorusGeometry(0.5, 0.025, 6, 16, Math.PI); g.rotateY(Math.PI / 2); g.translate(x0 + 0.1, G + 0.1, z); this.push(this.mat.rust, g); }
+    // 池壁碰撞：在池裡走不進地板底下（西端是整面階梯，不用擋）
+    this.world.addBox(x0, x1 + t, yb, G, z0 - t, z0, 'prop'); this.world.addBox(x0, x1 + t, yb, G, z1, z1 + t, 'prop');
+    this.world.addBox(x1, x1 + t, yb, G, z0, z1, 'prop');
+    // 入池階梯：西端整面寬的大理石階梯（7 階，每階 0.21 m 高、0.4 m 深）
+    const n = 7, run = 2.8 / n, sx = x0 + 2.8;
+    for (let i = 0; i < n; i++) { const x = x0 + i * run, top = G - (i + 1) * d / (n + 1); this.box(this.mat.marble, x, x + run, yb, top, z0, z1, 1); }
+    this.world.addRamp(x0, sx, z0, z1, 'x', x0, G, sx, yb + d / (n + 1));
+    // 池邊的鏽鐵欄杆（1992 年封池時圍起來的）：西邊階梯口中間留 3 m 缺口，其他地方走不過去
+    const rail = this.mat.rust, H = 1.0;
+    const fence = (ax, at, a0, a1) => {
+      const L = a1 - a0, k = Math.max(1, Math.round(L / 1.6));
+      for (let i = 0; i <= k; i++) { const a = a0 + (L * i) / k; if (ax === 'x') this.box(rail, a - 0.03, a + 0.03, G, G + H, at - 0.03, at + 0.03, 0.5); else this.box(rail, at - 0.03, at + 0.03, G, G + H, a - 0.03, a + 0.03, 0.5); }
+      for (const y of [G + 0.45, G + H - 0.04]) { if (ax === 'x') this.box(rail, a0, a1, y, y + 0.04, at - 0.02, at + 0.02, 0.5); else this.box(rail, at - 0.02, at + 0.02, y, y + 0.04, a0, a1, 0.5); }
+      if (ax === 'x') this.world.addBox(a0, a1, G, G + 1.3, at - 0.08, at + 0.08, 'prop'); else this.world.addBox(at - 0.08, at + 0.08, G, G + 1.3, a0, a1, 'prop');
+    };
+    const e = 0.35, zm = (z0 + z1) / 2;
+    fence('x', z0 - e, x0 - e, x1 + e); fence('x', z1 + e, x0 - e, x1 + e); fence('z', x1 + e, z0 - e, z1 + e);
+    fence('z', x0 - e, z0 - e, zm - 1.5); fence('z', x0 - e, zm + 1.5, z1 + e);
+    // 階梯口兩側的扶手（往下斜）
+    for (const z of [zm - 1.45, zm + 1.45]) { const len = Math.hypot(2.8, d), g = new THREE.BoxGeometry(len, 0.05, 0.05); g.rotateZ(-Math.atan2(d, 2.8)); g.translate(x0 + 1.4, G - d / 2 + 0.95, z); this.push(rail, g); this.box(rail, sx - 0.03, sx + 0.03, yb, yb + 0.95, z - 0.03, z + 0.03, 0.5); }
+    // 池底：一攤積水、落葉、泥
+    const pm = new THREE.MeshStandardMaterial({ color: 0x0a0d0b, roughness: 0.12, envMapIntensity: 0.6, transparent: true, opacity: 0.92, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 });
+    for (const [cx, cz, rx, rz] of [[28.2, 17.6, 3.0, 2.2], [25.0, 19.2, 1.6, 0.9]]) { const water = new THREE.Mesh(new THREE.CircleGeometry(1, 28), pm); water.scale.set(rx, rz, 1); water.rotation.x = -Math.PI / 2; water.position.set(cx, yb + 0.015, cz); this.grp.add(water); }
+    this.ground(this.mat.mud, sx, x1 - 0.2, z0 + 0.2, z1 - 0.2, 2, yb + 0.008);
     this.model('plastic_monobloc_chair_01', 24, 15, 2.1, { y: yb, tilt: [1.4, 0] });
     this.model('trashbag', 29, 14.2, 0.4, { y: yb }); this.model('old_tyre', 21.5, 19.6, 0.9, { y: yb, tilt: [Math.PI / 2, 0] });
     // 池邊的躺椅與咖啡座

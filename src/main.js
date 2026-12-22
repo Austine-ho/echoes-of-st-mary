@@ -21,8 +21,13 @@ import { makeBasicMats } from './world/ProcProps.js';
 import { AmbientOmens } from './horror/AmbientOmens.js';
 import { ParanormalDirector, EVENT_NAMES } from './horror/ParanormalDirector.js';
 import { RandomHaunts } from './horror/RandomHaunts.js';
+import { setHauntSite } from './horror/HauntArt.js';
+import { HOTEL_EVENT_NAMES } from './horror/HotelHaunts.js';
 import { MinimalHUD } from './ui/MinimalHUD.js';
 const { NOTES, FINAL_NOTE, OBJECTIVES } = SITE.story;
+if (SITE.haunts) setHauntSite(SITE.haunts.alias, SITE.haunts.style);
+// 結局畫面的靈異事件清單：飯店的鬼是紅衣新娘，另外加上飯店專屬事件
+const ALL_EVENTS = SITE.haunts ? [...EVENT_NAMES.map((n) => n.replace('白衣', '紅衣').replace('白影', '紅影')), ...HOTEL_EVENT_NAMES] : EVENT_NAMES;
 import { Tasks } from './world/Tasks.js';
 
 const $ = (id) => document.getElementById(id);
@@ -503,7 +508,7 @@ class Game {
     this.hud.fade(true);
     setTimeout(() => {
       const s = Math.floor((performance.now() - this.startTime) / 1000);
-      this.hud.ending({ time: `${Math.floor(s / 60)} 分 ${s % 60} 秒`, notes: this.found.size, notesTotal: NOTES.length, events: [...this.director.witnessed], allEvents: EVENT_NAMES });
+      this.hud.ending({ time: `${Math.floor(s / 60)} 分 ${s % 60} 秒`, notes: this.found.size, notesTotal: NOTES.length, events: [...this.director.witnessed], allEvents: ALL_EVENTS });
       this.hud.fade(false);
     }, 1600);
   }
@@ -549,7 +554,7 @@ class Game {
   tick(dt, t) {
     if (this.state === 'playing' || this.state === 'ending') {
       this.controller.update(dt, t);
-      const nf = Math.max(0, Math.min(ROOF, Math.floor((this.controller.pos.y + 0.6) / FH)));
+      const cpos = this.controller.pos, nf = this.anchors.floorAt?.(cpos) ?? Math.max(0, Math.min(ROOF, Math.floor((cpos.y + 0.6) / FH)));
       const cp = this.controller.pos, od = this.isOutdoor(cp, nf);
       if (od !== !!this.outdoor && nf === this.floor) { this.outdoor = od; this.updateVisibility(); this.audio.setZone(nf, od); }
       this.anchors.exterior?.update(dt, this.camera.position, nf);

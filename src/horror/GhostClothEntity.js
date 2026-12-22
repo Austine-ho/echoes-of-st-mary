@@ -1,7 +1,7 @@
 // 白衣飄浮靈體：Verlet 布料模擬（長袍＋袖子＋兜帽）包覆「不存在的人形」碰撞體，
 // 半透明＋冷白邊緣光，消散時以噪聲溶解並噴出黑霧粒子
 import * as THREE from 'three';
-import { hauntTex } from './HauntArt.js';
+import { hauntTex, HAUNT_STYLE } from './HauntArt.js';
 
 class TubeCloth {
   constructor(rings, rows, ringFn, pinTop, opts = {}) {
@@ -91,7 +91,7 @@ export class GhostClothEntity {
     this.scene = scene;
     this.group = new THREE.Group(); this.group.visible = false; scene.add(this.group);
     this.uniforms = { uDissolve: { value: 0 }, uTime: { value: 0 }, uRim: { value: 1 } };
-    const mat = (this.mat = new THREE.MeshStandardMaterial({ map: hauntTex('fabric_sheet.jpg', clothTexture, { repeat: true }), color: 0xf4f3ee, roughness: 0.6, metalness: 0, transparent: true, opacity: 0.74, side: THREE.DoubleSide, depthWrite: false, emissive: 0x1b2430, emissiveIntensity: 0.6 }));
+    const mat = (this.mat = new THREE.MeshStandardMaterial({ map: hauntTex(HAUNT_STYLE.cloth, clothTexture, { repeat: true }), color: HAUNT_STYLE.clothColor, roughness: 0.6, metalness: 0, transparent: true, opacity: 0.74, side: THREE.DoubleSide, depthWrite: false, emissive: 0x1b2430, emissiveIntensity: 0.6 }));
     mat.onBeforeCompile = (sh) => {
       Object.assign(sh.uniforms, this.uniforms);
       sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWPos;').replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvWPos = (modelMatrix * vec4(transformed,1.0)).xyz;');
@@ -109,7 +109,7 @@ if (vMapUv.y < 0.03 + 0.09 * n3(vWPos*vec3(9.0,2.0,9.0))) discard; // 破碎下�
 #endif`)
         .replace('#include <opaque_fragment>', `vec3 Vd = normalize(cameraPosition - vWPos);
 float fres = pow(1.0 - abs(dot(normalize(normal), normalize(vViewPosition))), 2.5);
-outgoingLight += vec3(0.62,0.72,0.85) * fres * 1.4 * uRim;
+outgoingLight += vec3(${HAUNT_STYLE.rim.join(',')}) * fres * 1.4 * uRim;
 outgoingLight = mix(outgoingLight, vec3(0.02,0.02,0.03), burn * step(0.001, uDissolve));
 diffuseColor.a *= (0.45 + 0.55 * fres) * (1.0 - burn*0.3);
 #include <opaque_fragment>`);

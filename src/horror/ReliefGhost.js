@@ -3,6 +3,7 @@
 // 裙襬與頭髮會飄、追人時會抽搐。用法跟原本的平面 Mesh 一樣：
 //   const m = new ReliefGhost(tex, 1.66); m.material.opacity = …; scene.add(m); … m.dispose();
 import * as THREE from 'three';
+import { HAUNT_STYLE } from './HauntArt.js';
 
 const GW = 64; // 橫向格數（縱向依圖片比例）
 const geoCache = new WeakMap(); // image → { pos, uv, idx, gw, gh }
@@ -91,8 +92,8 @@ export class ReliefGhost extends THREE.Mesh {
   constructor(tex, height = 1.66, opts = {}) {
     const uniforms = { uTime: { value: 0 }, uAgit: { value: 0 }, uSeed: { value: Math.random() * 10 }, uRim: { value: opts.rim ?? 1 } };
     const mat = new THREE.MeshStandardMaterial({
-      map: tex, color: opts.color ?? 0x7c807e, roughness: 1.0, metalness: 0, transparent: true, opacity: 0,
-      alphaTest: 0.06, depthWrite: true, fog: true, emissive: 0x1a1f26, emissiveIntensity: 1, emissiveMap: tex, side: THREE.FrontSide,
+      map: tex, color: opts.color ?? HAUNT_STYLE.reliefColor ?? 0x7c807e, roughness: 1.0, metalness: 0, transparent: true, opacity: 0,
+      alphaTest: 0.06, depthWrite: true, fog: true, emissive: HAUNT_STYLE.reliefEmissive ?? 0x1a1f26, emissiveIntensity: 1, emissiveMap: tex, side: THREE.FrontSide,
     });
     mat.onBeforeCompile = (sh) => {
       Object.assign(sh.uniforms, uniforms);
@@ -117,7 +118,7 @@ transformed.x += sin(uTime * 0.7 + uSeed) * 0.03 * head * (0.4 + uAgit);`);
       sh.fragmentShader = sh.fragmentShader
         .replace('#include <common>', '#include <common>\nuniform float uRim; uniform float uTime;')
         .replace('#include <opaque_fragment>', `float fres = pow(1.0 - abs(dot(normalize(normal), normalize(vViewPosition))), 2.2);
-outgoingLight += vec3(0.55, 0.64, 0.75) * fres * 0.55 * uRim;
+outgoingLight += vec3(${(HAUNT_STYLE.reliefRim || [0.55, 0.64, 0.75]).join(', ')}) * fres * 0.55 * uRim;
 outgoingLight = outgoingLight * 1.25 / (1.0 + dot(outgoingLight, vec3(0.333)) * 1.1); // 手電筒貼近也不會整片過曝
 outgoingLight *= 0.92 + 0.08 * sin(uTime * 23.0 + gl_FragCoord.y * 0.05); // 微微的掃描閃爍
 #include <opaque_fragment>`);

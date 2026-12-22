@@ -4,7 +4,7 @@
 //    她不走路，腳尖離地慢慢飄過來，手電筒開始閃，心跳聲越來越大；
 //    靠得夠近（或是你一直盯著她太久）時燈全滅，再亮起來時她已經不見了。
 import * as THREE from 'three';
-import { hauntTex, pick } from './HauntArt.js';
+import { hauntTex, pick, HAUNT_STYLE } from './HauntArt.js';
 import { FH } from '../world/BuildKit.js';
 import { ReliefGhost } from './ReliefGhost.js';
 
@@ -120,7 +120,7 @@ export class Apparitions {
     const side = new THREE.Vector3(-s.d.z, 0, s.d.x), at = s.p.clone();
     if (g.world.raycast(at, side, 0.6) < 0.45 || g.world.raycast(at, side.clone().negate(), 0.6) < 0.45) return false;
     this.manifest = null; // 一局只有一次
-    const m = new ReliefGhost(pick(this.ghostMaps), 1.66, { color: 0x767a78, mistTex: hauntTex('smoke.png', wispTex) });
+    const m = new ReliefGhost(pick(this.ghostMaps), 1.66, { color: HAUNT_STYLE.reliefColor ?? 0x767a78, mistTex: hauntTex('smoke.png', wispTex) });
     const pos = s.p.clone(); pos.y = g.floor * FH + 0.83 + 0.22; m.position.copy(pos); g.scene.add(m);
     this.ghost = { m, t: 0, stare: 0, beat: 0, gone: 0 };
     g.audio.tinnitus(2.5);

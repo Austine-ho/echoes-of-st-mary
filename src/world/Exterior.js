@@ -28,7 +28,7 @@ export class Exterior {
     this.A = b.ctx.assets;
     const pbr = (name, key, o = {}) => { const m = this.A.pbr(name, { key, ...o }); m.userData.wear = o.wear ?? 0; return m; };
     this.mat = {
-      facade: pbr('wall_paint_cream', 'xFacade', { color: 0xb4afa3, normal: 1.1 }),
+      facade: pbr(b.ext?.facadeTex || 'wall_paint_cream', 'xFacade', { color: b.ext?.facade ?? 0xb4afa3, normal: 1.1 }),
       band: pbr('wall_concrete_raw', 'xBand', { color: 0x8d897f }),
       asphalt: pbr('worn_asphalt', 'xAsphalt', { color: 0x8a8884, env: 0.8 }),
       paving: pbr('grass_concrete_pavement', 'xPaving', { color: 0x9a9890 }),
@@ -105,7 +105,7 @@ export class Exterior {
     this.props();
     this.entrances();
     this.ghostWindow();
-    this.roofGarden();
+    if (!this.b.ext?.noRoofGarden) this.roofGarden();
     for (const [f, list] of Object.entries(this.voids || {})) { const m = new THREE.Mesh(mergeGeometries(list), this.mat.void); m.name = 'exterior|void' + f; this.grp.add(m); (this.voidMesh = this.voidMesh || {})[f] = m; }
     for (const [mat, list] of this.geo) {
       const m = new THREE.Mesh(mergeGeometries(list, false), mat);
@@ -271,7 +271,7 @@ export class Exterior {
 
   // ---------- 屋頂招牌 ----------
   roofSign() {
-    const chars = ['聖', '瑪', '麗', '醫', '院'], y = 7 * FH + 1.25, x0 = 14.2, step = 4.9, z = 0.6;
+    const E = this.b.ext || {}, chars = E.sign || ['聖', '瑪', '麗', '醫', '院'], fallen = E.fallen ?? 3, y = 7 * FH + 1.25, x0 = 14.2, step = 4.9, z = 0.6;
     // 鋼架
     this.box(this.mat.rust, x0 - 2, x0 + step * 4 + 2, y + 0.1, y + 0.22, z - 0.05, z + 0.05, 0.6);
     this.box(this.mat.rust, x0 - 2, x0 + step * 4 + 2, y + 3.0, y + 3.1, z + 0.25, z + 0.33, 0.6);
@@ -291,7 +291,7 @@ export class Exterior {
       m.userData.noWear = true;
       const g = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 3.2), m);
       g.position.set(x0 + i * step, y + 1.75, z); g.rotation.y = Math.PI; g.castShadow = true;
-      if (i === 3) { g.rotation.z = 0.32; g.position.y -= 0.55; g.position.x += 0.3; } // 「醫」脫落一邊、斜掛
+      if (i === fallen) { g.rotation.z = 0.32; g.position.y -= 0.55; g.position.x += 0.3; } // 「醫」脫落一邊、斜掛
       this.grp.add(g);
     });
   }
@@ -306,7 +306,7 @@ export class Exterior {
     const tex = canvasTex(512, 96, (c, w, h) => {
       c.fillStyle = '#6f6a60'; c.fillRect(0, 0, w, h);
       c.font = 'bold 64px "PingFang TC","Heiti TC","Microsoft JhengHei",sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
-      c.fillStyle = 'rgba(150,40,34,0.85)'; c.fillText('聖瑪麗醫院　門診部', w / 2, h / 2 + 4);
+      c.fillStyle = (this.b.ext?.canopyColor) || 'rgba(150,40,34,0.85)'; c.fillText(this.b.ext?.canopy || '聖瑪麗醫院　門診部', w / 2, h / 2 + 4);
       const r = rng(9); for (let k = 0; k < 500; k++) { c.fillStyle = `rgba(40,32,24,${r() * 0.35})`; c.fillRect(r() * w, r() * h, 1 + r() * 4, 4 + r() * 30); }
     });
     const m = new THREE.Mesh(new THREE.PlaneGeometry(6, 1.1), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.9 }));
@@ -477,8 +477,8 @@ export class Exterior {
     // 門柱上的院名鐵牌
     const plate = canvasTex(512, 160, (c, w, h) => {
       c.fillStyle = '#3c3a35'; c.fillRect(0, 0, w, h); c.strokeStyle = '#7d7568'; c.lineWidth = 8; c.strokeRect(10, 10, w - 20, h - 20);
-      c.font = 'bold 58px "Noto Serif TC","PingFang TC","Heiti TC",serif'; c.textAlign = 'center'; c.fillStyle = '#c7bea9'; c.fillText('聖瑪麗醫院', w / 2, 82);
-      c.font = '30px Georgia,serif'; c.fillText("ST. MARY'S HOSPITAL", w / 2, 130);
+      c.font = 'bold 58px "Noto Serif TC","PingFang TC","Heiti TC",serif'; c.textAlign = 'center'; c.fillStyle = '#c7bea9'; c.fillText(this.b.ext?.plate?.[0] || '聖瑪麗醫院', w / 2, 82);
+      c.font = '30px Georgia,serif'; c.fillText(this.b.ext?.plate?.[1] || "ST. MARY'S HOSPITAL", w / 2, 130);
       const r = rng(3); for (let k = 0; k < 900; k++) { c.fillStyle = `rgba(${90 + r() * 40},${45 + r() * 20},20,${r() * 0.45})`; c.fillRect(r() * w, r() * h, 2 + r() * 6, 3 + r() * 24); }
     });
     const pm = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 0.5), new THREE.MeshStandardMaterial({ map: plate, roughness: 0.7, metalness: 0.4 }));
@@ -629,9 +629,10 @@ export class Exterior {
     this.model('Barrel_01', 47, -9, 0.4, { solid: [0.6, 0.6, 1] }); this.model('Barrel_02', 47.8, -8.3, 1.2, { tilt: [Math.PI / 2, 0], solid: [0.9, 0.6, 0.6] });
     // 坡道口的水泥護欄
     for (const [x, ry] of [[32.6, 0.3], [39.4, -0.4], [36, 0.05]]) this.model('concrete_road_barrier_02', x, -13.6 + (x === 36 ? -0.6 : 0), ry, { solid: [1.6, 0.6, 1.1] });
-    // 前廣場：被丟下的輪椅、推床
-    this.model('wheelchair_01', 10.3, -3.2, 2.4, { solid: [0.7, 0.9, 1] });
-    this.model('old_bed_frame', 26.5, -2.4, 0.35, { solid: [1.1, 2.1, 0.9] });
+    // 前廣場：被丟下的輪椅、推床（飯店：行李箱與舊沙發）
+    if (this.b.ext?.frontProps) this.b.ext.frontProps(this);
+    else { this.model('wheelchair_01', 10.3, -3.2, 2.4, { solid: [0.7, 0.9, 1] });
+    this.model('old_bed_frame', 26.5, -2.4, 0.35, { solid: [1.1, 2.1, 0.9] }); }
     // 西側牆腳：垃圾袋、木箱（破窗下）
     for (let i = 0; i < 6; i++) this.model('trashbag', -1.2 - r() * 1.4, 13 + r() * 3, r() * 6);
     this.model('wooden_crate_01', -0.95, 6.0, 0.15, { solid: [0.7, 0.7, 0.62] });
@@ -640,8 +641,10 @@ export class Exterior {
     this.model('utility_box_01', W + 0.9, 9, -Math.PI / 2, { solid: [0.8, 1.2, 1.5] });
     this.model('portable_generator', W + 2.2, 15, 0.6, { solid: [1, 0.7, 0.8] });
     // 北側：堆放的病床、木箱
+    if (!this.b.ext?.frontProps) {
     this.model('old_bed_frame', 12, D + 2.2, 1.2, { tilt: [0, 0.2], solid: [1.2, 2.2, 0.9] });
     this.model('old_bed_frame', 13.6, D + 1.6, 1.5, { solid: [1.2, 2.2, 0.9] });
+    }
     for (let i = 0; i < 4; i++) this.model('wooden_crate_01', 30 + r() * 4, D + 1.3 + r() * 1.5, r() * 6, { solid: [0.7, 0.7, 0.6] });
     // 人孔蓋
     for (const [x, z] of [[17.5, -15], [5, -9], [40, D + 6]]) this.model('water_manhole_cover', x, z, r() * 6, { y: G + 0.01, shadow: false });

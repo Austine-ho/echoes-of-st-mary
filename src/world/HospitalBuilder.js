@@ -26,6 +26,10 @@ const SURF = {
   ClassicNightstand_01: { h: 0.7, kind: 'nightstand' }, painted_wooden_nightstand: { h: 0.62, kind: 'nightstand' }, painted_wooden_cabinet: { h: 1.18, kind: 'cabinet' },
   vintage_wooden_drawer_01: { h: 1.09, kind: 'cabinet' }, metal_tool_chest: { h: 0.65, kind: 'cabinet' }, wooden_crate_01: { h: 0.34, kind: 'crate' }, Barrel_01: { h: 0.87, kind: 'barrel' },
   Sofa_01: { h: 0.43, lz: 0.02, kind: 'sofa' }, ArmChair_01: { h: 0.45, lz: 0.04, kind: 'chair' },
+  // 飯店家具
+  GothicBed_01: { h: 0.66, lz: 0.25, kind: 'bed' }, GothicCommode_01: { h: 1.21, kind: 'cabinet' }, ClassicConsole_01: { h: 0.95, kind: 'table' }, ClassicNightstand_01: { h: 0.7, kind: 'nightstand' },
+  coffee_table_round_01: { h: 0.49, kind: 'table' }, gothic_coffee_table: { h: 0.56, kind: 'table' }, dining_table: { h: 0.87, kind: 'table' }, side_table_tall_01: { h: 0.76, kind: 'table' },
+  sofa_02: { h: 0.42, lz: 0.05, kind: 'sofa' }, sofa_03: { h: 0.45, lz: 0.05, kind: 'sofa' }, Ottoman_01: { h: 0.62, kind: 'chair' }, wine_barrel_01: { h: 0.87, kind: 'barrel' },
 };
 function rng(seed) { let s = seed; return () => (s = (s * 16807) % 2147483647) / 2147483647; }
 
@@ -115,7 +119,7 @@ export class HospitalBuilder {
     paper.rotation.x = -Math.PI / 2; paper.rotation.z = rotY + (this.r() - 0.5) * 0.4; paper.receiveShadow = true;
     g.add(paper);
     this.add(floor, g, x, y + 0.004, z, 0, false);
-    return this.ctx.interact.add({ type: 'note', id, pos: new THREE.Vector3(x, floor * FH + y, z), floor, label: '檢視病歷', icon: 'eye', size: 0.3, reach: 2.2, mesh: g, noOcclude: true });
+    return this.ctx.interact.add({ type: 'note', id, pos: new THREE.Vector3(x, floor * FH + y, z), floor, label: this.noteLabel || '檢視病歷', icon: 'eye', size: 0.3, reach: 2.2, mesh: g, noOcclude: true });
   }
   info(floor, x, y, z, label, ev, size = 0.8) {
     return null; // 不再用文字提示「堵住了／鎖住了」，看得出來就好
@@ -439,8 +443,8 @@ export class HospitalBuilder {
     for (const x of [1.2, 4.8]) k.box(f, 'frame', x - 0.04, x + 0.04, f * FH, f * FH + 2.6, 11.38, 11.62, { solid: false, grime: false, uv: 1 });
     this.add(f, Q.elevatorDoors(this.X, this.ctx.B, f % 2 ? 0.18 : 0.06), 47.83, 0, 10.6, -Math.PI / 2, false);
     this.solid(f, 47.8, 10.6, 0.2, 1.5, 2.3);
-    this.wallText(f, FLOOR_NAMES[f].split(' ')[0], 47.82, 2.75, 12.6, -Math.PI / 2, 0.42);
-    this.wallText(f, FLOOR_NAMES[f].split(' ')[0], 0.18, 2.75, 12.9, Math.PI / 2, 0.42);
+    this.wallText(f, (this.floorNames || FLOOR_NAMES)[f].split(' ')[0], 47.82, 2.75, 12.6, -Math.PI / 2, 0.42);
+    this.wallText(f, (this.floorNames || FLOOR_NAMES)[f].split(' ')[0], 0.18, 2.75, 12.9, Math.PI / 2, 0.42);
     // 消防栓
     if (c.hydrant !== false) this.hydrant(f, c.hydrant ?? 19.5, 8.62, 0);
   }

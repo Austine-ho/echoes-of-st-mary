@@ -29,6 +29,8 @@ function pixels(g, ox, oy, fn) {
 }
 const ss = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
+/** 景點可以換掉海報內容（飯店：住客須知、逃生路線、婚宴告示）；cross＝是否畫醫療十字 */
+export const DECAL_SITE = { posters: null, footer: '聖瑪麗綜合醫院  護理部 1986', cross: true };
 function poster(g, ox, oy, title, lines, accent, n) {
   g.save(); g.translate(ox, oy);
   g.fillStyle = 'rgba(0,0,0,0)'; g.clearRect(0, 0, CELL, CELL);
@@ -39,9 +41,9 @@ function poster(g, ox, oy, title, lines, accent, n) {
   g.fillText(title, CELL / 2, y0 + 55);
   g.fillStyle = '#2b2620'; g.font = '24px "Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif';
   lines.forEach((l, i) => g.fillText(l, CELL / 2, y0 + 140 + i * 44));
-  g.font = '16px sans-serif'; g.fillStyle = '#5a5045'; g.fillText('聖瑪麗綜合醫院  護理部 1986', CELL / 2, y0 + H - 24);
+  g.font = '16px sans-serif'; g.fillStyle = '#5a5045'; g.fillText(DECAL_SITE.footer, CELL / 2, y0 + H - 24);
   // 十字標誌
-  g.fillStyle = accent; g.fillRect(CELL / 2 - 12, y0 + H - 110, 24, 64); g.fillRect(CELL / 2 - 32, y0 + H - 90, 64, 24);
+  if (DECAL_SITE.cross) { g.fillStyle = accent; g.fillRect(CELL / 2 - 12, y0 + H - 110, 24, 64); g.fillRect(CELL / 2 - 32, y0 + H - 90, 64, 24); }
   g.restore();
   // 老化：泛黃、水漬、撕角
   const noise = makeNoise(31 + n);
@@ -126,9 +128,12 @@ export function buildDecalAtlas() {
     const tone = 120 + 50 * N(u * 30, v * 30);
     return [tone * 0.95 * inner + 40 * edge, tone * 0.88 * inner + 32 * edge, tone * 0.75 * inner + 25 * edge, Math.min(1, inner * 0.9 + edge * 0.9)];
   });
+  if (DECAL_SITE.posters) DECAL_SITE.posters.forEach(([t, l, c], k) => poster(g, ...at([DECAL.posterA, DECAL.posterB, DECAL.posterC][k]), t, l, c, k + 1));
+  else {
   poster(g, ...at(DECAL.posterA), '保持安靜', ['病房區域請降低音量', '夜間 21:00 後', '禁止喧嘩走動', '請配合護理人員'], '#2d5a7a', 1);
   poster(g, ...at(DECAL.posterB), '正確洗手', ['一 內：掌心搓揉', '二 外：手背搓揉', '三 夾：指縫交叉', '四 弓：指背搓揉'], '#3f6e4a', 2);
   poster(g, ...at(DECAL.posterC), '探病時間', ['上午 10:00 – 12:00', '下午 15:00 – 20:00', '四樓精神科病房', '謝絕探訪'], '#7a2d2d', 3);
+  }
   // 積水暗漬（地面）
   pixels(g, ...at(DECAL.puddle), (u, v) => {
     const r = Math.hypot(u - 0.5, v - 0.5) * 2, n = N(u * 4 + 5, v * 4 + 2);

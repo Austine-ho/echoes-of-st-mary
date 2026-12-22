@@ -11,7 +11,9 @@ import { FirstPersonController } from './core/FirstPersonController.js';
 import { SpatialAudioEngine } from './core/SpatialAudioEngine.js';
 import { CollisionWorld } from './world/Collision.js';
 import { DecalPopulator } from './world/DecalPopulator.js';
-import { HospitalBuilder, LEVELS, ROOF } from './world/HospitalBuilder.js';
+import { LEVELS, ROOF } from './world/HospitalBuilder.js';
+import { SITE, applySiteText } from './sites.js';
+import { DECAL_SITE } from './world/DecalPopulator.js';
 import { InteractionManager } from './world/InteractionManager.js';
 import { Atmosphere } from './world/Atmosphere.js';
 import { FH } from './world/BuildKit.js';
@@ -20,7 +22,7 @@ import { AmbientOmens } from './horror/AmbientOmens.js';
 import { ParanormalDirector, EVENT_NAMES } from './horror/ParanormalDirector.js';
 import { RandomHaunts } from './horror/RandomHaunts.js';
 import { MinimalHUD } from './ui/MinimalHUD.js';
-import { NOTES, FINAL_NOTE, OBJECTIVES } from './world/Story.js';
+const { NOTES, FINAL_NOTE, OBJECTIVES } = SITE.story;
 import { Tasks } from './world/Tasks.js';
 
 const $ = (id) => document.getElementById(id);
@@ -40,8 +42,10 @@ const MODELS = [
 class Game {
   constructor() {
     this.quality = getQuality();
+    this.site = SITE; applySiteText();
+    if (SITE.posters) Object.assign(DECAL_SITE, { posters: SITE.posters.list, footer: SITE.posters.footer, cross: SITE.posters.cross });
     document.body.classList.toggle('lowpost', !this.quality.post);
-    this.hud = new MinimalHUD(IS_MOBILE);
+    this.hud = new MinimalHUD(IS_MOBILE, SITE.hud);
     if (IS_MOBILE) { $('hint-desktop').style.display = 'none'; $('hint-mobile').style.display = ''; }
     $('quality').value = this.quality.key; $('p-quality').value = this.quality.key;
     const onQ = (e) => { setQuality(e.target.value); location.reload(); };
@@ -58,7 +62,7 @@ class Game {
     const T0 = performance.now(), lap = (n) => (this.loadT = this.loadT || []).push([n, Math.round(performance.now() - T0)]);
     const A = (this.assets = new Assets(this.R.renderer, this.quality, (v) => !this.loaded && this.hud.progress(v * 0.92, `載入素材 ${Math.round(v * 100)}%`)));
     // 烘焙光照資料一開始就全部並行下載（原本是一層等一層，手機上最慢的一段）
-    const bakeP = new URLSearchParams(location.search).has('nobake') ? Promise.resolve([])
+    const bakeP = new URLSearchParams(location.search).has('nobake') || !SITE.bake ? Promise.resolve([])
       : fetch(import.meta.env.BASE_URL + 'baked/manifest.json').then((r) => (r.ok ? r.json() : {})).catch(() => ({}))
         .then((man) => Promise.all(Object.entries(man).map(([f, name]) => this.fetchBake(name).then((d) => [+f, d]).catch((e) => (console.warn('bake skipped', f, e), [+f, null])))));
     // 建築 PBR 材質（Poly Haven 4 通道：Albedo / Normal / AO-Roughness-Metal）
@@ -90,6 +94,7 @@ class Game {
       lineW: A.pbr('concrete_floor_worn_001', { key: 'lineW', color: 0xd8d2bc }),
     });
     kM.tileWall = kM.tile;
+    if (SITE.Builder.materials) Object.assign(kM, SITE.Builder.materials(A, kM));
     // 磨損種類：建築面 0、金屬 1、油漆木頭 2（其餘道具 3）
     for (const [k, m] of Object.entries(kM)) m.userData.wear = ['frame', 'shutter', 'rustyK', 'steelShelf'].includes(k) ? 1 : k === 'wood' ? 2 : k === 'debris' ? 3 : 0;
     // 道具用（不含頂點色）的材質
@@ -107,7 +112,7 @@ class Game {
     this.wearLQ = this.quality.key === 'mobile' || this.quality.key === 'low';
     await Promise.all((this.stream ? ['hand_flashlight', 'tree_stump_01'] : MODELS).map((m) => A.model(m)));
     const [envHdr, skyHdr] = await hdrP;
-    lap('assets'); this.hud.progress(0.94, '建構醫院');
+    lap('assets'); this.hud.progress(0.94, '建構' + SITE.name);
     await new Promise((r) => setTimeout(r, 30));
     await this.setupScene(envHdr, skyHdr); lap('build');
     if (A.models.hand_flashlight) this.flash.attachHand(A.models.hand_flashlight);
@@ -267,7 +272,7 @@ class Game {
       kM: new Proxy(this.kM, { get: (t, k) => this.propM[k] || t[k] }), // 程序道具（無頂點色）
       onEvent: (e) => this.onEvent(e), crawl: (o) => this.crawl(o), climb: (o) => this.climb(o),
     };
-    const { anchors, doors, bakeLights } = new HospitalBuilder(ctx).build();
+    const { anchors, doors, bakeLights } = new SITE.Builder(ctx).build();
     this.bakeLights = bakeLights;
     this.anchors = anchors; this.doors = doors;
     // 邊玩邊下載
@@ -276,7 +281,13 @@ class Game {
       const first = [...this.assets.pendingIn(this.outside), ...this.assets.pendingIn(this.groups[1]).filter((p) => !p.userData.cull)];
       await Promise.all([...new Set(first.map((ph) => ph.userData.stream))].map((n) => this.assets.model(n)));
       for (const ph of first) this.assets.fill(ph);
-      this.hud.progress(0.94, '建構醫院');
+      this.hud.progress(0.94, '建構' + SITE.name);
+    }
+    // 不串流（?nostream、烘焙）時，把清單外、建構時才用到的模型一次補齊
+    if (!this.stream) {
+      const all = [this.outside, ...this.groups].flatMap((g) => this.assets.pendingIn(g));
+      await Promise.all([...new Set(all.map((ph) => ph.userData.stream))].map((n) => this.assets.model(n)));
+      for (const ph of all) this.assets.fill(ph);
     }
     // 靜態合併小道具（不改畫面，只減少 draw call）；?nobatch 可關閉比較
     if (!new URLSearchParams(location.search).has('nobatch') && !new URLSearchParams(location.search).has('nobake')) {
@@ -397,7 +408,7 @@ class Game {
     this.hud.objective(OBJECTIVES.outside);
     this.hud.floorLabel(1);
     this.outdoor = true; this.updateVisibility();
-    setTimeout(() => this.hud.subtitle('……聖瑪麗醫院。', 3), 1200);
+    setTimeout(() => this.hud.subtitle('……' + SITE.name + '。', 3), 1200);
     this.audio.setZone(1, true);
   }
 
@@ -405,8 +416,8 @@ class Game {
   buildFiles() {
     const box = $('files'); box.innerHTML = '';
     const list = [...NOTES.filter((n) => this.found.has(n.id)), ...(this.tasks?.seenStory || [])];
-    $('files-btn').textContent = `病歷夾（${this.found.size} / ${NOTES.length}）`;
-    if (!list.length) { box.innerHTML = '<div class="empty">還沒有撿到任何病歷。</div>'; return; }
+    $('files-btn').textContent = `${SITE.files}（${this.found.size} / ${NOTES.length}）`;
+    if (!list.length) { box.innerHTML = `<div class="empty">還沒有撿到任何${SITE.docs.slice(0, 2)}。</div>`; return; }
     for (const n of list) {
       const b = document.createElement('button'); b.textContent = n.title;
       b.onclick = () => { this.setPause(false); this.hud.showNote(n, n.img ? undefined : this.found.size, NOTES.length); if (document.pointerLockElement) document.exitPointerLock(); this.controller.enabled = false; };
@@ -433,7 +444,7 @@ class Game {
   useDoor(d, fast) {
     if (d.locked) {
       this.audio.doorRattle(d.center); this.controller.impulse(0.15);
-      if (d.needsKey) { this.hud.subtitle('鎖住了……院長應該有鑰匙。', 2.6); if (!this.flags.needKey) { this.flags.needKey = true; this.hud.objective(OBJECTIVES.needKey); } }
+      if (d.needsKey) { this.hud.subtitle(SITE.lockedHint || '鎖住了……院長應該有鑰匙。', 2.6); if (!this.flags.needKey) { this.flags.needKey = true; this.hud.objective(OBJECTIVES.needKey); } }
       else if (d === this.doors.w1chain) this.hud.subtitle('鐵鍊纏死了。', 1.8);
       return;
     }

@@ -7,6 +7,8 @@ import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js';
 
 const BASE = import.meta.env.BASE_URL;
 
+// 飯店新加的材質還沒有 KTX2 版本：手機改讀 1k jpg
+const NO_KTX = /textures\/(herringbone_parquet|marble_01|wood_floor_worn|floral_jacquard|marble_mosaic_tiles|velour_velvet|worn_tile_floor)\//;
 export class Assets {
   constructor(renderer, quality, onProgress) {
     this.renderer = renderer;
@@ -40,7 +42,7 @@ export class Assets {
   }
 
   tex(path, srgb) {
-    const t = this.useKtx2 && path.startsWith('textures/') ? this.ktx(path.replace(/\.jpg$/, '.ktx2')) : this.texLoader.load(BASE + path);
+    const t = this.useKtx2 && path.startsWith('textures/') && !NO_KTX.test(path) ? this.ktx(path.replace(/\.jpg$/, '.ktx2')) : this.texLoader.load(BASE + path);
     t.wrapS = t.wrapT = THREE.RepeatWrapping;
     t.anisotropy = Math.min(8, this.maxAniso);
     if (srgb) t.colorSpace = THREE.SRGBColorSpace;

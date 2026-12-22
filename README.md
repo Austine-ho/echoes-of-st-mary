@@ -4,6 +4,17 @@
 
 **線上遊玩：** https://austine-ho.github.io/echoes-of-st-mary/
 
+## 景點
+
+標題畫面可以選景點，選擇會記在瀏覽器裡；也可以直接用網址 `?site=hospital` 或 `?site=hotel`。
+
+| 景點 | 年份 | 故事 | 程式 |
+|---|---|---|---|
+| 聖瑪麗綜合醫院 | 1987 | 護理部、林雅婷 | `HospitalBuilder.js`、`Story.js` |
+| 金悅大飯店 | 1992 | 平安夜婚宴、六樓大火、新娘沈婉清 | `HotelBuilder.js`、`HotelStory.js`、`HotelTasks.js` |
+
+兩個景點共用同一套核心（移動、手電筒、鬼追逐、任務系統、靈異事件、串流載入），每個景點只有自己的建築、故事和樓層任務。景點設定在 `src/sites.js`。飯店的設計見 `docs/HOTEL_GDD.md`。
+
 ## 操作
 - 桌機：WASD 移動、滑鼠環顧、Shift 快走、F 手電筒（長按聚焦）、E 萬用互動、Esc 暫停
 - 手機（橫向）：左半螢幕拖曳移動（推到底快走）、右半螢幕滑動環顧、E／燈 按鈕

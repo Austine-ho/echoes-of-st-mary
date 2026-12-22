@@ -10,8 +10,8 @@ const ICONS = {
 const $ = (id) => document.getElementById(id);
 
 export class MinimalHUD {
-  constructor(isMobile) {
-    this.isMobile = isMobile;
+  constructor(isMobile, site = {}) {
+    this.isMobile = isMobile; this.site = site;
     document.body.classList.toggle('mobile', isMobile);
     this.recStart = performance.now();
     const sel = $('quality');
@@ -20,7 +20,7 @@ export class MinimalHUD {
     setInterval(() => this.tickRec(), 1000);
   }
   progress(v, text) { $('load-bar').style.width = Math.round(v * 100) + '%'; if (text) $('load-text').textContent = text; }
-  ready() { $('load').classList.add('done'); $('start').disabled = false; $('start').textContent = '進入醫院'; }
+  ready() { $('load').classList.add('done'); $('start').disabled = false; $('start').textContent = this.site.enter || '進入醫院'; }
   showGame() { $('title').classList.add('hidden'); $('hud').classList.remove('hidden'); }
   setPrompt(label, icon) {
     const p = $('prompt'), ch = $('crosshair'), be = $('btn-e');
@@ -45,17 +45,17 @@ export class MinimalHUD {
     const s = $('subtitle'); s.textContent = text; s.classList.add('on');
     clearTimeout(this._st); this._st = setTimeout(() => s.classList.remove('on'), sec * 1000);
   }
-  floorLabel(f) { $('cam-floor').textContent = ['B1 地下停車場', '1F 門診大廳', '2F 住院病房', '3F 手術部', '4F 加護病房', '5F 員工區', '6F 精神科', 'RF 頂樓'][f] || ''; }
+  floorLabel(f) { $('cam-floor').textContent = (this.site.floors || ['B1 地下停車場', '1F 門診大廳', '2F 住院病房', '3F 手術部', '4F 加護病房', '5F 員工區', '6F 精神科', 'RF 頂樓'])[f] || ''; }
   battery(on) { $('btn-f').classList.toggle('off', !on); }
   tickRec() {
     const s = Math.floor((performance.now() - this.recStart) / 1000);
-    const d = new Date(1987, 10, 13, 2, 47, s);
-    $('cam-time').textContent = `1987-11-13  ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}:${String(d.getSeconds()).padStart(2, '0')}`;
+    const [Y, M, D, h, m] = this.site.camDate || [1987, 10, 13, 2, 47], d = new Date(Y, M, D, h, m, s);
+    $('cam-time').textContent = `${Y}-${String(M + 1).padStart(2, '0')}-${String(D).padStart(2, '0')}  ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}:${String(d.getSeconds()).padStart(2, '0')}`;
   }
   showNote(note, found, total) {
     $('note-title').textContent = note.title; $('note-body').textContent = note.body;
     $('note').classList.toggle('story', !!note.img); if (note.img) $('note-img').src = note.img;
-    $('note-count').textContent = found !== undefined ? `病歷碎片 ${found} / ${total}` : '';
+    $('note-count').textContent = found !== undefined ? `${this.site.docCount || '病歷碎片'} ${found} / ${total}` : '';
     $('note').classList.add('on'); this.noteOpen = true;
   }
   hideNote() { $('note').classList.remove('on'); this.noteOpen = false; }

@@ -54,4 +54,53 @@
 - Debris Basement Corridor — Poly Haven, CC0, by Elvis Posa — https://polyhaven.com/a/debris_basement_corridor
 - Abandoned Tiled Room — Poly Haven, CC0, by Sergej Majboroda — https://polyhaven.com/a/abandoned_tiled_room
 
+## 金悅大飯店（2026-12 新增，全部 Poly Haven CC0）
+
+材質：
+- herringbone_parquet — Poly Haven, CC0 — https://polyhaven.com/a/herringbone_parquet
+- marble_01 — Poly Haven, CC0 — https://polyhaven.com/a/marble_01
+- wood_floor_worn — Poly Haven, CC0 — https://polyhaven.com/a/wood_floor_worn
+- floral_jacquard — Poly Haven, CC0 — https://polyhaven.com/a/floral_jacquard
+- marble_mosaic_tiles — Poly Haven, CC0 — https://polyhaven.com/a/marble_mosaic_tiles
+- velour_velvet — Poly Haven, CC0 — https://polyhaven.com/a/velour_velvet
+
+模型（public/props/ 原檔，public/props_m/ 為手機版：貼圖縮到 512、meshopt 壓縮）：
+- Chandelier_01 — Poly Haven, CC0 — https://polyhaven.com/a/Chandelier_01
+- Chandelier_02 — Poly Haven, CC0 — https://polyhaven.com/a/Chandelier_02
+- Chandelier_03 — Poly Haven, CC0 — https://polyhaven.com/a/Chandelier_03
+- ClassicConsole_01 — Poly Haven, CC0 — https://polyhaven.com/a/ClassicConsole_01
+- CoffeeCart_01 — Poly Haven, CC0 — https://polyhaven.com/a/CoffeeCart_01
+- GothicBed_01 — Poly Haven, CC0 — https://polyhaven.com/a/GothicBed_01
+- GothicCabinet_01 — Poly Haven, CC0 — https://polyhaven.com/a/GothicCabinet_01
+- GothicCommode_01 — Poly Haven, CC0 — https://polyhaven.com/a/GothicCommode_01
+- GreenChair_01 — Poly Haven, CC0 — https://polyhaven.com/a/GreenChair_01
+- Ottoman_01 — Poly Haven, CC0 — https://polyhaven.com/a/Ottoman_01
+- Rockingchair_01 — Poly Haven, CC0 — https://polyhaven.com/a/Rockingchair_01
+- bar_chair_round_01 — Poly Haven, CC0 — https://polyhaven.com/a/bar_chair_round_01
+- brass_candleholders — Poly Haven, CC0 — https://polyhaven.com/a/brass_candleholders
+- brass_goblets — Poly Haven, CC0 — https://polyhaven.com/a/brass_goblets
+- ceramic_vase_02 — Poly Haven, CC0 — https://polyhaven.com/a/ceramic_vase_02
+- chess_set — Poly Haven, CC0 — https://polyhaven.com/a/chess_set
+- coffee_table_round_01 — Poly Haven, CC0 — https://polyhaven.com/a/coffee_table_round_01
+- dining_table — Poly Haven, CC0 — https://polyhaven.com/a/dining_table
+- fancy_picture_frame_01 — Poly Haven, CC0 — https://polyhaven.com/a/fancy_picture_frame_01
+- fancy_picture_frame_02 — Poly Haven, CC0 — https://polyhaven.com/a/fancy_picture_frame_02
+- gothic_coffee_table — Poly Haven, CC0 — https://polyhaven.com/a/gothic_coffee_table
+- hanging_picture_frame_02 — Poly Haven, CC0 — https://polyhaven.com/a/hanging_picture_frame_02
+- industrial_wall_sconce — Poly Haven, CC0 — https://polyhaven.com/a/industrial_wall_sconce
+- mantel_clock_01 — Poly Haven, CC0 — https://polyhaven.com/a/mantel_clock_01
+- ornate_mirror_01 — Poly Haven, CC0 — https://polyhaven.com/a/ornate_mirror_01
+- painted_wooden_chair_01 — Poly Haven, CC0 — https://polyhaven.com/a/painted_wooden_chair_01
+- round_wooden_table_01 — Poly Haven, CC0 — https://polyhaven.com/a/round_wooden_table_01
+- side_table_tall_01 — Poly Haven, CC0 — https://polyhaven.com/a/side_table_tall_01
+- sofa_02 — Poly Haven, CC0 — https://polyhaven.com/a/sofa_02
+- sofa_03 — Poly Haven, CC0 — https://polyhaven.com/a/sofa_03
+- standing_picture_frame_01 — Poly Haven, CC0 — https://polyhaven.com/a/standing_picture_frame_01
+- tea_set_01 — Poly Haven, CC0 — https://polyhaven.com/a/tea_set_01
+- vintage_grandfather_clock_01 — Poly Haven, CC0 — https://polyhaven.com/a/vintage_grandfather_clock_01
+- vintage_oil_lamp — Poly Haven, CC0 — https://polyhaven.com/a/vintage_oil_lamp
+- wicker_basket_01 — Poly Haven, CC0 — https://polyhaven.com/a/wicker_basket_01
+- wine_barrel_01 — Poly Haven, CC0 — https://polyhaven.com/a/wine_barrel_01
+- wine_bottles_01 — Poly Haven, CC0 — https://polyhaven.com/a/wine_bottles_01
+
 音效為 Web Audio 程序合成；貼花為程式生成。

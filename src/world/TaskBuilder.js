@@ -5,7 +5,7 @@ import { FH, CEIL } from './BuildKit.js';
 import * as P from './ProcProps.js';
 import * as Q from './ProcProps2.js';
 import { hauntTex } from '../horror/HauntArt.js';
-import SPOTS from './taskSpots.json'; // 任務道具的候選點（qa/spots.js 依可達性篩過）
+import HOSPITAL_SPOTS from './taskSpots.json'; // 任務道具的候選點（qa/spots.js 依可達性篩過）
 
 const W = 48;
 /** 各層往上的樓梯在哪一側（另一側是從下面上來的樓梯） */
@@ -78,7 +78,7 @@ export function buildTasks(b) {
   const notesAt = (f) => ctx.interact.items.filter((i) => i.floor === f).map((i) => [i.pos.x, i.pos.z, 0.8]);
   /** 從候選點挑 n 個：彼此離遠一點、盡量不同種類的家具；avoid＝[x, z, 半徑] */
   const pickSpots = (f, n, avoid = [], fallback = []) => {
-    const all = (SPOTS[f] || []).filter(([x, z]) => avoid.concat(notesAt(f)).every(([ax, az, r]) => Math.hypot(x - ax, z - az) > r));
+    const all = ((b.taskSpots || HOSPITAL_SPOTS)[f] || []).filter(([x, z]) => avoid.concat(notesAt(f)).every(([ax, az, r]) => Math.hypot(x - ax, z - az) > r));
     for (let i = all.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [all[i], all[j]] = [all[j], all[i]]; }
     const out = [];
     for (const [minD, uniq] of [[7, true], [5, false], [3, false], [0, false]]) {
@@ -93,7 +93,9 @@ export function buildTasks(b) {
   };
   T.pickSpots = pickSpots;
   const item = (f, task, mesh, x, z, label, extra = {}) => {
-    const y = extra.y ?? settle(f, mesh, x, z, extra.fy ?? 1.25, !extra.kind || extra.kind === 'shelf' || extra.kind === 'floor'); // 床、推床的碰撞盒比床面高，只信射線
+    let y = extra.y ?? settle(f, mesh, x, z, extra.fy ?? 1.25, !extra.kind || extra.kind === 'shelf' || extra.kind === 'floor');
+    // 家具模型是邊玩邊下載的：建造時射線打不到，改用候選點記下的表面高度（fy＝表面＋0.3）
+    if (extra.y == null && extra.fy != null && extra.fy !== 1.5 && extra.kind !== 'floor') y = Math.max(y, extra.fy - 0.3); // 床、推床的碰撞盒比床面高，只信射線
     mesh.scale.setScalar(extra.scale ?? 1);
     b.add(f, mesh, x, y + 0.002, z, extra.rot ?? Math.random() * 6, false);
     const it = ctx.interact.add({ type: 'task', task, pos: new THREE.Vector3(x, f * FH + y + 0.15, z), floor: f, label, icon: 'hand', size: extra.size ?? 0.35, reach: 2.3, mesh, noOcclude: true, ...extra.it });
@@ -142,6 +144,14 @@ export function buildTasks(b) {
     b.anchors.stairs = b.anchors.stairs.filter((st) => !(st.floor === f && st.side === side));
   }
 
+  // 各景點的樓層任務（醫院：hospitalFloors；飯店：HotelBuilder 提供 taskFloors）
+  const K = { b, ctx, B, M, T, item, reward, pickSpots, settle, glint, canvasTex, plate, star, teddy, fuse, candle, fabric, fabric2, wax, ceramic, black, flameMat };
+  (b.taskFloors || hospitalFloors)(K);
+  return T;
+}
+
+function hospitalFloors(K) {
+  const { b, ctx, B, M, T, item, reward, pickSpots, settle, glint, canvasTex, plate, star, teddy, fuse, candle, fabric, fabric2, wax, ceramic, black, flameMat } = K;
   // ---- 2F：小雨的布偶 → 她的病床（北側 12～18 那間，床頭有名牌） ----
   {
     const f = 2;
@@ -267,5 +277,4 @@ export function buildTasks(b) {
     });
     T.floors[6] = { kind: 'collect', n: 3, items: pics };
   }
-  return T;
 }

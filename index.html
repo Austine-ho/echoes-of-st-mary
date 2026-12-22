@@ -30,6 +30,11 @@
     background: linear-gradient(90deg, rgba(0,0,0,.25), rgba(0,0,0,.05) 50%, rgba(0,0,0,.35)), radial-gradient(ellipse at 50% 45%, rgba(0,0,0,.45), rgba(0,0,0,.2) 40%, rgba(0,0,0,.85) 100%), url(./title-bg.jpg) center/cover no-repeat, #050607; }
   #title h1 { font-weight: 300; letter-spacing: .35em; font-size: clamp(26px, 6vw, 58px); margin: 0 0 6px; text-shadow: 0 0 24px rgba(180,200,220,.25); }
   #title .en { letter-spacing: .5em; font-size: clamp(10px, 1.8vw, 14px); color: var(--dim); margin-bottom: 4vh; }
+  #sites { display: flex; gap: 8px; margin: 0 0 1.6vh; flex-wrap: wrap; justify-content: center; }
+  #sites button { padding: 7px 16px; font: inherit; font-size: 13px; letter-spacing: .25em; color: var(--dim); background: rgba(0,0,0,.35); border: 1px solid rgba(232,228,218,.18); border-radius: 2px; cursor: pointer; }
+  #sites button.on { color: var(--fg); border-color: rgba(232,228,218,.65); background: rgba(255,255,255,.08); }
+  #sites button small { display: block; font-size: 10px; letter-spacing: .15em; opacity: .7; margin-top: 2px; }
+  body.mobile #sites button { padding: 5px 10px; font-size: 12px; }
   #title p.hint { color: var(--dim); font-size: 13px; line-height: 1.9; margin: 2.4vh 0 0; max-width: 520px; }
   #start { margin-top: 3vh; padding: 14px 46px; font-size: 18px; letter-spacing: .4em; color: var(--fg); background: rgba(255,255,255,.04); border: 1px solid rgba(232,228,218,.4); border-radius: 2px; cursor: pointer; transition: .3s; font-family: inherit; }
   #start:not(:disabled):hover { background: rgba(255,255,255,.12); letter-spacing: .5em; }
@@ -165,9 +170,9 @@
 
 <div id="title">
   <h1>幽影迴廊</h1>
-  <div class="en">ECHOES OF ST. MARY</div>
-  <div style="color:var(--dim);letter-spacing:.3em;font-size:14px">廢棄聖瑪麗醫院</div>
-  <div class="brief">
+  <div class="en" id="t-en">ECHOES OF ST. MARY</div>
+  <div id="sites"></div>
+  <div class="brief" id="t-brief">
     <p>1987 年 11 月 13 日深夜。你帶著攝影機和手電筒，來到停用多年的聖瑪麗醫院。據說最後一位病患，是在頂樓水塔下被發現的。</p>
     <ul>
       <li>正門被木板釘死，繞著醫院找別的入口；走廊和樓梯多處坍塌，走不通就穿過旁邊的房間。</li>
@@ -216,9 +221,9 @@
 </div>
 
 <div id="ending" class="panel">
-  <h2>你離開了聖瑪麗醫院</h2>
-  <div class="epi">水塔下的輪椅空著。夜風吹過頂樓，<br>那件白衣再也沒有出現。<br>錄影帶在 03:12 停止。</div>
-  <div class="stats"><span>探索時間</span><b id="end-time"></b><span>病歷碎片</span><b id="end-notes"></b><span>靈異事件目擊</span><b id="end-events"></b></div>
+  <h2 id="end-h2">你離開了聖瑪麗醫院</h2>
+  <div class="epi" id="end-epi">水塔下的輪椅空著。夜風吹過頂樓，<br>那件白衣再也沒有出現。<br>錄影帶在 03:12 停止。</div>
+  <div class="stats"><span>探索時間</span><b id="end-time"></b><span id="end-docs">病歷碎片</span><b id="end-notes"></b><span>靈異事件目擊</span><b id="end-events"></b></div>
   <ul id="end-list"></ul>
   <button id="again">再探一次</button>
   <button id="again-top">再探一次</button>

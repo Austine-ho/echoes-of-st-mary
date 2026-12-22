@@ -63,14 +63,15 @@ export class Tasks {
   switchOff(f, it) {
     const s = this.s[f], g = this.g, items = this.T.floors[f].items;
     it.enabled = false; it.off = true; it.screen.emissiveIntensity = 0; it.screen.emissive.setHex(0x000000);
+    it.ring?.stop(); it.ring = null;
     g.audio.click();
-    if (it.hers) { g.audio.flatline(it.pos, 0.01); this.complete(f); return; }
+    if (it.hers) { if (this.T.floors[f].sound === 'phone') g.audio.handsetBreath?.(); else g.audio.flatline(it.pos, 0.01); this.complete(f); return; }
     s.placed++;
     this.refresh(true);
     if (s.placed >= this.T.floors[f].n) { // 三台都關了……遠處又有一台響起來
       const h = items.find((x) => x.hers);
       if (!h) return this.complete(f);
-      setTimeout(() => { h.dormant = false; h.enabled = true; h.screen.emissiveIntensity = 1.3; g.audio.flatline(h.pos, 3.2); g.flash.flicker(0.5); this.refresh(true); }, 2200);
+      setTimeout(() => { h.dormant = false; h.enabled = true; h.screen.emissiveIntensity = 1.3; if (this.T.floors[f].sound !== 'phone') g.audio.flatline(h.pos, 3.2); g.flash.flicker(0.5); this.refresh(true); }, 2200);
     }
   }
   /** 6F：檢視小雨的畫（撿起來帶走） */
@@ -78,7 +79,7 @@ export class Tasks {
     const g = this.g, s = this.s[f];
     it.enabled = false; it.mesh.visible = false; s.placed++;
     g.audio.paper();
-    const sn = { ...STORY[it.story], img: it.img }; g.hud.showNote(sn);
+    const sn = { ...(g.site?.storyPages || STORY)[it.story], img: it.img }; g.hud.showNote(sn);
     (this.seenStory ||= []).push(sn);
     if (document.pointerLockElement) document.exitPointerLock();
     g.controller.enabled = false;
@@ -139,7 +140,7 @@ export class Tasks {
     const g = this.g, f = g.floor, s = this.s[f];
     let t = '';
     if (this.chase && !this.scare) t = '快逃！跑上樓梯';
-    else if (s && !s.done) t = TEXT[f](s);
+    else if (s && !s.done) t = (g.site?.taskText || TEXT)[f](s);
     else if (s && s.done && f < 6 && !this.chase) t = '上樓';
     else if (s && s.done && f === 6) t = '上頂樓';
     if (g.outdoor || g.state !== 'playing') t = '';
@@ -214,6 +215,7 @@ export class Tasks {
     // 4F 監視器警報聲（玩家在 4F 才響）
     if (g.floor === 4 && !this.s[4].done) {
       this.beepT -= dt;
+      if (this.T.floors[4].sound === 'phone') { this.beepT = 99; this.T.floors[4].items.forEach((it, i) => { if (!it.off && !it.dormant && !it.ring && !it.ringWait) { it.ringWait = setTimeout(() => { it.ringWait = 0; if (!it.off && g.floor === 4) it.ring = g.audio.phoneRing(it.pos); }, i * 900); } }); }
       if (this.beepT <= 0) { this.beepT = 0.9; this.T.floors[4].items.forEach((it, i) => { if (it.off || it.dormant) return; if (it.hers) { if ((this.flT = (this.flT || 0) + 1) % 4 === 0) g.audio.flatline(it.pos, 3.4); } else setTimeout(() => g.audio.beep?.(it.pos), i * 230); }); }
       const on = (t * 1.1) % 1 < 0.5;
       for (const it of this.T.floors[4].items) if (!it.off && !it.dormant) it.screen.emissiveIntensity = it.hers ? 1.3 : on ? 1.6 : 0.5;
@@ -236,6 +238,7 @@ export class Tasks {
     if (this.frameUp) { const F = this.frameUp, P = this.T.reveal[5].pivot; F.t += dt; const u = Math.min(1, F.t / 1.4), e = u < 1 ? 1 - Math.pow(1 - u, 3) : 1; P.rotation.x = Math.PI / 2 + (-0.18 - Math.PI / 2) * e; P.position.y = 0.021 * (1 - e); if (u >= 1) this.frameUp = null; }
     // 線索出現後：讀完（關掉病歷）或 15 秒，她才追過來
     if (this.pending && !g.hud.noteOpen) { const P = this.pending; P.t += dt; if (g.found?.has(P.id) || P.t > 15 || g.floor !== P.f) { this.pending = null; this.startChase(P.f); } }
+    if (g.floor !== 4 && this.T.floors[4]?.sound === 'phone') for (const it of this.T.floors[4].items) if (it.ring) { it.ring.stop(); it.ring = null; }
     // 換樓層時更新任務文字
     if (this.lastFloor !== g.floor || this.lastOut !== g.outdoor) { this.lastFloor = g.floor; this.lastOut = g.outdoor; this.refresh(true); }
     // 追逐

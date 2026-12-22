@@ -11,7 +11,7 @@
 | 景點 | 年份 | 故事 | 程式 |
 |---|---|---|---|
 | 聖瑪麗綜合醫院 | 1987 | 護理部、林雅婷 | `HospitalBuilder.js`、`Story.js` |
-| 金悅大飯店 | 1992 | 平安夜婚宴、六樓大火、新娘沈婉清 | `HotelBuilder.js`、`HotelStory.js`、`HotelTasks.js` |
+| 金悅大飯店 | 1992 | 平安夜婚宴、六樓大火、新娘沈婉清；口字形建築＋中庭泳池、北面鐵捲門、外掛逃生梯 | `GrandHotel.js`、`HotelExterior.js`、`GrandTasks.js`、`HotelStory.js` |
 
 兩個景點共用同一套核心（移動、手電筒、鬼追逐、任務系統、靈異事件、串流載入），每個景點只有自己的建築、故事和樓層任務。景點設定在 `src/sites.js`。飯店的設計見 `docs/HOTEL_GDD.md`。
 

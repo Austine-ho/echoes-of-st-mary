@@ -313,7 +313,8 @@ class Game {
       this.audio.footstep(p, this.atmo.inWater(this.controller.pos, this.floor) ? 'water' : 'concrete', run);
     };
     // 開場：站在鐵門內的停車場，面向整棟醫院
-    this.controller.teleport(17.5, FH - 0.13, -27, Math.PI);
+    const sp = anchors.spawn || [17.5, FH - 0.13, -27, Math.PI];
+    this.controller.teleport(sp[0], sp[1], sp[2], sp[3]);
     this.bindInput();
   }
 
@@ -538,15 +539,22 @@ class Game {
     WEAR_IN.value.set(0.25 / this.hemi.intensity, 0.3 / this.R.scene.environmentIntensity, 0.1 / WEAR_ENV.value, this.moon.intensity > 0 ? 0 : 1);
   }
 
+  /** 是否在建築外（地面、陽台、中庭、逃生梯）：各景點的建築可以不是長方形 */
+  isOutdoor(p, f) {
+    if (f < 1 || f >= ROOF) return false;
+    if (this.anchors.inside) return !this.anchors.inside(p.x, p.z, f);
+    return p.x < -0.3 || p.x > 48.3 || p.z < -0.3 || p.z > 20.3;
+  }
+
   tick(dt, t) {
     if (this.state === 'playing' || this.state === 'ending') {
       this.controller.update(dt, t);
       const nf = Math.max(0, Math.min(ROOF, Math.floor((this.controller.pos.y + 0.6) / FH)));
-      const cp = this.controller.pos, od = nf >= 1 && nf < ROOF && (cp.x < -0.3 || cp.x > 48.3 || cp.z < -0.3 || cp.z > 20.3);
+      const cp = this.controller.pos, od = this.isOutdoor(cp, nf);
       if (od !== !!this.outdoor && nf === this.floor) { this.outdoor = od; this.updateVisibility(); this.audio.setZone(nf, od); }
       this.anchors.exterior?.update(dt, this.camera.position, nf);
       if (nf !== this.floor) {
-        this.floor = nf; this.outdoor = nf >= 1 && nf < ROOF && (cp.x < -0.3 || cp.x > 48.3 || cp.z < -0.3 || cp.z > 20.3); this.updateVisibility(); this.hud.floorLabel(nf); this.audio.setZone(nf, nf === ROOF || this.outdoor);
+        this.floor = nf; this.outdoor = this.isOutdoor(cp, nf); this.updateVisibility(); this.hud.floorLabel(nf); this.audio.setZone(nf, nf === ROOF || this.outdoor);
         const key = 'fl' + nf;
         if (!this.flags[key] && OBJECTIVES.floors[nf]) { this.flags[key] = true; this.hud.objective(OBJECTIVES.floors[nf]); }
       }

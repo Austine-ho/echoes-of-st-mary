@@ -162,6 +162,7 @@ export class RandomHaunts {
   // ---------- 外牆窗戶 ----------
   windowInfo(o) {
     const W = 48, D = 20, y = o.f * FH + o.sill + o.h / 2;
+    if (o.n) { const c = o.axis === 'x' ? new THREE.Vector3(o.a, y, o.at) : new THREE.Vector3(o.at, y, o.a), out = new THREE.Vector3(o.n[0], 0, o.n[1]); return { ...o, c, out, inside: c.clone().addScaledVector(out, -0.45) }; }
     const map = { S: [o.a, -0.15, 0, -1], N: [o.a, D + 0.15, 0, 1], W: [-0.15, o.a, -1, 0], E: [W + 0.15, o.a, 1, 0] }[o.face];
     const c = new THREE.Vector3(map[0], y, map[1]), out = new THREE.Vector3(map[2], 0, map[3]);
     return { ...o, c, out, inside: c.clone().addScaledVector(out, -0.45) };

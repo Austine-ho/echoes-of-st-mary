@@ -23,6 +23,7 @@ function canvasTex(w, h, draw, srgb = true) {
 export class Exterior {
   constructor(b) {
     this.b = b; this.ctx = b.ctx; this.grp = b.ctx.outside; this.world = b.ctx.world;
+    this.W = b.extW ?? 48; this.D = b.extD ?? 20; this.S = b.extSite ?? SITE;
     this.lq = b.ctx.assets.quality.tex !== '2k';
     this.r = rng(4242);
     this.A = b.ctx.assets;
@@ -118,14 +119,16 @@ export class Exterior {
 
   // ---------- 外牆皮 ----------
   faceInfo(face) {
+    if (this.b.extFaces?.[face]) return this.b.extFaces[face]; // 其他景點：口字形等（含中庭內側立面）
     // 外牆外表面位置、沿牆方向、外法線
     return {
-      S: { fixed: 'z', at: -0.3, n: new THREE.Vector3(0, 0, -1), u0: -0.3, u1: W + 0.3 },
-      N: { fixed: 'z', at: D + 0.3, n: new THREE.Vector3(0, 0, 1), u0: -0.3, u1: W + 0.3 },
-      W: { fixed: 'x', at: -0.3, n: new THREE.Vector3(-1, 0, 0), u0: -0.3, u1: D + 0.3 },
-      E: { fixed: 'x', at: W + 0.3, n: new THREE.Vector3(1, 0, 0), u0: -0.3, u1: D + 0.3 },
+      S: { fixed: 'z', at: -0.3, n: new THREE.Vector3(0, 0, -1), u0: -0.3, u1: this.W + 0.3 },
+      N: { fixed: 'z', at: this.D + 0.3, n: new THREE.Vector3(0, 0, 1), u0: -0.3, u1: this.W + 0.3 },
+      W: { fixed: 'x', at: -0.3, n: new THREE.Vector3(-1, 0, 0), u0: -0.3, u1: this.D + 0.3 },
+      E: { fixed: 'x', at: this.W + 0.3, n: new THREE.Vector3(1, 0, 0), u0: -0.3, u1: this.D + 0.3 },
     }[face];
   }
+  faceKeys() { return this.b.extFaces ? Object.keys(this.b.extFaces) : ['S', 'N', 'W', 'E']; }
   toWorld(face, u, y, off) {
     const fi = this.faceInfo(face), at = fi.at + (fi.n.x + fi.n.z) * off;
     return fi.fixed === 'z' ? new THREE.Vector3(u, y, at) : new THREE.Vector3(at, y, u);
@@ -133,7 +136,7 @@ export class Exterior {
   facade() {
     const ops = this.b.extOpen || [];
     const roofF = 7;
-    for (const face of ['S', 'N', 'W', 'E']) {
+    for (const face of this.faceKeys()) {
       const fi = this.faceInfo(face);
       for (let f = 1; f <= roofF; f++) {
         const y0 = f === 1 ? G - 0.06 : f * FH, y1 = f === roofF ? roofF * FH + 1.1 : (f + 1) * FH;
@@ -152,7 +155,7 @@ export class Exterior {
           p.setXYZ(i, w.x, w.y, w.z); nrm.setXYZ(i, fi.n.x, 0, fi.n.z); uv.setXY(i, u / 3.6 + (face === 'N' || face === 'E' ? 0.37 : 0), y / 3.6);
         }
         // 讓三角形朝外
-        const flip = (face === 'S' || face === 'E');
+        const flip = fi.n.z < 0 || fi.n.x > 0;
         if (flip) { const idx = g.index.array; for (let i = 0; i < idx.length; i += 3) { const t = idx[i]; idx[i] = idx[i + 2]; idx[i + 2] = t; } }
         this.push(this.mat.facade, g);
         // 樓層水平帶（樓板邊緣，突出外牆）
@@ -173,7 +176,7 @@ export class Exterior {
       this.band(face, G - 0.06, G + 0.45, 0.04, this.mat.band);
     }
     // 落水管
-    const pipes = [[-0.45, -0.45], [W + 0.45, -0.45], [-0.45, D + 0.45], [W + 0.45, D + 0.45], [12, -0.42], [30, -0.42], [24, D + 0.42], [-0.42, 10]];
+    const pipes = [[-0.45, -0.45], [this.W + 0.45, -0.45], [-0.45, this.D + 0.45], [this.W + 0.45, this.D + 0.45], [12, -0.42], [30, -0.42], [24, this.D + 0.42], [-0.42, 10]];
     pipes.forEach(([x, z], i) => {
       const broken = i === 4 || i === 6;
       const top = 7 * FH + 1.0, bot = broken ? 2.6 * FH : G + 0.1;
@@ -337,22 +340,22 @@ export class Exterior {
 
   // ---------- 地面 ----------
   groundPlan() {
-    const S = SITE, hole = this.rampHole;
+    const S = this.S, hole = this.rampHole;
     const lay = (mat, rect, sc) => { for (const r of this.minus(rect, hole)) this.ground(mat, r[0], r[1], r[2], r[3], sc); };
     // 前方柏油停車場
     lay(this.mat.asphalt, [S.x0, S.x1, S.z0, -6], 4);
     // 建築周圍植草磚步道（前廣場較寬）
     lay(this.mat.paving, [S.x0 + 6, S.x1 - 6, -6, -0.3], 2.5);
-    this.ground(this.mat.paving, -3, -0.3, -0.3, D + 0.3, 2.5); this.ground(this.mat.paving, W + 0.3, W + 3, -0.3, D + 0.3, 2.5);
-    this.ground(this.mat.paving, -3, W + 3, D + 0.3, D + 3, 2.5);
+    this.ground(this.mat.paving, -3, -0.3, -0.3, this.D + 0.3, 2.5); this.ground(this.mat.paving, this.W + 0.3, this.W + 3, -0.3, this.D + 0.3, 2.5);
+    this.ground(this.mat.paving, -3, this.W + 3, this.D + 0.3, this.D + 3, 2.5);
     // 其餘：枯草、北側落葉泥地
     this.ground(this.mat.grass, S.x0, S.x0 + 6, -6, -0.3, 3); this.ground(this.mat.grass, S.x1 - 6, S.x1, -6, -0.3, 3);
-    this.ground(this.mat.grass, S.x0, -3, -0.3, D + 3, 3); this.ground(this.mat.grass, W + 3, S.x1, -0.3, D + 3, 3);
-    this.ground(this.mat.mud, S.x0, S.x1, D + 3, S.z1, 3);
+    this.ground(this.mat.grass, S.x0, -3, -0.3, this.D + 3, 3); this.ground(this.mat.grass, this.W + 3, S.x1, -0.3, this.D + 3, 3);
+    this.ground(this.mat.mud, S.x0, S.x1, this.D + 3, S.z1, 3);
     // 圍籬外：大片枯草（略低，霧裡看不清邊界）
     for (const r of [[-140, S.x0, -140, 140], [S.x1, 160, -140, 140], [S.x0, S.x1, -140, S.z0], [S.x0, S.x1, S.z1, 140]]) this.ground(this.mat.grass, r[0], r[1], r[2], r[3], 3, G - 0.02);
     // 走得到的地面（建築四周）
-    for (const r of [[S.x0, S.x1, S.z0, -0.3], [S.x0, S.x1, D + 0.3, S.z1], [S.x0, -0.3, -0.3, D + 0.3], [W + 0.3, S.x1, -0.3, D + 0.3]])
+    for (const r of [[S.x0, S.x1, S.z0, -0.3], [S.x0, S.x1, this.D + 0.3, S.z1], [S.x0, -0.3, -0.3, this.D + 0.3], [this.W + 0.3, S.x1, -0.3, this.D + 0.3]])
       for (const q of this.minus(r, hole)) this.world.addFlat(q[0], q[1], q[2], q[3], G);
     // 停車格線（褪色）與積水
     const lineM = new THREE.MeshStandardMaterial({ color: 0xc9c3ad, roughness: 0.9, transparent: true, opacity: 0.38, polygonOffset: true, polygonOffsetFactor: -2, depthWrite: false });
@@ -443,7 +446,7 @@ export class Exterior {
     if (top) for (const [x, z] of [[xa, za], [xb, zb]]) { const p = new THREE.CylinderGeometry(0.04, 0.04, h + 0.2, 8); p.translate(x, G + (h + 0.2) / 2, z); this.push(this.mat.steel, p); }
   }
   fence() {
-    const S = SITE, r = this.r, step = 3;
+    const S = this.S, r = this.r, step = 3;
     const sides = [[S.x0, S.z0, S.x1, S.z0], [S.x1, S.z0, S.x1, S.z1], [S.x1, S.z1, S.x0, S.z1], [S.x0, S.z1, S.x0, S.z0]];
     for (const [xa, za, xb, zb] of sides) {
       const len = Math.hypot(xb - xa, zb - za), n = Math.round(len / step);
@@ -487,7 +490,7 @@ export class Exterior {
 
   // ---------- 雜草、灌木（實例化） ----------
   vegetation() {
-    const r = this.r, S = SITE;
+    const r = this.r, S = this.S;
     const tex = canvasTex(128, 128, (c, w, h) => {
       c.clearRect(0, 0, w, h);
       for (let i = 0; i < 46; i++) {
@@ -508,7 +511,7 @@ export class Exterior {
     let n = 0;
     const put = (x, z, s) => {
       if (n >= N) return;
-      if (x > -0.4 && x < W + 0.4 && z > -0.4 && z < D + 0.4) return;
+      if (x > -0.4 && x < this.W + 0.4 && z > -0.4 && z < this.D + 0.4) return;
       if (x > this.rampHole[0] && x < this.rampHole[1] && z > this.rampHole[2] && z < this.rampHole[3]) return;
       e.set((r() - 0.5) * 0.15, r() * 6, (r() - 0.5) * 0.15); q.setFromEuler(e);
       m4.compose(new THREE.Vector3(x, G, z), q, new THREE.Vector3(s * (0.6 + r() * 0.6), s, s * (0.6 + r() * 0.6))); im.setMatrixAt(n++, m4);
@@ -517,14 +520,14 @@ export class Exterior {
     for (let c = 0; c < (this.lq ? 70 : 170); c++) {
       let x, z;
       const k = r();
-      if (k < 0.3) { x = S.x0 + r() * 15; z = -6 + r() * (S.z1 + 6); } else if (k < 0.6) { x = S.x1 - r() * 15; z = -6 + r() * (S.z1 + 6); } else if (k < 0.9) { x = S.x0 + r() * (S.x1 - S.x0); z = D + 3 + r() * (S.z1 - D - 3); } else { x = S.x0 + r() * (S.x1 - S.x0); z = S.z0 + r() * 24; }
+      if (k < 0.3) { x = S.x0 + r() * 15; z = -6 + r() * (S.z1 + 6); } else if (k < 0.6) { x = S.x1 - r() * 15; z = -6 + r() * (S.z1 + 6); } else if (k < 0.9) { x = S.x0 + r() * (S.x1 - S.x0); z = this.D + 3 + r() * (S.z1 - this.D - 3); } else { x = S.x0 + r() * (S.x1 - S.x0); z = S.z0 + r() * 24; }
       const cnt = 6 + Math.floor(r() * 12);
       for (let i = 0; i < cnt; i++) put(x + (r() - 0.5) * 2.2, z + (r() - 0.5) * 2.2, 0.35 + r() * 0.55);
     }
     // 牆腳與圍籬下長出的雜草
     for (let i = 0; i < (this.lq ? 260 : 700); i++) {
       const k = r(); let x, z;
-      if (k < 0.5) { const s = Math.floor(r() * 4), t = r(); [x, z] = [[-0.6 - r() * 0.5, -0.3 + t * (D + 0.6)], [W + 0.6 + r() * 0.5, -0.3 + t * (D + 0.6)], [-0.3 + t * (W + 0.6), -0.6 - r() * 0.5], [-0.3 + t * (W + 0.6), D + 0.6 + r() * 0.5]][s]; }
+      if (k < 0.5) { const s = Math.floor(r() * 4), t = r(); [x, z] = [[-0.6 - r() * 0.5, -0.3 + t * (this.D + 0.6)], [this.W + 0.6 + r() * 0.5, -0.3 + t * (this.D + 0.6)], [-0.3 + t * (this.W + 0.6), -0.6 - r() * 0.5], [-0.3 + t * (this.W + 0.6), this.D + 0.6 + r() * 0.5]][s]; }
       else { const s = Math.floor(r() * 4), t = r(); [x, z] = [[S.x0 + 0.4 + r() * 0.8, S.z0 + t * (S.z1 - S.z0)], [S.x1 - 0.4 - r() * 0.8, S.z0 + t * (S.z1 - S.z0)], [S.x0 + t * (S.x1 - S.x0), S.z0 + 0.4 + r() * 0.8], [S.x0 + t * (S.x1 - S.x0), S.z1 - 0.4 - r() * 0.8]][s]; }
       put(x, z, 0.3 + r() * 0.7);
     }
@@ -536,8 +539,8 @@ export class Exterior {
     for (let i = 0; i < (this.lq ? 18 : 44); i++) {
       const k = r(), side = Math.floor(r() * 4);
       let x, z;
-      if (k < 0.55) { const t = r(); [x, z] = [[-1.2 - r() * 2, t * D], [W + 1.2 + r() * 2, t * D], [t * W, D + 1.2 + r() * 2], [t * W, -1.0 - r() * 0.8]][side]; }
-      else { x = S.x0 + 2 + r() * (S.x1 - S.x0 - 4); z = D + 4 + r() * (S.z1 - D - 6); if (r() < 0.4) { x = r() < 0.5 ? S.x0 + 1 + r() * 10 : S.x1 - 1 - r() * 10; z = -4 + r() * 30; } }
+      if (k < 0.55) { const t = r(); [x, z] = [[-1.2 - r() * 2, t * this.D], [this.W + 1.2 + r() * 2, t * this.D], [t * this.W, this.D + 1.2 + r() * 2], [t * this.W, -1.0 - r() * 0.8]][side]; }
+      else { x = S.x0 + 2 + r() * (S.x1 - S.x0 - 4); z = this.D + 4 + r() * (S.z1 - this.D - 6); if (r() < 0.4) { x = r() < 0.5 ? S.x0 + 1 + r() * 10 : S.x1 - 1 - r() * 10; z = -4 + r() * 30; } }
       if (z < -0.4 && x > 12 && x < 23) continue;
       if (x > this.rampHole[0] - 0.5 && x < this.rampHole[1] + 0.5 && z < 0) continue;
       this.model(plants[Math.floor(r() * plants.length)], x, z, r() * 6, { scale: 1.2 + r() * 1.6, shadow: false });
@@ -606,7 +609,7 @@ export class Exterior {
       const g = new THREE.PlaneGeometry(w, h); g.lookAt(fi.n); const p = this.toWorld(o.face, o.a, y, 0.03); g.translate(p.x, p.y, p.z); geos.push(g);
     }
     // 樓板帶下方的長條水痕
-    for (const face of ['S', 'N', 'W', 'E']) {
+    for (const face of this.faceKeys()) {
       const fi = this.faceInfo(face);
       for (let f = 2; f <= 7; f++) for (let u = fi.u0 + 1; u < fi.u1 - 1; u += 3 + r() * 5) {
         if (r() < 0.4) continue;
@@ -620,7 +623,7 @@ export class Exterior {
 
   // ---------- 雜物 ----------
   props() {
-    const r = this.r, S = SITE;
+    const r = this.r, S = this.S;
     // 停車場：蓋布廢車、輪胎、油桶
     this.model('covered_car', -6, -24, 0.1, { solid: [2.1, 4.6, 1.5] });
     this.model('covered_car', 41, -16.5, Math.PI + 0.25, { solid: [2.4, 4.8, 1.5] });
@@ -637,17 +640,17 @@ export class Exterior {
     for (let i = 0; i < 6; i++) this.model('trashbag', -1.2 - r() * 1.4, 13 + r() * 3, r() * 6);
     this.model('wooden_crate_01', -0.95, 6.0, 0.15, { solid: [0.7, 0.7, 0.62] });
     // 東側：配電箱、發電機
-    this.model('power_box_01', W + 0.62, 4, -Math.PI / 2, { y: G + 1.2, shadow: true });
-    this.model('utility_box_01', W + 0.9, 9, -Math.PI / 2, { solid: [0.8, 1.2, 1.5] });
-    this.model('portable_generator', W + 2.2, 15, 0.6, { solid: [1, 0.7, 0.8] });
+    this.model('power_box_01', this.W + 0.62, 4, -Math.PI / 2, { y: G + 1.2, shadow: true });
+    this.model('utility_box_01', this.W + 0.9, 9, -Math.PI / 2, { solid: [0.8, 1.2, 1.5] });
+    this.model('portable_generator', this.W + 2.2, 15, 0.6, { solid: [1, 0.7, 0.8] });
     // 北側：堆放的病床、木箱
     if (!this.b.ext?.frontProps) {
-    this.model('old_bed_frame', 12, D + 2.2, 1.2, { tilt: [0, 0.2], solid: [1.2, 2.2, 0.9] });
-    this.model('old_bed_frame', 13.6, D + 1.6, 1.5, { solid: [1.2, 2.2, 0.9] });
+    this.model('old_bed_frame', 12, this.D + 2.2, 1.2, { tilt: [0, 0.2], solid: [1.2, 2.2, 0.9] });
+    this.model('old_bed_frame', 13.6, this.D + 1.6, 1.5, { solid: [1.2, 2.2, 0.9] });
     }
-    for (let i = 0; i < 4; i++) this.model('wooden_crate_01', 30 + r() * 4, D + 1.3 + r() * 1.5, r() * 6, { solid: [0.7, 0.7, 0.6] });
+    for (let i = 0; i < 4; i++) this.model('wooden_crate_01', 30 + r() * 4, this.D + 1.3 + r() * 1.5, r() * 6, { solid: [0.7, 0.7, 0.6] });
     // 人孔蓋
-    for (const [x, z] of [[17.5, -15], [5, -9], [40, D + 6]]) this.model('water_manhole_cover', x, z, r() * 6, { y: G + 0.01, shadow: false });
+    for (const [x, z] of [[17.5, -15], [5, -9], [40, this.D + 6]]) this.model('water_manhole_cover', x, z, r() * 6, { y: G + 0.01, shadow: false });
     // 路燈：三盞，只有一盞還亮著（閃爍的鈉燈）
     for (const [x, z, ry, lit] of [[11.6, -20, Math.PI / 2, false], [23.4, -13.5, -Math.PI / 2, true], [11.6, -7.5, Math.PI / 2, false], [-8, 4, 0, false]]) {
       this.model('street_lamp_01', x, z, ry, { scale: 1.6, solid: [0.35, 0.35, 5] });
@@ -802,20 +805,20 @@ export class Exterior {
     this.cageGeo = [];
     const segs = [];
     for (let x = inset; x < 28; x += 3) segs.push([x, inset, Math.min(28, x + 3), inset]);
-    for (let x = inset; x < 28; x += 3) segs.push([x, D - inset, Math.min(28, x + 3), D - inset]);
-    for (let z = inset; z < D - inset; z += 3) segs.push([inset, z, inset, Math.min(D - inset, z + 3)]);
+    for (let x = inset; x < 28; x += 3) segs.push([x, this.D - inset, Math.min(28, x + 3), this.D - inset]);
+    for (let z = inset; z < this.D - inset; z += 3) segs.push([inset, z, inset, Math.min(this.D - inset, z + 3)]);
     segs.forEach((sg, i) => {
       cage(sg[0], sg[1], sg[2], sg[3], i === 5);
       const p = new THREE.CylinderGeometry(0.04, 0.045, H + 0.3, 8); p.translate(sg[0], Y + (H + 0.3) / 2, sg[1]); this.push(this.mat.steel, p);
       // 頂端往內彎的支臂
-      const arm = new THREE.BoxGeometry(0.04, 0.9, 0.04); const inward = sg[1] === inset ? 1 : sg[1] === D - inset ? -1 : 0;
+      const arm = new THREE.BoxGeometry(0.04, 0.9, 0.04); const inward = sg[1] === inset ? 1 : sg[1] === this.D - inset ? -1 : 0;
       arm.rotateX(inward * 0.8); if (!inward) arm.rotateZ(-0.8); arm.translate(sg[0] + (inward ? 0 : 0.3), Y + H + 0.3, sg[1] + inward * 0.3); this.push(this.mat.steel, arm);
     });
     const cm = new THREE.Mesh(mergeGeometries(this.cageGeo), this.chainMat); cm.castShadow = true; this.grp.add(cm);
     // 圍網的碰撞（被扯開那片仍有女兒牆擋著）
     this.world.addBox(inset - 0.05, 28, Y, Y + H, inset - 0.05, inset + 0.05, 'prop');
-    this.world.addBox(inset - 0.05, 28, Y, Y + H, D - inset - 0.05, D - inset + 0.05, 'prop');
-    this.world.addBox(inset - 0.05, inset + 0.05, Y, Y + H, inset, D - inset, 'prop');
+    this.world.addBox(inset - 0.05, 28, Y, Y + H, this.D - inset - 0.05, this.D - inset + 0.05, 'prop');
+    this.world.addBox(inset - 0.05, inset + 0.05, Y, Y + H, inset, this.D - inset, 'prop');
     // 告示牌
     const tex = canvasTex(512, 256, (c, w, h) => {
       c.fillStyle = '#d8d2c0'; c.fillRect(0, 0, w, h); c.fillStyle = '#2f5a46'; c.fillRect(0, 0, w, 64);

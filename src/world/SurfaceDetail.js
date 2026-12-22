@@ -8,7 +8,7 @@ import { FH, CEIL } from './BuildKit.js';
 import { DECAL } from './DecalPopulator.js';
 import * as P from './ProcProps.js';
 
-const W = 48, D = 20, T = 0.6; // 天花板模組 0.6 m（與 ceiling_tiles 貼圖格線對齊）
+let W = 48, D = 20; const T = 0.6; // 天花板模組 0.6 m（與 ceiling_tiles 貼圖格線對齊）
 function rng(seed) { let s = seed; return () => (s = (s * 16807) % 2147483647) / 2147483647; }
 
 function canvasTex(w, h, draw) {
@@ -19,6 +19,7 @@ function canvasTex(w, h, draw) {
 export class SurfaceDetail {
   constructor(b) {
     this.b = b; this.ctx = b.ctx;
+    W = b.sdW ?? 48; D = b.sdD ?? 20;
     this.inst = new Map(); // `${floor}|${kind}` -> [Matrix4]
     const M = this.ctx.M, B = this.ctx.B;
     // 夾層：近乎全黑、不反光
@@ -62,7 +63,7 @@ export class SurfaceDetail {
     this._e.set(rx, ry, rz); this._q.setFromEuler(this._e);
     this.inst.get(k).push(new THREE.Matrix4().compose(this._p.set(x, floor * FH + y, z), this._q, this._s.set(sx, sy, sz)));
   }
-  inStair(x, z) { return (x < 6 || x > 42) && z > 14.4; }
+  inStair(x, z) { return this.b.inStair ? this.b.inStair(x, z) : (x < 6 || x > 42) && z > 14.4; }
 
   /** 天花板：成群缺板（黑洞＋T 型骨架＋斜吊板子＋電線＋水漬），再加設備 */
   ceiling(f, rooms, o = {}) {
@@ -80,11 +81,11 @@ export class SurfaceDetail {
     }
     for (let n = 0; n < (o.singles ?? 14); n++) { const i = Math.floor(r() * W / T), j = Math.floor(r() * D / T); const x = (i + 0.5) * T, z = (j + 0.5) * T; if (!this.inStair(x, z)) holes.add(i + ',' + j); }
     // 洞口不能壓在牆上（牆格線 0.6 的倍數可能剛好跨牆，略過牆線附近）
-    const walls = [8.5, 11.5];
+    const walls = b.sdWallZ ?? [8.5, 11.5], wallsX = b.sdWallX ?? [];
     let hanging = 0;
     for (const key of holes) {
       const [i, j] = key.split(',').map(Number), x = (i + 0.5) * T, z = (j + 0.5) * T;
-      if (walls.some((w) => Math.abs(z - w) < 0.32)) continue;
+      if (walls.some((w) => Math.abs(z - w) < 0.32) || wallsX.some((w) => Math.abs(x - w) < 0.32)) continue;
       this.put(f, 'hole', x, CEIL - 0.004, z, 0, T - 0.02, 1, T - 0.02);
       // 四周 T 型骨架（有些斷掉下垂）
       for (const [dx, dz, ry] of [[0, -T / 2, 0], [0, T / 2, 0], [-T / 2, 0, Math.PI / 2], [T / 2, 0, Math.PI / 2]]) {

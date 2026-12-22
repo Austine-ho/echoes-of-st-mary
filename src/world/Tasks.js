@@ -52,8 +52,8 @@ export class Tasks {
     if (s.carry <= 0) return;
     s.carry--;
     const obj = spec.placed[s.placed]; obj.visible = true;
-    if (f === 5) { obj.userData.flame.visible = true; g.audio.match?.(); }
-    else if (f === 3) { g.audio.click(); g.audio.buzz(spec.boxPos, 0.4); }
+    if (this.sty(f) === 'candle') { obj.userData.flame.visible = true; g.audio.match?.(); }
+    else if (this.sty(f) === 'fuse') { g.audio.click(); g.audio.buzz(spec.boxPos, 0.4); }
     else g.audio.cloth();
     s.placed++;
     if (!s.carry) spec.deposit.enabled = false;
@@ -87,6 +87,8 @@ export class Tasks {
     if (s.placed >= 3) this.afterNote = () => this.complete(f);
   }
   /** 6F 拿到鑰匙時由 main 呼叫 */
+  /** 每層任務的種類（醫院依樓層固定；其他景點在任務設定裡寫 style） */
+  sty(f) { return this.T.floors[f]?.style || { 2: 'bed', 3: 'fuse', 4: 'monitor', 5: 'candle', 6: 'collect' }[f]; }
   keyTaken() { const s = this.s[6]; s.placed++; this.refresh(true); if (s.placed >= 3) this.complete(6); }
   /** 關掉畫的檢視畫面後才開始（不要在看畫時被追） */
   noteClosed() { const fn = this.afterNote; this.afterNote = null; fn?.(); }
@@ -97,17 +99,18 @@ export class Tasks {
     s.done = true; this.refresh(true);
     let delay = 1.6;
     const R = this.T.reveal?.[f];
-    if (f === 2) { // 哼歌，床頭被刮掉的名字一筆一筆浮出來
+    const ST = this.sty(f);
+    if (ST === 'bed') { // 哼歌，床頭被刮掉的名字一筆一筆浮出來
       g.audio.hum(spec.deposit.pos); delay = 4.5;
       if (R) setTimeout(() => { R.plateA.visible = false; R.plateB.visible = true; g.audio.whisperSwell(spec.deposit.pos); }, 3000);
     }
-    if (f === 3) { // 恢復供電：第一手術室的無影燈亮起
+    if (ST === 'fuse') { // 恢復供電：第一手術室的無影燈亮起
       g.flash.flicker(1.8); g.audio.spark?.(spec.boxPos); delay = 3.0;
-      if (R) { this.orLamp = { t: 0 }; setTimeout(() => g.audio.buzz?.(R.light.position, 0.8), 600); }
+      if (R) { this.orLamp = { t: 0, R }; setTimeout(() => g.audio.buzz?.(R.light.position, 0.8), 600); }
     }
-    if (f === 4) { delay = 3.0; }
-    if (f === 5 && R) setTimeout(() => { this.frameUp = { t: 0 }; g.audio.doorCreak?.(spec.tablePos, 0.6); }, 2600);
-    if (f === 5) { // 蠟燭一根一根被吹熄
+    if (ST === 'monitor') { delay = 3.0; }
+    if (ST === 'candle' && R) setTimeout(() => { this.frameUp = { t: 0, R }; g.audio.doorCreak?.(spec.tablePos, 0.6); }, 2600);
+    if (ST === 'candle') { // 蠟燭一根一根被吹熄
       spec.placed.forEach((c, i) => setTimeout(() => { c.userData.flame.visible = false; g.audio.blowOut?.(); }, 1400 + i * 350));
       setTimeout(() => g.audio.whisperSwell(spec.tablePos), 1200);
       delay = 2.8;
@@ -119,14 +122,15 @@ export class Tasks {
       // 線索出現（有微光）；讀完、或 15 秒後，她才追過來
       if (rw && g.floor === f) { rw.enabled = true; rw.mesh.visible = true; this.pending = { f, id: rw.id, t: 0 }; g.audio.paper?.(); }
       else this.startChase(f);
-    }, delay * 1000 + (f === 5 ? 1800 : 0));
+    }, delay * 1000 + (ST === 'candle' ? 1800 : 0));
   }
 
   unlock(f) {
     const gt = this.T.gates[f]; if (!gt || gt.target) return;
     gt.target = 1; gt.info.enabled = false; gt.dropT = 0;
     const b = gt.box; b.minY = b.maxY = -1000; this.g.world.rehash?.(b);
-    const p = new THREE.Vector3(sideX(gt.side, 44.5), f * FH + 1, 14.35);
+    const p = gt.center ? new THREE.Vector3(gt.center[0], f * FH + 1, gt.center[1]) : new THREE.Vector3(sideX(gt.side, 44.5), f * FH + 1, 14.35);
+    gt.onUnlock?.();
     this.g.audio.crash(p, 'metal'); setTimeout(() => this.g.audio.doorCreak(p, 2.2), 500);
   }
   gateLocked(f) {
@@ -163,6 +167,12 @@ export class Tasks {
     this.refresh(true);
   }
   spawnPos(f) {
+    const gs = this.T.gates[f] || this.T.ghost?.[f];
+    if (gs?.spawns) {
+      const cp = this.g.controller.pos, d = (c) => Math.hypot(c[0] - cp.x, c[1] - cp.z);
+      const ok = gs.spawns.filter((c) => d(c) >= 7.5).sort((a, b) => d(a) - d(b))[0] || [...gs.spawns].sort((a, b) => d(b) - d(a))[0];
+      return { x: ok[0], z: ok[1] };
+    }
     const cp = this.g.controller.pos, gx = sideX(UP_SIDE[f], 43.5), dir = Math.sign(cp.x - gx) || -1, arr = OPPOSITE[UP_SIDE[f]];
     const cands = [
       new THREE.Vector2(THREE.MathUtils.clamp(cp.x + dir * 9.5, 1, 47), 10),
@@ -180,6 +190,8 @@ export class Tasks {
     this.chase = null; this.refresh(true);
   }
   checkpoint(f) {
+    const cpt = (this.T.gates[f] || this.T.ghost?.[f])?.checkpoint;
+    if (cpt) return { x: cpt[0], y: f * FH, z: cpt[1], yaw: cpt[2] ?? 0 };
     const arr = OPPOSITE[UP_SIDE[f]];
     return { x: sideX(arr, 46.5), y: f * FH, z: 13.0, yaw: 0 };
   }
@@ -209,6 +221,7 @@ export class Tasks {
     for (const gt of Object.values(this.T.gates)) {
       if (!gt.target || gt.open >= 0.999) continue;
       gt.open = Math.min(1, gt.open + dt * 0.55);
+      if (gt.anim) { gt.anim(gt.open, dt); continue; }
       gt.pivot.rotation.y = gt.s * (1 - Math.pow(1 - gt.open, 2)) * 1.7;
       gt.dropT += dt; gt.chain.position.y = Math.max(0.05, 1.05 - gt.dropT * gt.dropT * 4.9); gt.chain.rotation.z = Math.min(1.2, gt.dropT * 3);
     }
@@ -226,16 +239,16 @@ export class Tasks {
     if (sp && !st.done) {
       for (const it of sp.items) if (it.glint && it.enabled) it.glint.material.opacity = k;
       // 2F 要自己認出她的床（床頭貼著星星）；讀過日記、或拿著布偶找了 75 秒，床才會發光
-      if (g.floor === 2 && !st.hint && (g.found?.has('n3') || (st.firstPick && performance.now() - st.firstPick > 75000))) st.hint = true;
-      const showDep = sp.deposit?.enabled && (g.floor !== 2 || st.hint);
+      if (this.sty(g.floor) === 'bed' && !st.hint && (g.found?.has('n3') || (st.firstPick && performance.now() - st.firstPick > 75000))) st.hint = true;
+      const showDep = sp.deposit?.enabled && (this.sty(g.floor) !== 'bed' || st.hint);
       if (sp.deposit) { sp.deposit.glintObj ||= (() => { const o = this.T.glint(new THREE.Group(), 0, 0.8); o.parent.position.copy(sp.deposit.pos); g.scene.add(o.parent); return o; })(); sp.deposit.glintObj.visible = !!showDep; sp.deposit.glintObj.material.opacity = k * 1.3; }
     } else if (sp?.deposit?.glintObj) sp.deposit.glintObj.visible = false;
     const rw = this.T.reward?.[g.floor];
     if (rw?.glint) rw.glint.material.opacity = rw.mesh.visible && !g.found?.has(rw.id) ? k * 1.4 : 0;
     // 3F 無影燈慢慢亮起（先閃幾下）
-    if (this.orLamp) { const L = this.orLamp, R = this.T.reveal[3]; L.t += dt; const on = L.t < 1.2 ? (Math.random() < 0.5 ? 1 : 0) : Math.min(1, (L.t - 1.2) * 1.5); R.light.intensity = 9 * on; R.disc.material.color.setScalar(on * 1.6); if (L.t > 3) this.orLamp = null; }
+    if (this.orLamp) { const L = this.orLamp, R = L.R; L.t += dt; const on = L.t < 1.2 ? (Math.random() < 0.5 ? 1 : 0) : Math.min(1, (L.t - 1.2) * 1.5); R.light.intensity = 9 * on; R.disc.material.color.setScalar(on * 1.6); if (L.t > 3) this.orLamp = null; }
     // 5F 倒扣的相框自己立起來
-    if (this.frameUp) { const F = this.frameUp, P = this.T.reveal[5].pivot; F.t += dt; const u = Math.min(1, F.t / 1.4), e = u < 1 ? 1 - Math.pow(1 - u, 3) : 1; P.rotation.x = Math.PI / 2 + (-0.18 - Math.PI / 2) * e; P.position.y = 0.021 * (1 - e); if (u >= 1) this.frameUp = null; }
+    if (this.frameUp) { const F = this.frameUp, P = F.R.pivot; F.t += dt; const u = Math.min(1, F.t / 1.4), e = u < 1 ? 1 - Math.pow(1 - u, 3) : 1; P.rotation.x = Math.PI / 2 + (-0.18 - Math.PI / 2) * e; P.position.y = 0.021 * (1 - e); if (u >= 1) this.frameUp = null; }
     // 線索出現後：讀完（關掉病歷）或 15 秒，她才追過來
     if (this.pending && !g.hud.noteOpen) { const P = this.pending; P.t += dt; if (g.found?.has(P.id) || P.t > 15 || g.floor !== P.f) { this.pending = null; this.startChase(P.f); } }
     if (g.floor !== 4 && this.T.floors[4]?.sound === 'phone') for (const it of this.T.floors[4].items) if (it.ring) { it.ring.stop(); it.ring = null; }

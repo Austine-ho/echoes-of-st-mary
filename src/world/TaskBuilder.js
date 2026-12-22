@@ -126,7 +126,7 @@ export function buildTasks(b) {
   });
 
   // ---- 上樓鐵柵門：2F～5F ----
-  for (const f of [2, 3, 4, 5]) {
+  for (const f of (b.customGates ? [] : [2, 3, 4, 5])) {
     const side = UP_SIDE[f], s = side === 'E' ? 1 : -1, y0 = f * FH, z = 14.35, w = 2.86, h = 2.5;
     const pivot = new THREE.Group(); pivot.position.set(sideX(side, 42.06), y0, z);
     const bars = P.ironBars(ctx.kM, w, h); bars.position.x = s * w / 2; pivot.add(bars);

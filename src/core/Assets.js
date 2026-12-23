@@ -87,7 +87,8 @@ export class Assets {
         g.scene.traverse((o) => {
           if (o.isMesh) {
             o.castShadow = true; o.receiveShadow = true;
-            if (o.material) o.material.envMapIntensity = 1;
+            if (this.shared?.[o.material?.name]) o.material = this.shared[o.material.name]; // 自製模型用遊戲裡的材質
+            else if (o.material) o.material.envMapIntensity = 1;
           }
         });
         this.models[name] = g.scene;

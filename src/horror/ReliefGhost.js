@@ -5,6 +5,10 @@
 import * as THREE from 'three';
 import { HAUNT_STYLE } from './HauntArt.js';
 
+/** 頭紗上殘留的綠幕色（黃綠、藍色很低）換成暗紅；皮膚和金線不受影響。放在 #include <map_fragment> 後面 */
+export const DESPILL = `
+{ vec3 c0 = diffuseColor.rgb; float sp = smoothstep(0.6, 0.85, c0.g / max(c0.r, 0.004)) * (1.0 - smoothstep(0.35, 0.55, c0.b / max(c0.g, 0.004))); diffuseColor.rgb = mix(c0, vec3(c0.r * 0.55, c0.r * 0.05, c0.r * 0.045), sp); }`;
+
 const GW = 64; // 橫向格數（縱向依圖片比例）
 const geoCache = new WeakMap(); // image → { pos, uv, idx, gw, gh }
 
@@ -117,8 +121,11 @@ float head = smoothstep(0.72, 0.85, uv.y);
 transformed.x += sin(uTime * 0.7 + uSeed) * 0.03 * head * (0.4 + uAgit);`);
       sh.fragmentShader = sh.fragmentShader
         .replace('#include <common>', '#include <common>\nuniform float uRim; uniform float uTime;')
-        .replace('#include <opaque_fragment>', `float fres = pow(1.0 - abs(dot(normalize(normal), normalize(vViewPosition))), 2.2);
-outgoingLight += vec3(${(HAUNT_STYLE.reliefRim || [0.55, 0.64, 0.75]).join(', ')}) * fres * 0.55 * uRim;
+        .replace('#include <map_fragment>', `#include <map_fragment>
+diffuseColor.a = opacity * smoothstep(0.3, 0.85, diffuseColor.a / max(opacity, 0.01)); // 收掉去背留下的半透明白邊
+${HAUNT_STYLE.despill ? DESPILL : ''}`)
+        .replace('#include <opaque_fragment>', `float fres = pow(1.0 - abs(dot(normalize(normal), normalize(vViewPosition))), 4.0); // 只留最外緣一條細邊，太寬會變成一圈光暈
+outgoingLight += vec3(${(HAUNT_STYLE.reliefRim || [0.55, 0.64, 0.75]).join(', ')}) * fres * 0.2 * uRim * smoothstep(0.7, 1.0, diffuseColor.a / max(opacity, 0.01));
 outgoingLight = outgoingLight * 1.25 / (1.0 + dot(outgoingLight, vec3(0.333)) * 1.1); // 手電筒貼近也不會整片過曝
 outgoingLight *= 0.92 + 0.08 * sin(uTime * 23.0 + gl_FragCoord.y * 0.05); // 微微的掃描閃爍
 #include <opaque_fragment>`);

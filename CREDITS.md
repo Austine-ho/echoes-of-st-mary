@@ -104,3 +104,17 @@
 - wine_bottles_01 — Poly Haven, CC0 — https://polyhaven.com/a/wine_bottles_01
 
 音效為 Web Audio 程序合成；貼花為程式生成。
+- Chinese Armchair — Poly Haven, CC0, by Kirill Sannikov — https://polyhaven.com/a/chinese_armchair
+- Chinese Sofa — Poly Haven, CC0, by Kirill Sannikov — https://polyhaven.com/a/chinese_sofa
+- Chinese Commode — Poly Haven, CC0, by Kirill Sannikov — https://polyhaven.com/a/chinese_commode
+- Chinese Cabinet — Poly Haven, CC0, by Kirill Sannikov — https://polyhaven.com/a/chinese_cabinet
+- Chinese Console Table — Poly Haven, CC0, by Kirill Sannikov — https://polyhaven.com/a/chinese_console_table
+- Chinese Tea Table — Poly Haven, CC0, by Kirill Sannikov — https://polyhaven.com/a/chinese_tea_table
+- Chinese Stool — Poly Haven, CC0, by Kirill Sannikov — https://polyhaven.com/a/chinese_stool
+- Chinese Screen Panels — Poly Haven, CC0, by Kirill Sannikov — https://polyhaven.com/a/chinese_screen_panels
+- Chinese Chandelier — Poly Haven, CC0, by Kirill Sannikov — https://polyhaven.com/a/chinese_chandelier
+- Antique Ceramic Vase 01 — Poly Haven, CC0, by James Ray Cock — https://polyhaven.com/a/antique_ceramic_vase_01
+- Hanging Picture Frame 03 — Poly Haven, CC0, by James Ray Cock — https://polyhaven.com/a/hanging_picture_frame_03
+- Cash Register 01 — Poly Haven, CC0, by Joe Seabuhr — https://polyhaven.com/a/CashRegister_01
+- Exterior Aircon Unit — Poly Haven, CC0, by Monsta3D — https://polyhaven.com/a/exterior_aircon_unit
+- 飯店浴缸、馬桶、洗手台、宴會椅、宴會圓桌（布料模擬桌巾）、行李推車、地上床墊 — 自製，scripts/build_hotel_props.py（Blender）

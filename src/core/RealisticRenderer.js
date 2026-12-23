@@ -2,8 +2,9 @@
 import * as THREE from 'three';
 import {
   EffectComposer, RenderPass, EffectPass, BloomEffect, VignetteEffect, NoiseEffect,
-  ToneMappingEffect, ToneMappingMode, ChromaticAberrationEffect, BlendFunction, SMAAEffect, SSAOEffect, NormalPass, Effect,
+  ToneMappingEffect, ToneMappingMode, ChromaticAberrationEffect, BlendFunction, SMAAEffect, Effect,
 } from 'postprocessing';
+import { N8AOPostPass } from 'n8ao';
 
 // 調色（參考影片：陰影偏青綠、略降飽和、S 曲線對比；高光微暖）。桌機在後製、手機在 tone mapping 內做，結果一致
 const GRADE = /* glsl */`
@@ -23,6 +24,9 @@ class GradeEffect extends Effect {
 void mainImage( const in vec4 inputColor, const in vec2 uv, out vec4 outputColor ) { outputColor = vec4( esmGrade( inputColor.rgb ), inputColor.a ); }`);
   }
 }
+
+// 鏡面反光上限：光滑表面（鏡子、瓷磚）正對手電筒時亮度會衝到幾百，泛光後變成一整團白霧
+THREE.ShaderChunk.opaque_fragment = 'outgoingLight = min( outgoingLight, vec3( 4.0 ) );\n' + THREE.ShaderChunk.opaque_fragment;
 
 export class RealisticRenderer {
   constructor(canvas, quality) {
@@ -55,17 +59,12 @@ export class RealisticRenderer {
     const { renderer, scene, camera, quality } = this;
     const c = (this.composer = new EffectComposer(renderer, { frameBufferType: THREE.HalfFloatType }));
     c.addPass(new RenderPass(scene, camera));
-    const effects = [];
     if (quality.ao) {
-      // 螢幕空間環境光遮蔽：強化牆角、床底、門框縫隙的接觸陰影
-      const np = (this.normalPass = new NormalPass(scene, camera));
-      c.addPass(np);
-      this.ssao = new SSAOEffect(camera, np.texture, {
-        blendFunction: BlendFunction.MULTIPLY, samples: 14, rings: 4, distanceScaling: true, depthAwareUpsampling: true,
-        worldDistanceThreshold: 6, worldDistanceFalloff: 1.5, worldProximityThreshold: 0.5, worldProximityFalloff: 0.35,
-        luminanceInfluence: 0.35, radius: 0.12, intensity: 2.2, bias: 0.025, fade: 0.02, resolutionScale: 0.5,
-      });
-      effects.push(this.ssao);
+      // N8AO：家具腳、牆角、床底、桌巾皺褶的接觸陰影（比 SSAO 乾淨，沒有雜點）
+      const ao = (this.ao = new N8AOPostPass(scene, camera, innerWidth, innerHeight));
+      Object.assign(ao.configuration, { aoRadius: 0.9, distanceFalloff: 0.7, intensity: 2.4, halfRes: true, depthAwareUpsampling: true, gammaCorrection: false, transparencyAware: false }); // transparencyAware 會把玻璃、灰塵多畫一遍
+      ao.setQualityMode('Medium');
+      c.addPass(ao);
     }
     this.bloom = new BloomEffect({ intensity: 0.9, luminanceThreshold: 0.85, luminanceSmoothing: 0.25, mipmapBlur: true, radius: 0.7 });
     this.chroma = new ChromaticAberrationEffect({ offset: new THREE.Vector2(0.0009, 0.0006), radialModulation: true, modulationOffset: 0.35 });
@@ -73,7 +72,7 @@ export class RealisticRenderer {
     this.vignette = new VignetteEffect({ offset: 0.16, darkness: 0.92 });
     this.noise = new NoiseEffect({ blendFunction: BlendFunction.OVERLAY, premultiply: false });
     this.noise.blendMode.opacity.value = 0.13;
-    c.addPass(new EffectPass(camera, ...effects, this.bloom, this.chroma));
+    c.addPass(new EffectPass(camera, this.bloom, this.chroma));
     c.addPass(new EffectPass(camera, this.tone, new GradeEffect(), new SMAAEffect(), this.vignette, this.noise));
   }
 

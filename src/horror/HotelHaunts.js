@@ -11,7 +11,7 @@
 //   35 電梯：電梯廳裡「叮」一聲，卡住的電梯門自己震了一下
 import * as THREE from 'three';
 import { hauntTex } from './HauntArt.js';
-import { ReliefGhost } from './ReliefGhost.js';
+import { ReliefGhost, DESPILL } from './ReliefGhost.js';
 import { FH, CEIL } from '../world/BuildKit.js';
 
 const rnd = (a, b) => a + Math.random() * (b - a);
@@ -20,6 +20,13 @@ const shuffle = (a) => { for (let i = a.length - 1; i > 0; i--) { const j = Math
 const blank = () => { const c = document.createElement('canvas'); c.width = c.height = 4; return new THREE.CanvasTexture(c); }; // 圖還沒載入前什麼都不畫
 
 export const HOTEL_EVENT_NAMES = ['床上的新娘', '上吊的新娘', '鏡中的新娘', '浴缸裡的頭髮', '焦黑的手印', '燒焦的住客', '飄過的紅蓋頭', '紅繡鞋', '婚宴的聲音', '電梯自己停下'];
+
+/** 浴缸形狀（超橢圓）的水面 */
+function tubWater(L, W) {
+  const g = new THREE.CircleGeometry(1, 48), p = g.attributes.position, uv = g.attributes.uv;
+  for (let i = 1; i < p.count; i++) { const c = p.getX(i), s = p.getY(i), x = Math.sign(c) * Math.abs(c) ** 0.62, y = Math.sign(s) * Math.abs(s) ** 0.62; p.setXY(i, x * L / 2, y * W / 2); uv.setXY(i, x / 2 + 0.5, y / 2 + 0.5); }
+  g.computeBoundingSphere(); return g;
+}
 
 export class HotelHaunts {
   constructor(H, game, anchors) {
@@ -56,11 +63,12 @@ export class HotelHaunts {
       ? new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, opacity: opts.opacity ?? 1, fog: true, side: THREE.DoubleSide })
       : new THREE.MeshStandardMaterial({ map: tex, transparent: true, alphaTest: 0.05, roughness: 0.9, opacity: opts.opacity ?? 1, depthWrite: opts.depthWrite ?? true, polygonOffset: !!opts.decal, polygonOffsetFactor: opts.decal ? -2 : 0 });
     mat.userData.noWear = true;
+    if (!opts.basic) mat.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n' + DESPILL); }; // 頭紗的綠幕殘色
     const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat); m.renderOrder = 3;
     return m;
   }
   kill(m) { if (!m) return; m.removeFromParent(); if (m.dispose) m.dispose(); else { m.geometry?.dispose(); m.material?.dispose(); } }
-  relief(name, h, color = 0xb4aaa6) { return new ReliefGhost(this.tex[name], h, { color, mistTex: hauntTex('smoke.png', blank) }); }
+  relief(name, h, color = 0x8e8582) { return new ReliefGhost(this.tex[name], h, { color, mistTex: hauntTex('smoke.png', blank) }); }
 
   // ---------- 聲音 ----------
   creak(pos) { // 繩子／吊扇被重量拉扯的吱嘎聲
@@ -135,7 +143,7 @@ export class HotelHaunts {
   }
   spawnHang(h) {
     h.state = 'hang'; h.t = 0; h.lit = 0; h.creak = 0;
-    const m = this.relief('bride_hanging', 2.55, 0xa89c98); m.position.set(h.p.x, h.f * FH + CEIL - 1.3, h.p.z); m.material.opacity = 0.95;
+    const m = this.relief('bride_hanging', 2.55, 0x8a807d); m.position.set(h.p.x, h.f * FH + CEIL - 1.3, h.p.z); m.material.opacity = 0.95;
     this.g.scene.add(m); h.m = m;
   }
   inRoom(r) { const p = this.g.controller.pos; return p.x > r.x0 && p.x < r.x1 && p.z > r.z0 && p.z < r.z1; }
@@ -166,8 +174,9 @@ export class HotelHaunts {
       if (M.state === 'wait') {
         if (this.dist(pos) < 2.6 && this.H.inViewNoRay(pos, 0.3) && this.H.canFire()) M.look += dt; else M.look = Math.max(0, M.look - dt);
         if (M.look > 1.3) {
-          const m = this.plane(this.tex.bride_mirror, 0.42, 0.42, { opacity: 0, depthWrite: false });
-          m.position.copy(pos).addScaledVector(n, 0.035); m.rotation.y = mi.rot; this.g.scene.add(m);
+          // 半身像下緣貼齊鏡框內緣（離地 1.37 m），才像站在你身後被照進來，而不是浮在鏡子中間
+          const m = this.plane(this.tex.bride_mirror, 0.64, 0.64, { opacity: 0, depthWrite: false });
+          m.position.copy(pos).addScaledVector(n, 0.035); m.position.y = M.f * FH + 1.37 + 0.32; m.material.color.set(0xa89f9b); m.rotation.y = mi.rot; this.g.scene.add(m);
           M.m = m; M.state = 'fade'; M.t = 0; this.g.audio.whisperSwell(pos); this.H.fired(28, [25, 40]);
         }
       } else if (M.state === 'fade') {
@@ -200,7 +209,7 @@ export class HotelHaunts {
       if (T.state === 'wait') {
         const d = this.dist(pos);
         if (d > 3.5 && d < 9 && this.H.canFire()) {
-          const m = this.plane(this.tex.tub, 1.55, 0.56); m.rotation.order = 'YXZ'; m.rotation.set(-Math.PI / 2, tb.rot, 0); m.position.copy(pos);
+          const m = this.plane(this.tex.tub, 1.55, 0.56); m.geometry.dispose(); m.geometry = tubWater(1.56, 0.6); m.rotation.order = 'YXZ'; m.rotation.set(-Math.PI / 2, tb.rot, 0); m.position.copy(pos);
           this.g.groups[T.f].add(m); T.m = m; T.snd = this.water(pos, 60); T.state = 'run'; T.look = 0; T.away = 0;
           this.H.fired(29, [20, 32]);
         }
@@ -226,6 +235,8 @@ export class HotelHaunts {
       if (P.f !== floor || P.state !== 'wait' || P.d.open) continue;
       const c = P.d.center, dd = this.dist(c); if (dd < 1.3 || dd > 7) continue;
       if (!this.H.inViewNoRay(c, 0.5)) continue;
+      // 中間隔著牆就不觸發（門板本身會擋射線，所以只要求射線能到門前）
+      const eye = this.cam.position, to = c.clone().setY(eye.y).sub(eye), len = to.length(); if (this.g.world.raycast(eye, to.normalize(), len) < len - 0.5) continue;
       // 站在走廊那一側才看得到
       const side = P.d.axis === 'x' ? Math.sign(p.z - P.d.at) : Math.sign(p.x - P.d.at); if (side === P.d.into) continue;
       P.state = 'bang'; P.t = 0; P.next = 0.2; this.H.fired(30, [24, 36]); return true;

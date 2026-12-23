@@ -1,6 +1,7 @@
 // 金悅大飯店的共用底層：飯店材質、程序道具材質，和擺家具用的小工具（布簾、浴缸、洗衣機、宴會桌、壁燈、吊燈、走廊封鎖…）。
 // 實際的建築在 GrandHotel.js（口字形、中庭泳池）；這個檔案只放共用的東西。
 import * as THREE from 'three';
+import * as Q from './ProcProps2.js';
 import { HospitalBuilder } from './HospitalBuilder.js';
 import { CEIL } from './BuildKit.js';
 
@@ -44,9 +45,15 @@ export class HotelBuilder extends HospitalBuilder {
       enamel: new THREE.MeshStandardMaterial({ color: 0xcfcbc0, roughness: 0.35 }),
       glassDark: new THREE.MeshStandardMaterial({ color: 0x101414, roughness: 0.08, metalness: 0.4 }),
       cloth, clothDirty,
+      tablecloth: A.pbr('floral_jacquard', { key: 'pTablecloth', color: 0xfff0d8, normal: 0.7 }),
       red: new THREE.MeshStandardMaterial({ color: 0x7a1412, roughness: 0.7 }),
       soot: new THREE.MeshStandardMaterial({ color: 0x141210, roughness: 0.95 }),
     };
+    this.hm.tablecloth.side = THREE.DoubleSide; this.hm.tablecloth.color.setRGB(2.5, 2.2, 1.75); // 這張緹花貼圖本身很暗，提亮成象牙白桌巾
+    // 自製模型（Blender）只有材質名稱 G_xxx，載入時換成這裡的材質
+    const h = this.hm, B = ctx.B;
+    ctx.assets.shared = { G_porcelain: this.X.porcelain, G_chrome: B.chrome, G_steel: B.steel, G_rubber: B.rubber, G_rust: ctx.M.rusty, G_brass: h.brass, G_velvet: h.velvet, G_wood: h.wood, G_seat: h.wood, G_tablecloth: h.tablecloth, G_glassDark: h.glassDark, G_mattress: this.X.mattress, G_sheet: this.X.sheet };
+    Q.useModels(ctx.assets);
     // 外觀：招牌、雨遮、鐵牌
     this.ext = {
       sign: ['金', '悅', '大', '飯', '店'], fallen: 2, lit: 0, canopy: '金悅大飯店　GRAND GOLDEN', canopyColor: 'rgba(150,112,40,0.9)',
@@ -75,15 +82,9 @@ export class HotelBuilder extends HospitalBuilder {
     this.add(f, rod, x, h + 0.22, z, rot);
     return m;
   }
-  /** 浴缸（長 L、寬 Wd、高 h），rot＝長邊方向 */
-  tub(f, x, z, rot, L = 1.7, Wd = 0.75, h = 0.55) {
-    const g = new THREE.Group(), por = this.X.porcelain, t = 0.07;
-    const b = (w, hh, d, xx, yy, zz) => { const m = this.mesh(new THREE.BoxGeometry(w, hh, d), por); m.position.set(xx, yy, zz); g.add(m); };
-    b(L, h, t, 0, h / 2, Wd / 2 - t / 2); b(L, h, t, 0, h / 2, -Wd / 2 + t / 2); b(t, h, Wd, L / 2 - t / 2, h / 2, 0); b(t, h, Wd, -L / 2 + t / 2, h / 2, 0); b(L, 0.08, Wd, 0, 0.04, 0);
-    const tap = this.mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.2, 8).rotateZ(Math.PI / 2), this.ctx.B.chrome); tap.position.set(L / 2 - 0.15, h + 0.12, 0); g.add(tap);
-    this.put(f, g, x, z, rot, [L, Wd, h]);
-    return g;
-  }
+  /** 鑄鐵浴缸（1.72×0.72），rot＝長邊方向。模型：scripts/build_hotel_props.py */
+  tub(f, x, z, rot) { return this.put(f, this.own('hotel_tub'), x, z, rot, [1.72, 0.72, 0.59]); }
+  own(name) { const g = new THREE.Group(); g.add(this.ctx.assets.clone(name)); return g; }
   /** 洗衣機／烘衣機（前面圓窗） */
   washer(f, x, z, rot, y = 0, open = 0) {
     const g = new THREE.Group(), e = this.hm.enamel;
@@ -97,15 +98,11 @@ export class HotelBuilder extends HospitalBuilder {
   }
   /** 宴會圓桌（白桌巾垂到地）＋一圈椅子 */
   banquetTable(f, x, z, seed = 1, o = {}) {
-    const r = rng(seed * 17 + f), g = new THREE.Group(), cl = o.dirty ? this.hm.clothDirty : this.hm.cloth;
-    const top = this.mesh(new THREE.CylinderGeometry(0.92, 0.92, 0.02, 32), cl); top.position.y = 0.76; g.add(top);
-    const sk = new THREE.CylinderGeometry(0.93, 0.98, 0.74, 32, 3, true), p = sk.attributes.position;
-    for (let i = 0; i < p.count; i++) { const a = Math.atan2(p.getZ(i), p.getX(i)), k = 1 + 0.025 * Math.sin(a * 18 + seed) * (0.4 - p.getY(i)); p.setX(i, p.getX(i) * k); p.setZ(i, p.getZ(i) * k); }
-    sk.computeVertexNormals();
-    const skirt = this.mesh(sk, cl); skirt.material = cl; skirt.position.y = 0.385; g.add(skirt);
-    this.put(f, g, x, z, r() * 6, [1.85, 1.85, 0.78]);
+    const r = rng(seed * 17 + f), g = new THREE.Group();
+    g.add(this.ctx.assets.clone('hotel_banquet_table'));
+    this.put(f, g, x, z, r() * 6, [1.85, 1.85, 0.76]);
     // 桌上：燭台、酒瓶、杯子
-    if (r() < 0.6) this.prop('brass_candleholders', f, x + (r() - 0.5) * 0.3, z + (r() - 0.5) * 0.3, r() * 6, { y: 0.77, scale: 0.45, collide: false });
+    if (r() < 0.6) this.prop('brass_candleholders', f, x + (r() - 0.5) * 0.3, z + (r() - 0.5) * 0.3, r() * 6, { y: 0.765, scale: 0.45, collide: false });
     if (r() < 0.5) this.prop('wine_bottles_01', f, x - 0.3, z + 0.2, r() * 6, { y: 0.77, scale: 0.7, collide: false });
     if (r() < 0.5) this.prop('brass_goblets', f, x + 0.35, z - 0.3, r() * 6, { y: 0.77, collide: false });
     const n = o.chairs ?? 8;
@@ -114,23 +111,16 @@ export class HotelBuilder extends HospitalBuilder {
       const a = (i / n) * Math.PI * 2 + seed, cx = x + Math.cos(a) * 1.2, cz = z + Math.sin(a) * 1.2;
       if (o.lane && o.lane(cx, cz)) continue;
       const face = Math.atan2(x - cx, z - cz);
-      if (r() < 0.15) this.prop('painted_wooden_chair_01', f, cx, cz, face + r(), { tilt: [1.45, 0], y: 0.22, collide: false });
-      else this.prop('painted_wooden_chair_01', f, cx, cz, face + (r() - 0.5) * 0.5);
+      if (r() < 0.15) this.prop('hotel_banquet_chair', f, cx, cz, face + r(), { tilt: [1.45, 0], y: 0.22, collide: false });
+      else this.prop('hotel_banquet_chair', f, cx, cz, face + (r() - 0.5) * 0.5);
     }
     return g;
   }
   /** 行李推車（黃銅框） */
   bellCart(f, x, z, rot, seed = 1) {
-    const g = new THREE.Group(), br = this.hm.brass, r = rng(seed);
-    const base = this.mesh(new THREE.BoxGeometry(1.1, 0.05, 0.6), this.hm.velvet); base.position.y = 0.2; g.add(base);
-    for (const sx of [-0.52, 0.52]) {
-      const arch = this.mesh(new THREE.TorusGeometry(0.3, 0.018, 8, 20, Math.PI), br); arch.position.set(sx, 1.55, 0); arch.rotation.y = Math.PI / 2; g.add(arch);
-      for (const sz of [-0.3, 0.3]) { const post = this.mesh(new THREE.CylinderGeometry(0.018, 0.018, 1.35, 8), br); post.position.set(sx, 0.88, sz); g.add(post); }
-    }
-    const bar = this.mesh(new THREE.CylinderGeometry(0.018, 0.018, 1.04, 8).rotateZ(Math.PI / 2), br); bar.position.y = 1.85; g.add(bar);
-    for (const sx of [-0.45, 0.45]) for (const sz of [-0.25, 0.25]) { const wh = this.mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.04, 14).rotateX(Math.PI / 2), this.ctx.B.rubber || this.hm.glassDark); wh.position.set(sx, 0.07, sz); g.add(wh); }
+    const g = this.own('hotel_bellcart'), r = rng(seed);
     this.put(f, g, x, z, rot, [1.15, 0.65, 1.9]);
-    if (r() < 0.8) this.prop('vintage_suitcase', f, x, z, rot + (r() - 0.5) * 0.3, { y: 0.23, scale: 0.6, collide: false });
+    if (r() < 0.8) this.prop('vintage_suitcase', f, x, z, rot + (r() - 0.5) * 0.3, { y: 0.24, scale: 0.6, collide: false });
     if (r() < 0.5) this.prop('vintage_suitcase', f, x + 0.05, z, rot + 0.2, { y: 0.58, scale: 0.5, collide: false });
     return g;
   }
@@ -153,7 +143,7 @@ export class HotelBuilder extends HospitalBuilder {
   }
   /** 吊燈：水晶燈（CEIL 往下吊） */
   chandelier(f, x, z, kind = 3, s = 1.2, lit = false) {
-    const name = ['Chandelier_01', 'Chandelier_02', 'Chandelier_03'][kind - 1];
+    const name = ['chinese_chandelier', 'Chandelier_02', 'Chandelier_03'][kind - 1]; // 1＝宮燈
     const y = kind === 2 ? CEIL - 0.92 * s : CEIL;
     this.prop(name, f, x, z, this.r() * 6, { y, scale: s, collide: false, cull: false });
     if (lit) this.lightSpot(f, x, CEIL - 1.1 * s, z, 0xffd6a0, lit === 'flicker' ? 2.6 : 1.4, lit === 'flicker' ? 'flicker' : 'on', 8);
@@ -164,10 +154,10 @@ export class HotelBuilder extends HospitalBuilder {
     super.blockade(f, x, seed, kind === 'tables' ? 'tables' : 'none', z0, z1);
     if (kind === 'tables') return;
     const zc = (z0 + z1) / 2, r = rng(seed * 7 + 3);
-    this.prop('sofa_02', f, x - 0.5, zc - 0.5, Math.PI / 2 + 0.4, { tilt: [1.2, 0.1], y: 0.35, collide: false, cull: false });
-    this.prop('GreenChair_01', f, x + 0.8, zc + 0.7, 2.2, { tilt: [0.5, 1.3], y: 0.3, collide: false });
+    this.prop('chinese_sofa', f, x - 0.5, zc - 0.5, Math.PI / 2 + 0.4, { tilt: [1.2, 0.1], y: 0.35, collide: false, cull: false });
+    this.prop('chinese_armchair', f, x + 0.8, zc + 0.7, 2.2, { tilt: [0.5, 1.3], y: 0.3, collide: false });
     this.prop('vintage_suitcase', f, x + 0.6, zc - 0.9, r() * 6, { tilt: [0.3, 0.2], y: 0.5, scale: 0.6, collide: false });
-    this.prop('painted_wooden_chair_01', f, x - 1.1, zc + 0.9, 1, { tilt: [1.5, 0], y: 0.25, collide: false });
+    this.prop('hotel_banquet_chair', f, x - 1.1, zc + 0.9, 1, { tilt: [1.5, 0], y: 0.25, collide: false });
   }
 
 }

@@ -533,15 +533,16 @@ class Game {
     if (out) this.groups.forEach((g, i) => { g.visible = i === f; });
     const roof = f === ROOF || out;
     this.moon.intensity = out ? 1.5 : roof ? 0.55 : 0.0;
-    this.hemi.intensity = out ? 0.55 : 0.25;
+    const inHemi = SITE.light?.hemi ?? 0.25, inEnv = SITE.light?.env ?? 0.3; // 室內底光：各景點可調
+    this.hemi.intensity = out ? 0.55 : inHemi;
     // 月光陰影：桌機固定開（避免切換時重編 shader），只在室外更新陰影圖
     this.moon.shadow.autoUpdate = out && this.moon.castShadow;
     this.R.scene.backgroundIntensity = out ? 0.16 : roof ? 0.13 : 0.06;
     this.R.scene.fog.density = out ? 0.02 : roof ? 0.028 : 0.055;
-    this.R.scene.environmentIntensity = out ? 0.5 : roof ? 0.45 : 0.3;
+    this.R.scene.environmentIntensity = out ? 0.5 : roof ? 0.45 : inEnv;
     WEAR_ENV.value = out || roof ? 1 : 0.1; // 室內：積水、亮面只反射手電筒，不反射夜空
     // 從室外（或屋頂）看進建築內部時，內部仍用室內的光照（半球光 0.25、環境 0.3、反射 0.1、無月光），開手電筒才看得到
-    WEAR_IN.value.set(0.25 / this.hemi.intensity, 0.3 / this.R.scene.environmentIntensity, 0.1 / WEAR_ENV.value, this.moon.intensity > 0 ? 0 : 1);
+    WEAR_IN.value.set(inHemi / this.hemi.intensity, inEnv / this.R.scene.environmentIntensity, 0.1 / WEAR_ENV.value, this.moon.intensity > 0 ? 0 : 1);
   }
 
   /** 是否在建築外（地面、陽台、中庭、逃生梯）：各景點的建築可以不是長方形 */
@@ -564,7 +565,7 @@ class Game {
         if (!this.flags[key] && OBJECTIVES.floors[nf]) { this.flags[key] = true; this.hud.objective(OBJECTIVES.floors[nf]); }
       }
       this.flash.focus += ((this.focusing ? 1 : 0) - this.flash.focus) * (1 - Math.exp(-dt * 6));
-      this.flash.update(dt, t, this.controller.bob, null);
+      this.flash.update(dt, t, this.controller.bob, this.world);
       // 反彈光距離：使用碰撞世界射線
       const dir = new THREE.Vector3(0, 0, -1).applyQuaternion(this.flash.holder.quaternion);
       const hit = this.world.raycast(this.flash.holder.position, dir, 12);
@@ -593,7 +594,7 @@ class Game {
       // 標題畫面背景：緩慢環顧大廳
       this.controller.yaw = Math.PI + Math.sin(t * 0.1) * 0.5;
       this.controller.update(dt, t);
-      this.flash.update(dt, t, this.controller.bob, null);
+      this.flash.update(dt, t, this.controller.bob, this.world);
       this.atmo?.update(dt, t, 1, this.camera.position);
     }
     this.R.render(dt);

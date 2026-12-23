@@ -108,7 +108,7 @@ export class FlashlightRig {
     spot.target.position.set(0, 0, -1);
     this.holder.add(spot.target);
     // 手電筒周圍的微弱反彈光（光打到牆面反彈回來讓近處不至於死黑）
-    this.bounce = new THREE.PointLight(0xffe8d0, 0.0, 6, 2);
+    this.bounce = new THREE.PointLight(0xffe2c4, 0.0, 9, 1.6);
     scene.add(this.bounce);
 
     // 體積光錐
@@ -182,7 +182,7 @@ export class FlashlightRig {
     this.handFill.position.set(-0.05, 0.12, 0.12); this.holder.add(this.handFill);
   }
 
-  update(dt, t, bob, collidables) {
+  update(dt, t, bob, world) {
     const cam = this.camera;
     // 手持位置：鏡頭右下方，旋轉延遲（慣性）
     const offset = this._v.set(...this.handOffset).applyQuaternion(cam.quaternion);
@@ -208,9 +208,12 @@ export class FlashlightRig {
       const f = Math.random();
       I *= f < 0.35 ? 0.03 : f < 0.5 ? 0.4 : 1;
     }
+    // 相機自動曝光：照近的東西會縮光圈，不會整片爆白；照遠處維持原本亮度
+    const wantExp = THREE.MathUtils.clamp(Math.pow((this.meterDist ?? 6) / 3.4, 1.15), 0.3, 1);
+    this.exp = (this.exp ?? 1) + (wantExp - (this.exp ?? 1)) * Math.min(1, dt * 5);
     if (this.dead > 0) { this.dead -= dt; I = 0; }
     if (!this.on) I = 0;
-    this.spot.intensity = I;
+    this.spot.intensity = I * this.exp;
     const k = I / this.baseIntensity;
     if (this.handFill) { this.handFill.intensity = 0.003 + 0.022 * k; this.lensMat.emissiveIntensity = 4 * k; }
     this.coneMat.uniforms.uIntensity.value = 0.13 * k;
@@ -225,14 +228,18 @@ export class FlashlightRig {
     // 反彈光：依光束擊中距離調整
     this._dir.set(0, 0, -1).applyQuaternion(this.holder.quaternion);
     let hitDist = 10;
-    if (collidables) {
-      this.raycaster.set(this.holder.position, this._dir);
-      this.raycaster.far = 12;
-      const h = this.raycaster.intersectObjects(collidables, false)[0];
-      if (h) hitDist = h.distance;
-      this.bounce.position.copy(this.holder.position).addScaledVector(this._dir, Math.max(0.3, hitDist - 0.4));
+    if (world) {
+      // 測光：中央＋光圈四角輪流量（每格一條射線），取平均；中間擋一張椅背不會讓整間房變暗
+      const M = (this.meter ??= { d: [6, 6, 6, 6, 6], i: 0, v: new THREE.Vector3() }), i = (M.i = (M.i + 1) % 5);
+      if (i) M.v.set(i & 1 ? 0.24 : -0.24, i > 2 ? 0.16 : -0.16, -1).normalize().applyQuaternion(this.holder.quaternion); else M.v.copy(this._dir);
+      const floor = M.v.y < -0.01 ? 1.5 / -M.v.y : 12; // 地板不在碰撞盒裡，用視線高度估
+      M.d[i] = Math.min(world.raycast(this.holder.position, M.v, 12), floor);
+      this.meterDist = (M.d[0] + M.d[1] + M.d[2] + M.d[3] + M.d[4]) / 5;
+      hitDist = M.d[0];
+      this.bounceD = (this.bounceD ?? 1.5) + (Math.min(2.6, Math.max(0.2, hitDist * 0.5)) - (this.bounceD ?? 1.5)) * Math.min(1, dt * 8);
+      this.bounce.position.copy(this.holder.position).addScaledVector(this._dir, this.bounceD);
     }
-    this.bounce.intensity = k * 1.2 * THREE.MathUtils.clamp(3.0 / (hitDist + 0.5), 0.15, 1.4);
+    this.bounce.intensity = k * 2.6 * THREE.MathUtils.clamp(3.0 / (hitDist + 0.5), 0.35, 1.3);
     // 光錐長度依擊中距離縮短，避免穿牆
     this.cone.scale.z = THREE.MathUtils.clamp(hitDist / 6.5, 0.1, 1);
 

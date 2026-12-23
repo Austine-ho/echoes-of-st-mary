@@ -82,7 +82,7 @@ export function grandTasks(K) {
     const plateA = mk(lip('')), plateB = mk(lip('我在等你')); plateB.visible = false;
     for (const pm of [plateA, plateB]) b.add(f, pm, mir.x + Math.sin(mir.rot) * 0.045, mir.y - 0.05, mir.z + Math.cos(mir.rot) * 0.045, mir.rot, false);
     T.reveal[f] = { plateA, plateB };
-    reward(f, 't2', mir.x + Math.sin(mir.rot) * 0.3, mir.z + Math.cos(mir.rot) * 0.3, 1.21);
+    reward(f, 't2', mir.x + Math.sin(mir.rot) * 0.2, mir.z + Math.cos(mir.rot) * 0.2, 0.79);
     const kinds = [['standing_picture_frame_01', 2.0, '撿起相框'], ['brass_goblets', 0.9, '撿起酒杯'], ['tea_set_01', 0.35, '撿起茶杯']];
     const items = pickSpots(f, 3, [[bx, bz, 2.5]], [[24.0, 7.2], [7.2, 20.0], [40.8, 16.0]]).map((s, i) => item(f, 3, model(kinds[i][0], kinds[i][1]), s.x, s.z, kinds[i][2], { gy: 0.3, fy: s.fy, kind: s.kind, size: 0.4 }));
     const r = room.bed.rot, sx = Math.sin(r), cz = Math.cos(r);

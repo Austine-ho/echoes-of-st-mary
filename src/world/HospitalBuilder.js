@@ -27,6 +27,7 @@ const SURF = {
   vintage_wooden_drawer_01: { h: 1.09, kind: 'cabinet' }, metal_tool_chest: { h: 0.65, kind: 'cabinet' }, wooden_crate_01: { h: 0.34, kind: 'crate' }, Barrel_01: { h: 0.87, kind: 'barrel' },
   Sofa_01: { h: 0.43, lz: 0.02, kind: 'sofa' }, ArmChair_01: { h: 0.45, lz: 0.04, kind: 'chair' },
   // 飯店家具
+  chinese_commode: { h: 0.704, kind: 'cabinet' }, chinese_console_table: { h: 0.79, kind: 'table' }, chinese_tea_table: { h: 0.573, kind: 'table' }, chinese_sofa: { h: 0.41, lz: 0.05, kind: 'sofa' }, chinese_armchair: { h: 0.51, lz: 0.05, kind: 'chair' }, chinese_stool: { h: 0.454, kind: 'chair' },
   GothicBed_01: { h: 0.66, lz: 0.25, kind: 'bed' }, GothicCommode_01: { h: 1.21, kind: 'cabinet' }, ClassicConsole_01: { h: 0.95, kind: 'table' }, ClassicNightstand_01: { h: 0.7, kind: 'nightstand' },
   coffee_table_round_01: { h: 0.49, kind: 'table' }, gothic_coffee_table: { h: 0.56, kind: 'table' }, dining_table: { h: 0.87, kind: 'table' }, side_table_tall_01: { h: 0.76, kind: 'table' },
   sofa_02: { h: 0.42, lz: 0.05, kind: 'sofa' }, sofa_03: { h: 0.45, lz: 0.05, kind: 'sofa' }, Ottoman_01: { h: 0.62, kind: 'chair' }, wine_barrel_01: { h: 0.87, kind: 'barrel' },

@@ -215,7 +215,7 @@ export class GrandHotelBuilder extends HotelBuilder {
     this.add(f, Q.papers(this.ctx.B, 7, 1.4, 4.5, f * 17 + 3), X(5), half + 0.002, Z(3));
     if (dress.junk === 'cart') this.bellCart(f, X(5.0), Z(1.2), 0.3, f, { y: half });
     if (dress.junk === 'bags') for (let i = 0; i < 4; i++) this.prop('trashbag', f, X(4.3 + r() * 1.4), Z(3.4 + r() * 2.2), r() * 6, { y: half, collide: false });
-    if (dress.junk === 'chairs') for (let i = 0; i < 3; i++) this.prop('painted_wooden_chair_01', f, X(4.6 + r()), Z(1 + r() * 4), r() * 6, { y: half + 0.22, tilt: [1.45, 0], collide: false });
+    if (dress.junk === 'chairs') for (let i = 0; i < 3; i++) this.prop('hotel_banquet_chair', f, X(4.6 + r()), Z(1 + r() * 4), r() * 6, { y: half + 0.22, tilt: [1.45, 0], collide: false });
     this.add(f, P.hangingWires(this.ctx.B, 2, 0.9, f * 5 + 1), X(5), CEIL + half - 0.05 + 0.3, Z(3));
     if (mode === 'blocked') {
       this.add(f, P.rubble(this.ctx.kM, 26, 3.2, 3.0, 1.9, 77 + f), X(1.9), 0, Z(1.5));
@@ -256,7 +256,7 @@ export class GrandHotelBuilder extends HotelBuilder {
     bl(wm, 2.2, 2.32, 0, CEIL, 0.05, 1.12); bl(wm, 2.2, 2.32, 0, CEIL, 1.98, 2.52); bl(wm, 2.2, 2.32, 2.1, CEIL, 1.12, 1.98, { solid: false });
     bl('hMosaic', 0.05, 2.18, 0.002, 0.012, 0.05, 2.38, { solid: false, uv: 1 });
     bl('hMosaic', 0.02, 0.06, 0, 1.5, 0.05, 2.38, { solid: false, uv: 1 });
-    const [tubX, tubZ] = L(1.02, 0.47), tubRot = F.alongX ? 0 : Math.PI / 2; this.tub(f, tubX, tubZ, tubRot, 1.75, 0.72);
+    const [tubX, tubZ] = L(1.02, 0.47), tubRot = F.alongX ? 0 : Math.PI / 2; this.tub(f, tubX, tubZ, tubRot);
     { const [x, z] = L(0.42, 1.55); this.put(f, Q.toilet(X), x, z, F.yL, [0.42, 0.62, 0.8]); this.spots.push({ f, x, z, kind: 'toilet' }); }
     { const [x, z] = L(1.5, 2.33); this.sinkAt(f, x, z, F.yIn, !o.noMirror, r); }
     if (r() < 0.5) { const [x, z] = L(1.1, 1.4); this.decalFloor(DECAL.puddle, f, x, z, 1.0, 0.9, r() * 6); }
@@ -265,31 +265,31 @@ export class GrandHotelBuilder extends HotelBuilder {
     this.prop('GothicBed_01', f, bedX, bedZ, bedRot);
     for (const s of [-1, 1]) {
       const d = 3.9 + s * 1.12;
-      pl(r() < 0.5 ? 'ClassicNightstand_01' : 'painted_wooden_nightstand', len - 0.4, d, F.yNL);
+      pl('ClassicNightstand_01', len - 0.4, d, F.yNL);
       if (s < 0 && !o.noPhone) { const [x, z] = L(len - 0.4, d); const ph = P.rotaryPhone(B, true); this.add(f, ph, x, 0.7, z, F.yNL + 0.3); this.anchors.phones.push({ floor: f, obj: ph, pos: new THREE.Vector3(x, f * FH + 0.8, z) }); }
       if (s > 0 && r() < 0.6) pl('ceramic_vase_02', len - 0.4, d, r() * 6, { y: 0.7, scale: 0.8, collide: false });
       { const [x, z] = L(len - 0.13, d); this.sconce(f, x, z, F.yNL, 1.6, o.lit && s > 0 ? o.lit : false); }
     }
-    pl(o.painting || (r() < 0.5 ? 'fancy_picture_frame_01' : 'hanging_picture_frame_02'), len - 0.12, 3.9, F.yNL, { y: 1.75, scale: 1.4, collide: false });
+    pl(o.painting || (r() < 0.5 ? 'fancy_picture_frame_01' : 'hanging_picture_frame_03'), len - 0.12, 3.9, F.yNL, { y: 1.75, scale: 1.4, collide: false });
     // ---- 梳妝台＋鏡子（l=0 牆） ----
-    pl('GothicCommode_01', 0.42, 3.3, F.yL);
+    pl('chinese_console_table', 0.3, 3.3, F.yL); if (r() < 0.8) pl('chinese_stool', 0.62, 3.3, F.yL + (r() - 0.5) * 0.4, { collide: false });
     const [mx, mz] = L(0.13, 3.3), mir = { x: mx, y: 1.95, z: mz, rot: F.yL };
     if (!o.noMirror) this.prop('ornate_mirror_01', f, mx, mz, F.yL, { y: 1.95, scale: 1.5, collide: false });
-    if (r() < 0.6) pl(r() < 0.5 ? 'mantel_clock_01' : 'tea_set_01', 0.42, 3.3 + (r() - 0.5) * 0.4, F.yL, { y: 1.21, scale: 0.6, collide: false });
+    if (r() < 0.6) pl(r() < 0.5 ? 'mantel_clock_01' : 'tea_set_01', 0.3, 3.3 + (r() < 0.5 ? -0.5 : 0.5), F.yL, { y: 0.79, scale: 0.6, collide: false });
     if (!o.noTV) {
-      pl('ClassicConsole_01', 0.46, 5.0, F.yL);
-      const tv = pl('Television_01', 0.5, 5.0, F.yL + (r() - 0.5) * 0.3, { y: 0.95, scale: 0.85, collide: false });
-      if (o.tvAnchor && tv) { const [x, z] = L(0.5, 5.0); this.anchors.tvs.push({ floor: f, obj: tv, pos: new THREE.Vector3(x, f * FH + 1.15, z), yaw: F.yL, scale: 0.85 }); }
+      pl('chinese_commode', 0.36, 4.98, F.yL);
+      const tv = pl('Television_01', 0.4, 4.98, F.yL + (r() - 0.5) * 0.2, { y: 0.704, scale: 0.85, collide: false });
+      if (o.tvAnchor && tv) { const [x, z] = L(0.4, 4.98); this.anchors.tvs.push({ floor: f, obj: tv, pos: new THREE.Vector3(x, f * FH + 0.9, z), yaw: F.yL, scale: 0.85 }); }
     }
     // ---- 衣櫃（l=len 牆、靠走廊）、窗邊沙發 ----
-    pl('GothicCabinet_01', len - 0.72, 0.75, F.yNL);
-    if (r() < 0.75) pl('GreenChair_01', 2.9, 5.25, F.yIn + (o.chaos ? 1.2 : 0.5), o.chaos && r() < 0.5 ? { tilt: [1.4, 0], y: 0.25, collide: false } : {});
+    pl('chinese_cabinet', len - 0.36, 0.75, F.yNL);
+    if (r() < 0.75) pl('chinese_armchair', 2.9, 5.25, F.yIn + (o.chaos ? 1.2 : 0.5), o.chaos && r() < 0.5 ? { tilt: [1.4, 0], y: 0.25, collide: false } : {});
     pl('side_table_tall_01', 2.0, 5.55, 0);
     if (r() < 0.6) pl('vintage_oil_lamp', 2.0, 5.55, r() * 6, { y: 0.76, scale: 0.6, collide: false });
     { const wl = len / 2; for (const s of [-1, 1]) if (s < 0 || r() < 0.7) { const [x, z] = L(wl + s * 1.15, 5.76); this.drape(f, x, z, F.yIn, 0.8, 2.55, seed + s); } }
     if (r() < 0.7) pl('vintage_suitcase', 3.1, 2.7, F.yL + (r() - 0.5) * 0.4, { scale: 0.6, collide: false, ...(r() < 0.4 ? { tilt: [0, 1.5], y: 0.07 } : {}) });
     if (o.chaos) {
-      for (let i = 0; i < 2; i++) pl('painted_wooden_chair_01', 1.6 + r() * 1.5, 3 + r() * 2, r() * 6, { tilt: [1.45, 0], y: 0.22, collide: false });
+      for (let i = 0; i < 2; i++) pl('hotel_banquet_chair', 1.6 + r() * 1.5, 3 + r() * 2, r() * 6, { tilt: [1.45, 0], y: 0.22, collide: false });
       const [x, z] = L(2.4, 4.3); this.add(f, Q.mattress(X, seed), x, 0.02, z, F.yL + 0.4);
     }
     if (o.burnt) this.burn(f, F, lo, len, seed);
@@ -313,12 +313,13 @@ export class GrandHotelBuilder extends HotelBuilder {
     // 隔間牆（往臥室的門洞靠窗）
     this.bxL(f, F, o.wall || 'hJacq', 6.0, 6.12, 0, CEIL, 0.05, 4.4); this.bxL(f, F, o.wall || 'hJacq', 6.0, 6.12, 0, CEIL, 5.5, 5.95); this.bxL(f, F, o.wall || 'hJacq', 6.0, 6.12, 2.15, CEIL, 4.4, 5.5, { solid: false });
     // 客廳
-    pl('sofa_03', 0.72, 3.2, F.yL); pl('gothic_coffee_table', 1.95, 3.2, F.yL + 0.1);
-    pl('GreenChair_01', 3.3, 2.0, F.yNL - 0.5); pl(r() < 0.5 ? 'Rockingchair_01' : 'GreenChair_01', 3.3, 4.4, F.yNL + 0.5);
+    pl('sofa_03', 0.72, 3.2, F.yL); pl('chinese_tea_table', 1.95, 3.2, F.yL + 0.1);
+    pl('chinese_armchair', 3.3, 2.0, F.yNL - 0.5); pl(r() < 0.5 ? 'Rockingchair_01' : 'chinese_armchair', 3.3, 4.4, F.yNL + 0.5);
     pl('vintage_grandfather_clock_01', 0.4, 5.6, F.yL);
-    pl('ClassicConsole_01', 4.6, 5.62, F.yIn); pl('ceramic_vase_02', 4.6, 5.62, 0.4, { y: 0.95, collide: false });
+    pl('chinese_console_table', 4.6, 5.62, F.yIn); pl('antique_ceramic_vase_01', 4.6, 5.62, 0.4, { y: 0.79, collide: false });
+    pl('chinese_screen_panels', 0.95, 0.62, F.yL + 0.7);
     pl('fancy_picture_frame_02', 0.13, 3.2, F.yL, { y: 1.9, scale: 2.0, collide: false });
-    if (r() < 0.7) pl('tea_set_01', 1.95, 3.2, r() * 6, { y: 0.56, scale: 0.7, collide: false });
+    if (r() < 0.7) pl('tea_set_01', 1.95, 3.2, r() * 6, { y: 0.573, scale: 0.7, collide: false });
     { const [x, z] = F.L(2.0, 3.2); this.chandelier(f, x, z, 1, 1.2, o.lit || false); }
     { const [x, z] = F.L(3.0, 5.76); this.drape(f, x - (F.alongX ? 1.15 : 0), z - (F.alongX ? 0 : 1.15), F.yIn, 0.8, 2.55, seed); }
     const rec = this.guest(f, F, seed + 5, { ...o, lo: 6.12, len: F.len - 6.12, noTV: true, floor: null });
@@ -339,7 +340,7 @@ export class GrandHotelBuilder extends HotelBuilder {
     } else if (v === 2) { // 宴會樓層化妝室：補妝鏡＋椅子、三間隔間
       for (let i = 0; i < 3; i++) this.stall(f, 47.3, 18.75 + i * 1.04, -Math.PI / 2, i === 0 ? 1.5 : 0.2 + r());
       for (let i = 0; i < 2; i++) this.sinkAt(f, 43.6 + i * 1.3, 21.68, Math.PI, i !== 1, r);
-      this.prop('GreenChair_01', f, 43.0, 18.8, 0.6); this.prop('ornate_mirror_01', f, 42.35, 19.4, Math.PI / 2, { y: 1.7, scale: 1.3, collide: false });
+      this.prop('chinese_armchair', f, 43.0, 18.8, 0.6); this.prop('ornate_mirror_01', f, 42.35, 19.4, Math.PI / 2, { y: 1.7, scale: 1.3, collide: false });
     } else if (v === 4) { // 小便斗＋兩間
       for (let i = 0; i < 3; i++) this.urinal(f, 47.7, 18.9 + i * 0.95);
       for (let i = 0; i < 2; i++) this.stall(f, 44.0 + i * 1.04, 21.25, Math.PI, 0.4 + r());
@@ -350,7 +351,7 @@ export class GrandHotelBuilder extends HotelBuilder {
       this.prop('plastic_broom', f, 47.6, 21.2, -Math.PI / 2, { collide: false });
     } else { // 6F：燻黑、門被拆掉、浴缸
       for (let i = 0; i < 2; i++) this.stall(f, 47.3, 18.75 + i * 1.04, -Math.PI / 2, 1.6);
-      this.tub(f, 44.2, 21.4, 0, 1.7, 0.75);
+      this.tub(f, 44.2, 21.4, 0);
       for (let i = 0; i < 5; i++) this.decalWall(DECAL.soot, f, 'x', 21.9, -1, 43 + r() * 4, 2.0, 2.0, 1.8, r() * 6);
     }
     this.decalFloor(DECAL.puddle, f, 44 + r() * 2, 19.5 + r(), 1.4, 1.6, r());
@@ -377,10 +378,10 @@ export class GrandHotelBuilder extends HotelBuilder {
         if (!ok(side, a)) continue;
         const [x, z] = P2(a); const key = `${side}${Math.round(a)}`;
         this.sconce(f, x, z, rot, 1.9, lit.includes(key) ? (o.flick === key ? 'flicker' : 'on') : false);
-        if (ok(side, a + 2.2) && r() < 0.55) { const [px, pz] = P2(a + 2.2); this.prop(['fancy_picture_frame_01', 'fancy_picture_frame_02', 'hanging_picture_frame_02'][Math.floor(r() * 3)], f, px, pz, rot, { y: 1.6, scale: 1.2, collide: false, ...(r() < 0.2 ? { tilt: [0.35, 0], y: 1.45 } : {}) }); }
+        if (ok(side, a + 2.2) && r() < 0.55) { const [px, pz] = P2(a + 2.2); this.prop(['fancy_picture_frame_01', 'fancy_picture_frame_02', 'hanging_picture_frame_03'][Math.floor(r() * 3)], f, px, pz, rot, { y: 1.6, scale: 1.2, collide: false, ...(r() < 0.2 ? { tilt: [0.35, 0], y: 1.45 } : {}) }); }
       }
     }
-    for (const [x, z, rot] of o.consoles || []) { this.prop('ClassicConsole_01', f, x, z, rot); this.prop('ceramic_vase_02', f, x, z, 0.3, { y: 0.95, collide: false }); }
+    for (const [x, z, rot] of o.consoles || []) { this.prop('chinese_console_table', f, x, z, rot); this.prop('antique_ceramic_vase_01', f, x, z, 0.3, { y: 0.79, collide: false }); }
     if (o.cart) this.prop('CoffeeCart_01', f, o.cart[0], o.cart[1], o.cart[2] ?? 0);
     // 走廊地毯（四段）
     if (o.carpet !== false) for (const [x0, x1, z0, z1] of [[6.1, 41.9, 6.1, 8.4], [6.1, 41.9, 25.6, 27.9], [6.1, 8.4, 8.4, 25.6], [39.6, 41.9, 8.4, 25.6]]) if (!o.skip?.includes(x1 - x0 > 10 ? (z0 < 10 ? 'S' : 'N') : (x0 < 10 ? 'W' : 'E'))) this.kit.overlay(f, o.carpet || 'hCarpet', x0, x1, z0, z1, { uv: 2.4 });
@@ -395,8 +396,8 @@ export class GrandHotelBuilder extends HotelBuilder {
   blockZ(f, z, west, seed = 1) {
     const x0 = west ? 6 : 39.6, x1 = west ? 8.4 : 42, xc = (x0 + x1) / 2, r = rng(seed * 7 + 3);
     this.add(f, P.rubble(this.ctx.kM, 20, x1 - x0, 2.4, 1.6, seed), xc, 0, z, 0, false);
-    this.prop('sofa_02', f, xc - 0.3, z - 0.6, 0.4, { tilt: [1.2, 0.1], y: 0.35, collide: false, cull: false });
-    this.prop('GreenChair_01', f, xc + 0.6, z + 0.8, 2.2, { tilt: [0.5, 1.3], y: 0.3, collide: false });
+    this.prop('chinese_sofa', f, xc - 0.3, z - 0.6, 0.4, { tilt: [1.2, 0.1], y: 0.35, collide: false, cull: false });
+    this.prop('chinese_armchair', f, xc + 0.6, z + 0.8, 2.2, { tilt: [0.5, 1.3], y: 0.3, collide: false });
     this.prop('vintage_suitcase', f, xc - 0.6, z + 0.6, r() * 6, { tilt: [0.3, 0.2], y: 0.5, scale: 0.6, collide: false });
     for (let i = 0; i < 3; i++) { const t = P.ceilingTile(this.ctx.kM); t.rotation.set(0.6 + r() * 0.6, r() * 3, (r() - 0.5)); this.add(f, t, xc + (r() - 0.5) * 1.6, CEIL - 0.4 - r() * 0.8, z + (r() - 0.5) * 2); }
     this.add(f, P.hangingWires(this.ctx.B, 5, 1.6, seed * 3), xc, CEIL, z);
@@ -426,7 +427,7 @@ export class GrandHotelBuilder extends HotelBuilder {
       this.add(f, Q.elevatorDoors(X, B, o.ajar === car ? 0.22 : 0.02), 45.42, 0, z, -Math.PI / 2, false);
       this.solid(f, 45.5, z, 0.2, 1.15, 2.3);
     }
-    this.prop('ClassicConsole_01', f, 42.35, 9.05, Math.PI / 2); this.prop('ceramic_vase_02', f, 42.35, 9.05, 0, { y: 0.95, collide: false });
+    this.prop('chinese_console_table', f, 42.33, 9.05, Math.PI / 2); this.prop('antique_ceramic_vase_01', f, 42.33, 9.05, 0, { y: 0.79, collide: false });
     this.prop('fancy_picture_frame_01', f, 42.13, 9.05, Math.PI / 2, { y: 1.8, scale: 1.3, collide: false });
     this.scatterRoomDecals(f, 42, 45.5, 6, 12, 0.8, true);
   }
@@ -568,9 +569,9 @@ export class GrandHotelBuilder extends HotelBuilder {
       this.prop('Chandelier_03', f, 19.0, 3.4, 0.4, { y: 1.65, scale: 1.4, tilt: [0.5, 0.3], collide: false });
       this.add(f, P.hangingWires(B, 5, 2.0, 8), 19, CEIL, 3.6); this.ceilingDebris(f, 16.5, 22, 1.5, 6, 7); }
     // 大廳沙發區
-    this.prop('sofa_03', f, 24.0, 6.0, Math.PI); this.prop('gothic_coffee_table', f, 24.0, 4.9, 0.1);
-    this.prop('GreenChair_01', f, 22.4, 5.1, Math.PI / 2 + 0.3); this.prop('Ottoman_01', f, 25.8, 5.2, 0.2);
-    this.prop('tea_set_01', f, 24.0, 4.9, 0.6, { y: 0.56, scale: 0.7, collide: false });
+    this.prop('sofa_03', f, 24.0, 6.0, Math.PI); this.prop('chinese_tea_table', f, 24.0, 4.9, 0.1);
+    this.prop('chinese_armchair', f, 22.4, 5.1, Math.PI / 2 + 0.3); this.prop('chinese_stool', f, 25.6, 5.1, 0.2); this.prop('chinese_screen_panels', f, 26.6, 6.9, Math.PI - 0.35);
+    this.prop('tea_set_01', f, 24.0, 4.9, 0.6, { y: 0.573, scale: 0.7, collide: false });
     this.prop('vintage_grandfather_clock_01', f, 35.6, 7.8, -Math.PI / 2, { tilt: [0.22, 0] });
     this.prop('korean_public_payphone_01', f, 35.8, 6.4, -Math.PI / 2, { y: 1.1, collide: false });
     this.bellCart(f, 31.0, 6.3, 0.5, 1);
@@ -622,7 +623,7 @@ export class GrandHotelBuilder extends HotelBuilder {
     this.kb(f, 'hWain', 41.5, 46.5, 0, 1.08, 2.6, 3.2, { uv: 1.5 }); this.kb(f, 'hMarble', 41.4, 46.6, 1.08, 1.13, 2.5, 3.3, { solid: false, uv: 1 });
     for (let i = 0; i < 4; i++) this.prop('bar_chair_round_01', f, 42 + i * 1.3, 3.9, r() * 6, i === 1 ? { tilt: [1.4, 0], y: 0.24, collide: false } : {});
     for (let i = 0; i < 3; i++) { this.prop('painted_wooden_shelves', f, 42.5 + i * 1.6, 0.4, 0); this.prop('wine_bottles_01', f, 42.5 + i * 1.6, 0.45, 0, { y: 0.75, collide: false }); }
-    for (const [x, z] of [[37.6, 1.6], [37.6, 4.4]]) { this.prop('round_wooden_table_01', f, x, z, r()); this.prop('painted_wooden_chair_01', f, x + 0.8, z, -Math.PI / 2 + r()); }
+    for (const [x, z] of [[37.6, 1.6], [37.6, 4.4]]) { this.prop('round_wooden_table_01', f, x, z, r()); this.prop('hotel_banquet_chair', f, x + 0.8, z, -Math.PI / 2 + r()); }
     this.prop('wine_barrel_01', f, 47.4, 5.4, 0.3); this.chandelier(f, 44, 3, 2, 0.9, false);
     this.lightSpot(f, 44, 2.2, 1.4, 0xff9a5a, 0.6, 'flicker', 5);
     this.scatterRoomDecals(f, 36, 48, 0, 6, 0.8, false); this.papers(f, 37, 47, 1, 5.5, 8);
@@ -649,8 +650,8 @@ export class GrandHotelBuilder extends HotelBuilder {
     this.add(f, Q.vendingMachine(X, B, false), 35.4, 0, 29.2, -Math.PI / 2);
     k.overlay(f, 'hMarble', 36.1, 47.9, 28.1, 33.9, { uv: 2 });
     for (let i = 0; i < 3; i++) this.prop('vintage_cabinet_01', f, 39 + i * 2.6, 33.5, Math.PI);
-    this.prop('ClassicConsole_01', f, 42.5, 30.8, 0); this.prop('standing_picture_frame_01', f, 42.5, 30.8, 0.3, { y: 0.95, collide: false, scale: 1.4 });
-    this.prop('ceramic_vase_02', f, 44, 30.8, 0, { y: 0.95, collide: false });
+    this.prop('chinese_console_table', f, 42.5, 30.8, 0); this.prop('CashRegister_01', f, 41.95, 30.8, 0.1, { y: 0.79, scale: 0.6, collide: false }); this.prop('standing_picture_frame_01', f, 42.5, 30.8, 0.3, { y: 0.79, collide: false, scale: 1.4 });
+    this.prop('ceramic_vase_02', f, 43.0, 30.8, 0, { y: 0.79, collide: false });
     for (let i = 0; i < 5; i++) this.prop('cardboard_box_01', f, 45 + r() * 2.5, 29 + r() * 3, r() * 3);
     this.scatterRoomDecals(f, 36, 48, 28, D, 0.8, true);
     // ---- 車道隧道 x21～27（北側鐵門要蹲下鑽過；南側通往中庭） ----
@@ -727,7 +728,7 @@ export class GrandHotelBuilder extends HotelBuilder {
     this.prop('binder_notebook', f, 19.0, 6.95, 0.2, { y: 0.79, collide: false }); this.prop('brass_candleholders', f, 20.4, 6.95, 0, { y: 0.79, scale: 0.5, collide: false });
     this.prop('standing_picture_frame_01', f, 23.6, 7.4, Math.PI, { scale: 2.6 }); // 迎賓照（臉被燒掉）
     this.xi(f, 12.15, 1.9, 4.0, Math.PI / 2, 1.3, 0.8);
-    for (let i = 0; i < 4; i++) this.prop('sofa_02', f, 14 + i * 3.4, 0.7, 0); this.prop('coffee_table_round_01', f, 15.7, 1.9, 0); this.prop('coffee_table_round_01', f, 22.5, 1.9, 0);
+    for (let i = 0; i < 4; i++) this.prop('chinese_sofa', f, 14 + i * 3.4, 0.7, 0); this.prop('coffee_table_round_01', f, 15.7, 1.9, 0); this.prop('coffee_table_round_01', f, 22.5, 1.9, 0);
     this.chandelier(f, 17, 4, 1, 1.2, false); this.chandelier(f, 25, 4, 1, 1.2, 'flicker');
     this.scatterRoomDecals(f, 12, 36, 0, 8.4, 0.7, true); this.papers(f, 13, 35, 3.5, 8, 14);
     this.anchors.ghostSpots.push({ floor: f, pos: new THREE.Vector3(14, f * FH + 0.3, 7.4), trigger: (p) => p.x > 30 && p.x < 34 && p.z > 3.4, yaw: Math.PI / 2 });
@@ -738,7 +739,7 @@ export class GrandHotelBuilder extends HotelBuilder {
     this.drape(f, 8.75, 28.9, Math.PI / 2, 1.4, 2.9, 3); this.drape(f, 8.75, 31.6, Math.PI / 2, 1.4, 2.9, 4);
     this.xi(f, 8.72, 2.2, 30.3, Math.PI / 2, 1.8, 0.85);
     { const g = new THREE.Group(), cl = this.hm.cloth; const top = this.mesh(new THREE.BoxGeometry(0.9, 0.04, 3.2), cl); top.position.y = 0.76; g.add(top); const sk = this.mesh(new THREE.BoxGeometry(0.92, 0.72, 3.22), cl); sk.position.y = 0.38; g.add(sk); this.put(f, g, 10.4, 30.3, 0, [0.95, 3.3, 0.78], 0.4); }
-    for (const z of [29.2, 30.3, 31.4]) this.prop('painted_wooden_chair_01', f, 11.3, z, -Math.PI / 2, { y: 0.4 });
+    for (const z of [29.2, 30.3, 31.4]) this.prop('hotel_banquet_chair', f, 11.3, z, -Math.PI / 2, { y: 0.4 });
     this.prop('brass_candleholders', f, 10.4, 31.2, 0, { y: 1.18, scale: 0.6, collide: false });
     const lane = (x, z) => z > 29.2 && z < 30.6;
     for (let i = 0; i < 7; i++) for (const z of [27.6, 32.4]) this.banquetTable(f, 14.6 + i * 3.6, z, i * 3 + (z > 30 ? 1 : 0) + 1, { dirty: r() < 0.4, lane, chairs: 7 });
@@ -749,8 +750,8 @@ export class GrandHotelBuilder extends HotelBuilder {
     this.anchors.ghostSpots.push({ floor: f, pos: new THREE.Vector3(10.4, f * FH + 0.7, 30.3), trigger: (p) => p.x > 30 && p.x < 39 && p.z > 25.8, yaw: Math.PI / 2 });
     // ---- 新娘休息室 x0～8.4：梳妝鏡、衣架、紅色喜字 ----
     k.overlay(f, 'hCarpet', 0.1, 8.3, 28.1, 33.9, { uv: 2.2 });
-    this.prop('GothicCommode_01', f, 0.35, 30.6, Math.PI / 2); this.prop('ornate_mirror_01', f, 0.04, 30.6, Math.PI / 2, { y: 1.95, scale: 1.5, collide: false });
-    this.prop('GreenChair_01', f, 1.3, 30.6, -Math.PI / 2); this.prop('sofa_02', f, 4.2, 33.4, Math.PI);
+    this.prop('chinese_console_table', f, 0.28, 30.6, Math.PI / 2); this.prop('chinese_screen_panels', f, 1.1, 33.1, Math.PI / 2 + 0.75); this.prop('ornate_mirror_01', f, 0.04, 30.6, Math.PI / 2, { y: 1.95, scale: 1.5, collide: false });
+    this.prop('chinese_armchair', f, 1.3, 30.6, -Math.PI / 2); this.prop('chinese_sofa', f, 4.2, 33.4, Math.PI);
     this.prop('worn_metal_rack', f, 6.8, 29.4, -Math.PI / 2); this.prop('vintage_suitcase', f, 5.4, 33.3, 0.3, { scale: 0.7 });
     this.xi(f, 4.2, 2.2, 33.82, Math.PI, 1.0, 0.8); this.prop('wicker_basket_01', f, 2.4, 28.8, 0.6, { scale: 1.3 });
     this.scatterRoomDecals(f, 0, 8.4, 28, D, 0.7, false);
@@ -764,13 +765,13 @@ export class GrandHotelBuilder extends HotelBuilder {
     for (let i = 0; i < 4; i++) this.prop('worn_metal_rack', f, 1.2 + i * 2.4, 0.5, 0);
     this.prop('wooden_bookshelf_worn', f, 11.6, 3, -Math.PI / 2); this.kb(f, 'hWain', 0.8, 5.2, 0, 1.0, 4.6, 5.1, { uv: 1.3 });
     this.prop('vintage_suitcase', f, 3, 3.5, 0.4, { scale: 0.6 }); this.scatterRoomDecals(f, 0, 12, 0, 6, 0.8, false);
-    this.prop('sofa_03', f, 42, 0.7, 0); this.prop('gothic_coffee_table', f, 42, 2.1, 0); this.prop('GreenChair_01', f, 44.3, 2.2, -1.2);
-    this.prop('wine_bottles_01', f, 42, 2.1, 0.2, { y: 0.56, scale: 0.6, collide: false }); this.prop('vintage_grandfather_clock_01', f, 47.6, 5.4, -Math.PI / 2);
+    this.prop('sofa_03', f, 42, 0.7, 0); this.prop('chinese_tea_table', f, 42, 2.1, 0); this.prop('chinese_armchair', f, 44.3, 2.2, -1.2);
+    this.prop('wine_bottles_01', f, 42, 2.1, 0.2, { y: 0.573, scale: 0.6, collide: false }); this.prop('vintage_grandfather_clock_01', f, 47.6, 5.4, -Math.PI / 2);
     this.scatterRoomDecals(f, 36, 48, 0, 6, 0.8, false);
     this.prop('dining_table', f, 3, 15, Math.PI / 2); for (let i = 0; i < 4; i++) this.prop('dining_chair_02', f, 3 + (i % 2 ? 0.8 : -0.8), 14.3 + Math.floor(i / 2) * 1.3, (i % 2 ? -1 : 1) * Math.PI / 2);
     this.chandelier(f, 3, 15, 1, 0.9, false); this.scatterRoomDecals(f, 0, 6, 12, 18, 0.8, false);
     this.linen(f, 2);
-    this.prop('sofa_02', f, 0.7, 25, Math.PI / 2); this.prop('worn_metal_rack', f, 3.5, 27.4, Math.PI); this.prop('ornate_mirror_01', f, 0.04, 23.4, Math.PI / 2, { y: 1.9, scale: 1.3, collide: false });
+    this.prop('chinese_sofa', f, 0.7, 25, Math.PI / 2); this.prop('worn_metal_rack', f, 3.5, 27.4, Math.PI); this.prop('ornate_mirror_01', f, 0.04, 23.4, Math.PI / 2, { y: 1.9, scale: 1.3, collide: false });
     this.scatterRoomDecals(f, 0, 6, 22, 28, 0.8, false);
     this.office(f, 42, W, 12, 18, 22, { back: -1 });
   }
@@ -818,7 +819,7 @@ export class GrandHotelBuilder extends HotelBuilder {
     this.corridor(f, { lit: ['S27', 'E22'], flick: 'E22', cart: [37.6, 7.4, Math.PI / 2] });
     this.blockX(f, 24.0, true, 31); this.blockX(f, 18.0, false, 32);
     this.anchors.ghostSpots.push({ floor: f, pos: new THREE.Vector3(9, f * FH + 0.3, 7.2), trigger: (p) => p.x > 26 && p.x < 33 && p.z > 6 && p.z < 8.4, yaw: Math.PI / 2 });
-    const rm = this.rooms[f].find((x) => x.id === '312'); if (rm) this.note(f, ...(() => { const [x, z] = rm.F.L(0.32, 3.3); return [x, 1.21, z]; })(), 'n3');
+    const rm = this.rooms[f].find((x) => x.id === '312'); if (rm) this.note(f, ...(() => { const [x, z] = rm.F.L(0.32, 3.3); return [x, 0.79, z]; })(), 'n3');
     this.anchors.knockDoors.push(this.doors.r313); this.anchors.dissolveDoors.push(this.doors.r310);
     void r;
   }
@@ -900,7 +901,7 @@ export class GrandHotelBuilder extends HotelBuilder {
       k.overlay(f, 'hParquet', 36.1, 47.9, 0.1, 5.9, { uv: 2.2 });
       this.prop('metal_office_desk', f, 44.4, 2.6, Math.PI / 2); this.prop('ArmChair_01', f, 45.6, 2.6, -Math.PI / 2);
       this.prop('wooden_bookshelf_worn', f, 47.6, 4.6, -Math.PI / 2); this.prop('wooden_bookshelf_worn', f, 47.6, 0.9, -Math.PI / 2);
-      this.prop('sofa_02', f, 38.4, 0.7, 0); this.prop('CoffeeTable_01', f, 38.4, 2.0, 0.2, { scale: 0.7 });
+      this.prop('chinese_sofa', f, 38.4, 0.7, 0); this.prop('CoffeeTable_01', f, 38.4, 2.0, 0.2, { scale: 0.7 });
       this.prop('fancy_picture_frame_02', f, 47.85, 2.6, -Math.PI / 2, { y: 1.9, scale: 2.0, collide: false });
       this.note(f, 44.3, 0.8, 2.2, 'n5'); this.prop('office_notepads', f, 44.5, 3.1, 0.2, { y: 0.79, collide: false });
       const ph = P.rotaryPhone(B, true); this.add(f, ph, 44.3, 0.79, 3.4, Math.PI / 2 + 0.3);
@@ -990,8 +991,8 @@ export class GrandHotelBuilder extends HotelBuilder {
       k.overlay(f, 'hParquet', 24.1, 35.9, 0.1, 5.9, { uv: 2.2 });
       this.prop('GothicBed_01', f, 34.8, 2.8, -Math.PI / 2 + 0.1);
       for (const z of [1.6, 4.0]) this.prop('ClassicNightstand_01', f, 35.6, z, -Math.PI / 2);
-      this.prop('GothicCabinet_01', f, 24.7, 1.0, Math.PI / 2, { tilt: [0.25, 0] });
-      this.prop('ClassicConsole_01', f, 24.4, 3.8, Math.PI / 2); this.prop('ornate_mirror_01', f, 24.03, 3.8, Math.PI / 2, { y: 1.75, scale: 1.5, collide: false });
+      this.prop('chinese_cabinet', f, 24.6, 1.0, Math.PI / 2, { tilt: [0.12, 0] });
+      this.prop('chinese_console_table', f, 24.3, 3.8, Math.PI / 2); this.prop('ornate_mirror_01', f, 24.03, 3.8, Math.PI / 2, { y: 1.75, scale: 1.5, collide: false });
       this.prop('sofa_03', f, 28.5, 0.7, 0, { tilt: [0, 0.08] }); this.prop('WoodenTable_01', f, 31.0, 1.2, 0);
       this.drape(f, 27, 0.24, 0, 1.0, 2.55, 61); this.drape(f, 33, 0.24, 0, 1.0, 2.55, 62);
       { const g = new THREE.PlaneGeometry(1.2, 0.9, 10, 8).rotateX(-Math.PI / 2), p = g.attributes.position; for (let i = 0; i < p.count; i++) p.setY(i, 0.01 + Math.abs(Math.sin(p.getX(i) * 6) * Math.cos(p.getZ(i) * 5)) * 0.05); g.computeVertexNormals();
@@ -1011,7 +1012,7 @@ export class GrandHotelBuilder extends HotelBuilder {
       k.overlay(f, 'hParquet', 12.1, 23.9, 28.1, 33.9, { uv: 2.2 });
       this.kb(f, 'hWain', 12.6, 13.3, 0, 1.08, 29.5, 33.5, { uv: 1.5 }); this.kb(f, 'hMarble', 12.5, 13.4, 1.08, 1.13, 29.4, 33.6, { solid: false, uv: 1 });
       for (let i = 0; i < 3; i++) this.prop('bar_chair_round_01', f, 13.9, 30.0 + i * 1.3, r() * 6);
-      for (let i = 0; i < 3; i++) { const x = 16.5 + i * 2.6; this.prop('coffee_table_round_01', f, x, 31.4, 0); this.prop('sofa_02', f, x, 33.3, Math.PI); }
+      for (let i = 0; i < 3; i++) { const x = 16.5 + i * 2.6; this.prop('coffee_table_round_01', f, x, 31.4, 0); this.prop('chinese_sofa', f, x, 33.3, Math.PI); }
       this.prop('wooden_bookshelf_worn', f, 23.6, 30, -Math.PI / 2); this.prop('vintage_grandfather_clock_01', f, 23.6, 32.6, -Math.PI / 2);
       this.chandelier(f, 18, 31, 3, 1.2, 'flicker'); this.xi(f, 18, 1.9, 33.86, Math.PI, 0.8, 0.5);
       this.scatterRoomDecals(f, 12, 24, 28, D, 0.7, false); this.papers(f, 14, 23, 29, 32, 10);
@@ -1022,7 +1023,7 @@ export class GrandHotelBuilder extends HotelBuilder {
       k.overlay(f, 'hParquet', 36.1, 47.9, 28.1, 33.9, { uv: 2.2 });
       this.prop('metal_office_desk', f, 42, 31.6, Math.PI); this.prop('ArmChair_01', f, 42, 32.8, Math.PI);
       this.prop('wooden_bookshelf_worn', f, 38.6, 33.5, Math.PI); this.prop('wooden_bookshelf_worn', f, 40.0, 33.5, Math.PI);
-      this.prop('vintage_cabinet_01', f, 47.5, 30.5, -Math.PI / 2); this.prop('sofa_02', f, 44.0, 28.7, 0);
+      this.prop('vintage_cabinet_01', f, 47.5, 30.5, -Math.PI / 2); this.prop('chinese_sofa', f, 44.0, 28.7, 0);
       this.prop('vintage_telephone_wall_clock', f, 47.85, 32.6, -Math.PI / 2, { y: 1.8, collide: false });
       this.prop('fancy_picture_frame_02', f, 42, 33.82, Math.PI, { y: 1.9, scale: 2.2, collide: false });
       const ph = P.rotaryPhone(B, true); this.add(f, ph, 43.2, 0.79, 31.5, Math.PI + 0.3); this.anchors.phones.push({ floor: f, obj: ph, pos: new THREE.Vector3(43.2, f * FH + 0.9, 31.5) });

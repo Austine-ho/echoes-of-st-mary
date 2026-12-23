@@ -255,8 +255,14 @@ export function oxygenPanel(X, B, len = 1.6) {
   return g;
 }
 
+// 飯店用 Blender 做的衛浴模型（醫院沿用原本的）
+let MODELS = null;
+export function useModels(assets) { MODELS = assets; }
+const own = (name) => { const g = new THREE.Group(); g.add(MODELS.clone(name)); return g; };
+
 /** 壁掛洗手台（寬 0.6，深 0.45，貼牆） */
 export function sink(X, B) {
+  if (MODELS) return own('hotel_sink');
   const g = new THREE.Group();
   const bowl = mesh(new THREE.SphereGeometry(0.27, 20, 10, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2).scale(1.1, 0.5, 0.8), X.porcelain, 0, 0.85, 0.24); g.add(bowl);
   g.add(box(0.6, 0.06, 0.45, X.porcelain, 0, 0.86, 0.22).translateY(0.0)); g.children.at(-1).scale.set(1, 1, 1);
@@ -268,6 +274,7 @@ export function sink(X, B) {
 
 /** 坐式馬桶（0.4×0.7） */
 export function toilet(X) {
+  if (MODELS) return own('hotel_toilet');
   const g = new THREE.Group();
   const bowl = mesh(cyl(0.2, 0.15, 0.4, 20), X.porcelain, 0, 0.2, 0.12); bowl.scale.z = 1.25; g.add(bowl);
   g.add(mesh(new THREE.TorusGeometry(0.17, 0.03, 8, 20).rotateX(Math.PI / 2), X.porcelain, 0, 0.42, 0.12).translateY(0));
@@ -373,17 +380,42 @@ export function elevatorDoors(X, B, gap = 0.12) {
 }
 
 /** 散落一地的紙張（InstancedMesh，一次畫完） */
+// 散落的紙：每張有捲角、起伏，印著褪色的表格與字跡（三種紙，各一個 InstancedMesh）
+let PAPER = null;
+function paperKit() {
+  if (PAPER) return PAPER;
+  const mats = [0, 1, 2].map((k) => {
+    let sd = 11 + k * 37; const r = () => ((sd = (sd * 16807) % 2147483647) / 2147483647);
+    const map = canvasTex(256, 352, (c, w, h) => {
+      c.fillStyle = ['#cfc6ae', '#c4b79a', '#d3cdbd'][k]; c.fillRect(0, 0, w, h);
+      for (let i = 0; i < 9; i++) { const x = r() * w, y = r() * h, R = 20 + r() * 90, g = c.createRadialGradient(x, y, R * 0.2, x, y, R); g.addColorStop(0, `rgba(110,80,40,${0.05 + r() * 0.16})`); g.addColorStop(0.9, `rgba(90,62,28,${r() * 0.22})`); g.addColorStop(1, 'rgba(90,60,30,0)'); c.fillStyle = g; c.fillRect(0, 0, w, h); }
+      c.fillStyle = 'rgba(40,34,30,0.62)'; c.fillRect(70, 26, 116, 9);
+      if (k !== 1) for (let y = 58; y < 320; y += 13) { let x = 26; while (x < 220) { const l = 5 + r() * 26; if (r() < 0.8) c.fillRect(x, y + r(), l, 3.2); x += l + 5; } }
+      else { c.strokeStyle = 'rgba(50,40,34,0.55)'; for (let y = 60; y < 320; y += 24) { c.beginPath(); c.moveTo(22, y); c.lineTo(234, y); c.stroke(); if (r() < 0.7) c.fillRect(30, y + 9, 20 + r() * 40, 3); if (r() < 0.6) c.fillRect(130, y + 9, 20 + r() * 70, 3); } for (const x of [22, 118, 234]) { c.beginPath(); c.moveTo(x, 60); c.lineTo(x, 316); c.stroke(); } }
+      c.strokeStyle = 'rgba(255,250,235,0.25)'; c.beginPath(); c.moveTo(0, h / 2); c.lineTo(w, h / 2 + 3); c.stroke();
+    });
+    return new THREE.MeshStandardMaterial({ map, roughness: 0.95, side: THREE.DoubleSide });
+  });
+  const geos = [0, 1, 2].map((k) => {
+    const g = new THREE.PlaneGeometry(0.21, 0.297, 7, 9).rotateX(-Math.PI / 2), p = g.attributes.position;
+    for (let i = 0; i < p.count; i++) {
+      const u = p.getX(i) / 0.105, v = p.getZ(i) / 0.1485; // -1～1
+      const corner = Math.max(0, (k === 1 ? -u : u) + v - 0.7), edge = Math.max(0, Math.abs(k === 2 ? u : v) - 0.55);
+      p.setY(i, 0.002 + corner * corner * 0.032 + edge * edge * 0.05 + (Math.sin(u * 2.3 + k) * Math.cos(v * 1.9 + k * 2) + 1) * 0.0022);
+    }
+    g.computeVertexNormals(); return g;
+  });
+  return (PAPER = { mats, geos });
+}
 export function papers(B, n, w, d, seed = 1) {
-  const r = rng(seed), geo = new THREE.PlaneGeometry(0.21, 0.29).rotateX(-Math.PI / 2);
-  const inst = new THREE.InstancedMesh(geo, B.paper, n);
-  const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler();
+  const r = rng(seed), K = paperKit(), g = new THREE.Group(), list = [[], [], []];
+  const q = new THREE.Quaternion(), e = new THREE.Euler();
   for (let i = 0; i < n; i++) {
-    e.set((r() - 0.5) * 0.15, r() * 6.28, (r() - 0.5) * 0.15);
-    m4.compose(new THREE.Vector3((r() - 0.5) * w, 0.004 + r() * 0.006, (r() - 0.5) * d), q.setFromEuler(e), new THREE.Vector3(1, 1, 1));
-    inst.setMatrixAt(i, m4);
+    const tiltX = (r() - 0.5) * 0.05, ry = r() * 6.28; e.set(tiltX, ry, 0);
+    list[i % 3].push(new THREE.Matrix4().compose(new THREE.Vector3((r() - 0.5) * w, 0.004 + r() * 0.004, (r() - 0.5) * d), q.setFromEuler(e), new THREE.Vector3(1, 1, 1)));
   }
-  inst.receiveShadow = true;
-  return inst;
+  list.forEach((L, k) => { if (!L.length) return; const m = new THREE.InstancedMesh(K.geos[k], K.mats[k], L.length); L.forEach((M4, i) => m.setMatrixAt(i, M4)); m.castShadow = m.receiveShadow = true; g.add(m); });
+  return g;
 }
 
 /** 焚化爐（1.8×1.6，高 2.2）＋煙囪管 */
@@ -427,6 +459,7 @@ export function pipeRun(M, B, len, r = 0.08, n = 3) {
 
 /** 床墊（放在 old_bed_frame 上；污漬、皺褶白布） */
 export function mattress(X, seed = 1) {
+  if (MODELS) { const m = own('hotel_mattress'); m.userData.mattress = true; return m; }
   const g = new THREE.Group(), r = rng(seed);
   // 床墊：圓邊、中間被睡出凹陷、表面有車縫格紋
   { const geo = new RoundedBoxGeometry(0.86, 0.14, 1.9, 3, 0.05), p = geo.attributes.position;

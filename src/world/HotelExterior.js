@@ -93,10 +93,20 @@ export class HotelExterior extends Exterior {
       const m = new THREE.Mesh(new THREE.CircleGeometry(0.8 + r() * 1.6, 18), pm); m.scale.set(1, 0.5 + r() * 0.6, 1);
       m.rotation.set(-Math.PI / 2, 0, r() * 3); m.position.set(x, G + 0.006, z); this.grp.add(m);
     }
+    this.aircons();
     this.fountain(24, -18);
     this.pool();
     this.fireEscape();
     this.neon();
+  }
+
+  /** 外掛冷氣機（一組兩台，一新一鏽）：掛在兩間房中間的牆面；底下有一條鏽水痕 */
+  aircons() {
+    const { W, D } = this, out = 0.54, y = (f) => f * FH + 0.75;
+    for (const [x, f] of [[12, 3], [36, 4], [24, 5], [18, 6]]) this.model('exterior_aircon_unit', x, D + out, 0, { y: y(f), shadow: false });
+    for (const [x, f] of [[12, 4], [36, 3], [30, 5]]) this.model('exterior_aircon_unit', x, -out, Math.PI, { y: y(f), shadow: false });
+    for (const [z, f] of [[12, 3], [22, 4]]) this.model('exterior_aircon_unit', -out, z, -Math.PI / 2, { y: y(f), shadow: false });
+    for (const [z, f] of [[18, 3], [12, 5]]) this.model('exterior_aircon_unit', W + out, z, Math.PI / 2, { y: y(f), shadow: false });
   }
 
   /** 圓形地面（世界座標 UV） */
@@ -160,7 +170,7 @@ export class HotelExterior extends Exterior {
     this.model('street_lamp_01', 11.2, 17, Math.PI / 2, { scale: 1.1, solid: [0.3, 0.3, 4] });
     this.model('street_lamp_01', 36.8, 17, -Math.PI / 2, { scale: 1.1, tilt: [0.12, 0], solid: [0.3, 0.3, 4] });
     this.model('vintage_suitcase', 34, 23.6, 0.6, { scale: 0.7 });
-    this.model('sofa_02', 21.6, 23.8, Math.PI + 0.2, { solid: [1.8, 0.9, 0.8] });
+    this.model('chinese_sofa', 21.6, 23.8, Math.PI + 0.2, { solid: [1.8, 0.9, 0.8] });
     for (let i = 0; i < 10; i++) this.model(['shrub_03', 'weed_plant_02', 'nettle_plant', 'dry_branches_medium_01'][i % 4], CY.x0 + 0.6 + this.r() * 29, i % 2 ? CY.z1 - 0.6 - this.r() * 1.0 : CY.z0 + 1.4 + this.r() * 0.8, this.r() * 6, { scale: 1 + this.r() * 1.2, shadow: false });
   }
 
@@ -290,10 +300,10 @@ export class HotelExterior extends Exterior {
     // 車寄下：行李箱、行李推車掉的東西、門口的盆栽
     this.model('vintage_suitcase', 20.6, -3.0, 0.4, { solid: [1.0, 0.4, 0.6] });
     this.model('vintage_suitcase', 27.2, -1.6, 2.4, { tilt: [0, 1.5], y: G + 0.07 });
-    this.model('sofa_02', 32.8, -3.6, 2.7, { tilt: [0, 0.12], solid: [1.8, 0.9, 0.8] });
+    this.model('chinese_sofa', 32.8, -3.6, 2.7, { tilt: [0, 0.12], solid: [1.8, 0.9, 0.8] });
     this.model('CoffeeCart_01', 14.6, -3.4, 1.1, { solid: [2.1, 1.0, 1.7] });
-    this.model('GreenChair_01', 30.2, -6.4, 2.0, { tilt: [1.45, 0] });
-    for (const x of [16.3, 31.7]) this.model('ceramic_vase_02', x, -0.9, 0.3, { scale: 1.8, solid: [0.6, 0.6, 1] });
+    this.model('chinese_armchair', 30.2, -6.4, 2.0, { tilt: [1.45, 0] });
+    for (const x of [16.3, 31.7]) this.model('antique_ceramic_vase_01', x, -0.9, 0.3, { scale: 2.2, solid: [0.6, 0.6, 1] });
     // 旗桿三支（旗子破了）
     for (const [i, x] of [16, 24, 32].entries()) {
       const g = new THREE.CylinderGeometry(0.05, 0.07, 9, 10); g.translate(x, G + 4.5, -12.5); this.push(this.mat.steel, g); this.solid(x - 0.1, x + 0.1, -12.6, -12.4, 9);

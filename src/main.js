@@ -21,7 +21,7 @@ import { makeBasicMats } from './world/ProcProps.js';
 import { AmbientOmens } from './horror/AmbientOmens.js';
 import { ParanormalDirector, EVENT_NAMES } from './horror/ParanormalDirector.js';
 import { RandomHaunts } from './horror/RandomHaunts.js';
-import { setHauntSite } from './horror/HauntArt.js';
+import { setHauntSite, releaseHauntArt } from './horror/HauntArt.js';
 import { HOTEL_EVENT_NAMES } from './horror/HotelHaunts.js';
 import { MinimalHUD } from './ui/MinimalHUD.js';
 const { NOTES, FINAL_NOTE, OBJECTIVES } = SITE.story;
@@ -44,6 +44,9 @@ const MODELS = [
   // 外場
   'dead_tree_trunk_02', 'dead_tree_trunk', 'shrub_03', 'shrub_04', 'weed_plant_02', 'nettle_plant', 'dry_branches_medium_01', 'large_iron_gate', 'street_lamp_01', 'water_manhole_cover', 'concrete_road_barrier_02', 'tree_stump_01'];
 
+// 開始鍵可以按之前就要有的模型（其餘邊玩邊下載）
+const BEFORE_START = new Set(['street_lamp_01', 'hotel_door', 'hotel_grille']);
+
 class Game {
   constructor() {
     this.quality = getQuality();
@@ -64,6 +67,7 @@ class Game {
   }
 
   async load() {
+    performance.setResourceTimingBufferSize?.(1500); // 離線快取要用完整的下載清單（預設只記 250 筆）
     const T0 = performance.now(), lap = (n) => (this.loadT = this.loadT || []).push([n, Math.round(performance.now() - T0)]);
     const A = (this.assets = new Assets(this.R.renderer, this.quality, (v) => !this.loaded && this.hud.progress(v * 0.92, `載入素材 ${Math.round(v * 100)}%`)));
     // 烘焙光照資料一開始就全部並行下載（原本是一層等一層，手機上最慢的一段）
@@ -111,7 +115,7 @@ class Game {
     this.M.paintTex = A.pbr('metal_white_rust', { key: 'propPaint', normal: 0.9 });
     this.M.fabric = A.pbr('fabric_stained', { key: 'propFabric' });
     this.B = makeBasicMats({ rusty: this.M.rusty, carpet: this.M.carpet, paintTex: this.M.paintTex, fabric: this.M.fabric });
-    const hdrP = Promise.all([A.hdri('debris_basement_corridor'), A.hdri('rogland_moonlit_night')]);
+    const hdrP = Promise.all([A.hdri('debris_basement_corridor' + (this.quality.tex === '1k' ? '_s' : '')), A.hdri('rogland_moonlit_night')]);
     // 邊玩邊下載（預設）：這裡只先載手電筒與外場樹皮材質，其餘模型建好場景後依樓層下載；?nostream 改回全部先下載
     this.stream = !new URLSearchParams(location.search).has('nostream');
     this.wearLQ = this.quality.key === 'mobile' || this.quality.key === 'low';
@@ -282,8 +286,8 @@ class Game {
     this.anchors = anchors; this.doors = doors;
     // 邊玩邊下載
     if (this.stream) {
-      // 開場站在停車場：只先下載室外模型與 1F 不剔除的（例如壁燈）；1F 室內道具在標題畫面與走向大門時於背景下載
-      const first = [...this.assets.pendingIn(this.outside), ...this.assets.pendingIn(this.groups[1]).filter((p) => !p.userData.cull)];
+      // 開場站在停車場：開始前只等眼前的路燈與建築上的門窗；其餘由 streamRest 在標題畫面與走向大門時於背景補上
+      const first = [this.outside, this.groups[1]].flatMap((g) => this.assets.pendingIn(g)).filter((p) => BEFORE_START.has(p.userData.stream));
       await Promise.all([...new Set(first.map((ph) => ph.userData.stream))].map((n) => this.assets.model(n)));
       for (const ph of first) this.assets.fill(ph);
       this.hud.progress(0.94, '建構' + SITE.name);
@@ -294,7 +298,7 @@ class Game {
       await Promise.all([...new Set(all.map((ph) => ph.userData.stream))].map((n) => this.assets.model(n)));
       for (const ph of all) this.assets.fill(ph);
     }
-    this.builtKids = new WeakSet(this.groups.flatMap((g) => g.children)); // 建築本身的物件（之後靈異事件加進來的不能合併）
+    this.builtKids = new WeakSet([...this.groups, this.outside].flatMap((g) => g.children)); // 建築本身的物件（之後靈異事件加進來的不能合併）
     // 靜態合併小道具（不改畫面，只減少 draw call）；?nobatch 可關閉比較
     if (!new URLSearchParams(location.search).has('nobatch') && !new URLSearchParams(location.search).has('nobake')) {
       const prot = (this.batchProt = [anchors, doors, this.interact.items, bakeLights]);
@@ -331,34 +335,58 @@ class Game {
     });
   }
 
-  /** 邊玩邊下載：其餘樓層依「離玩家目前樓層最近」的順序下載模型，一層下載完就放進場景 */
+  /**
+   * 邊玩邊下載：開始鍵可以按之後才跑。先讓東西都就位，再補畫質：
+   * 1. 模型：出生點附近的室外 → 目前樓層（在室外時是 1F）→ 遠處的室外 → 靈異圖 → 其餘樓層（離玩家近的先）
+   * 2. 建築貼圖換成原本畫質：室外 → 各樓層（離玩家近的先）
+   * 3. 手機：模型貼圖換成原本畫質，順序同上
+   */
   async streamRest() {
-    const left = new Set(this.groups.map((_, f) => f).filter((f) => this.assets.pendingIn(this.groups[f]).length));
+    const A = this.assets, t0 = performance.now(), used = new Map();
     this.streamLog = [];
-    while (left.size) {
-      const f = [...left].sort((a, b) => Math.abs(a - this.floor) - Math.abs(b - this.floor) || b - a)[0];
-      left.delete(f);
-      const t0 = performance.now();
-      const phs = this.assets.pendingIn(this.groups[f]);
-      await Promise.all([...new Set(phs.map((ph) => ph.userData.stream))].map((n) => this.assets.model(n)));
-      const t1 = performance.now();
-      const ms = await this.fillFloor(f, phs);
-      this.streamLog.push({ f, dl: Math.round(t1 - t0), sync: ms, at: Math.round(performance.now()) });
-    }
+    const log = (f, s, sync = 0) => this.streamLog.push({ f, dl: Math.round(performance.now() - s) - sync, sync, at: Math.round(performance.now() - t0) });
+    const models = async (name, group, phs) => {
+      const s = performance.now(), names = [...new Set(phs.map((ph) => ph.userData.stream))];
+      used.set(group, [...(used.get(group) || []), ...names]);
+      await Promise.all(names.map((n) => A.model(n)));
+      log(name, s, phs.length ? await this.fillFloor(group, phs) : 0);
+    };
+    // 每次都挑離玩家目前樓層最近的
+    const eachFloor = async (skip, fn) => {
+      const left = new Set(this.groups.map((_, f) => f).filter((f) => f !== skip));
+      while (left.size) { const f = [...left].sort((a, b) => Math.abs(a - this.floor) - Math.abs(b - this.floor) || b - a)[0]; left.delete(f); await fn(f); }
+    };
+
+    const v = new THREE.Vector3(), sp = this.anchors.spawn || [17.5, 0, -27];
+    await models('near', this.outside, A.pendingIn(this.outside).filter((ph) => { ph.getWorldPosition(v); return Math.hypot(v.x - sp[0], v.z - sp[2]) < 26; }));
+    const here = this.floor;
+    await models(here, this.groups[here], A.pendingIn(this.groups[here]));
+    await models('far', this.outside, A.pendingIn(this.outside));
+    releaseHauntArt();
+    await eachFloor(here, (f) => models(f, this.groups[f], A.pendingIn(this.groups[f])));
+    this.modelsDone = true;
+
+    let s = performance.now();
+    await A.upgrade(A.loTextures(this.outside)); log('tex out', s);
+    await eachFloor(-1, async (f) => { s = performance.now(); await A.upgrade(A.loTextures(this.groups[f])); log('tex ' + f, s); });
+    await A.upgrade(A.allLo()); // 沒掛在樓層上的（例如道具備用材質）
+    const hi = async (g) => { for (const n of [...BEFORE_START, ...(used.get(g) || [])]) await A.upgradeModel(n); };
+    s = performance.now(); await hi(this.outside); log('hi out', s);
+    await eachFloor(-1, async (f) => { s = performance.now(); await hi(this.groups[f]); log('hi ' + f, s); });
     this.streamDone = true;
     // 背景下載的模型也交給離線快取
     if (import.meta.env.PROD && 'serviceWorker' in navigator) navigator.serviceWorker.ready.then((r) => r.active?.postMessage({ cache: performance.getEntriesByType('resource').map((e) => e.name) })).catch(() => {});
   }
 
   /** 把一層下載好的模型放進場景：加磨損 shader、合併靜態網格，背景編譯 shader 後才顯示，避免換樓層時卡頓 */
-  async fillFloor(f, phs) {
+  async fillFloor(g, phs) {
     await new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
-    const t0 = performance.now(), g = this.groups[f], fresh = [];
+    const t0 = performance.now(), f = this.groups.indexOf(g), fresh = [];
     for (const ph of phs) { const c = this.assets.fill(ph); if (c) fresh.push(c); }
     wearScene(g, this.wearLQ);
     const before = new Set(g.children);
     // 只合併剛放進來的模型；開場後才加進樓層的物件（靈異事件、娃娃等會被程式移動）不能動
-    if (this.batchProt) batchStatic([g], this.batchProt, { tops: [...new Set(phs.map((ph) => { let o = ph; while (o.parent && o.parent !== g) o = o.parent; return o; }))].filter((o) => o.parent === g && this.builtKids.has(o)) });
+    if (this.batchProt) batchStatic([g], this.batchProt, { tops: [...new Set(phs.map((ph) => { let o = ph; while (o.parent && o.parent !== g) o = o.parent; return o; }))].filter((o) => o.parent === g && this.builtKids.has(o)), cells: g === this.outside });
     for (const o of g.children) if (!before.has(o)) fresh.push(o);
     for (const o of fresh) if (o.parent) o.visible = false;
     const ms = Math.round(performance.now() - t0);
@@ -366,7 +394,7 @@ class Game {
       await Promise.race([this.R.renderer.compileAsync(g, this.camera, this.scene), new Promise((r) => setTimeout(r, 8000))]);
     } catch (e) { console.warn('compile', e); }
     for (const o of fresh) o.visible = true;
-    this.cullList[f] = this.cullEntries(g, f);
+    if (f >= 0) this.cullList[f] = this.cullEntries(g, f);
     return ms;
   }
 

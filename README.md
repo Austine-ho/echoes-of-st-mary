@@ -39,3 +39,19 @@ npm run dev
 2. 烘焙：`Blender -b --factory-startup --python scripts/bake_floor.py -- assets_src/bake/f2_in.glb assets_src/bake/f2_mats.json public assets_src/bake/full 2048 256`（燈位寫在腳本內，需與 `HospitalBuilder.floor2` 的燈具一致）。
 3. 安裝：`./scripts/bake_install.sh assets_src/bake/full f2` → `public/baked/f2.*`。
 4. 程序貼圖：`python3 scripts/gen_textures.py`（棋盤格地磚、天花板、墨綠牆裙、黴斑灰泥）；手持手電筒：`scripts/build_hand.py`。
+
+## 載入順序
+
+開始鍵可以按之前只載必要的檔案：貼圖的小尺寸版（`textures/*/lo_*`）、路燈和門窗、天空與環境光、醫院的烘焙光照。按開始之後依序補上：附近的模型 → 目前樓層 → 遠處與靈異圖 → 其他樓層 → 原本畫質的貼圖（`src/main.js` 的 `streamRest`）。手機的模型先用小貼圖版（`props_lo/`），最後才換成 `props_m/` 的畫質。
+
+新增或更換貼圖、模型後要重跑：
+
+```bash
+node scripts/make_lo_textures.mjs
+```
+
+```bash
+node scripts/make_lo_models.mjs
+```
+
+`?nostream` 可以改回全部先下載（比對畫質用）。

@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { FH, CEIL } from './BuildKit.js';
 import * as P from './ProcProps.js';
 import * as Q from './ProcProps2.js';
-import { hauntTex } from '../horror/HauntArt.js';
+import { hauntTex, whenReleased } from '../horror/HauntArt.js';
 import HOSPITAL_SPOTS from './taskSpots.json'; // 任務道具的候選點（qa/spots.js 依可達性篩過）
 
 const W = 48;
@@ -261,12 +261,12 @@ function hospitalFloors(K) {
 
   // ---- 6F：小雨的兩張畫＋院長室鑰匙（三件都拿到，頂樓的門才打開） ----
   {
-    const f = 6, loader = new THREE.TextureLoader(), base = import.meta.env.BASE_URL + 'story/';
+    const f = 6, loader = new THREE.ImageLoader(), base = import.meta.env.BASE_URL + 'story/';
     const pics = [
       { id: 1, x: 14.105, y: 1.5, z: 15.2, rot: Math.PI / 2 }, // ECT 治療室西牆
       { id: 2, x: 21.0, y: 1.5, z: 0.385, rot: 0 }, // 隔離病房（18～24）南牆軟墊
     ].map((p) => {
-      const tex = loader.load(base + `xiaoyu_draw_${p.id}.jpg`); tex.colorSpace = THREE.SRGBColorSpace;
+      const tex = new THREE.Texture(); whenReleased(() => loader.load(base + `xiaoyu_draw_${p.id}.jpg`, (img) => { tex.image = img; tex.needsUpdate = true; })); tex.colorSpace = THREE.SRGBColorSpace;
       const g = new THREE.Group();
       const paper = new THREE.Mesh(new THREE.PlaneGeometry(0.6, 0.45), new THREE.MeshStandardMaterial({ map: tex, color: 0xc8c2b4, roughness: 0.95, emissive: 0x0c0a07, polygonOffset: true, polygonOffsetFactor: -2 }));
       paper.rotation.z = (p.id === 1 ? -0.04 : 0.05); g.add(paper);

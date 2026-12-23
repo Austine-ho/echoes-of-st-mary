@@ -5,7 +5,10 @@ import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js';
 
+import LO_MODELS from './loModels.json';
+
 const BASE = import.meta.env.BASE_URL;
+const LO = new Set(LO_MODELS);
 
 // 飯店新加的材質還沒有 KTX2 版本：手機改讀 1k jpg
 const NO_KTX = /textures\/(herringbone_parquet|marble_01|wood_floor_worn|floral_jacquard|marble_mosaic_tiles|velour_velvet|worn_tile_floor|oak_veneer_01|long_white_tiles)\//;
@@ -18,6 +21,8 @@ export class Assets {
     this.texLoader = new THREE.TextureLoader(this.manager);
     this.gltf = new GLTFLoader(this.manager).setMeshoptDecoder(MeshoptDecoder);
     this.hdr = new HDRLoader(this.manager);
+    this.imgLoader = new THREE.ImageLoader();
+    this.lazy = !new URLSearchParams(location.search).has('nostream');
     this.materials = {};
     this.models = {};
     this.maxAniso = renderer.capabilities.getMaxAnisotropy();
@@ -34,19 +39,100 @@ export class Assets {
   ktx(path) {
     const t = new THREE.CompressedTexture([], 0, 0);
     this.ktx2.load(BASE + path, (k) => {
+      if (t.userData.full) return; // 已經換成原本畫質
       t.mipmaps = k.mipmaps; t.image = k.image; t.format = k.format; t.type = k.type;
       t.minFilter = k.minFilter; t.magFilter = k.magFilter; t.generateMipmaps = false;
       t.colorSpace = k.colorSpace; t.flipY = false; t.needsUpdate = true;
-    }, undefined, (e) => console.warn('ktx2 failed', path, e));
+    }, undefined, (e) => { console.warn('ktx2 failed', path, e); if (t.userData.hi) this.upgrade([t]); }); // 小尺寸版載不到就直接載原圖
     return t;
   }
 
+  /**
+   * 貼圖分兩段：開始前只載小尺寸版（lo_*，一張約 5～80 KB），進遊戲後由 upgrade() 換成原本畫質。
+   * 換的是同一個 Texture 物件的內容，所以共用它的材質、shader 都不用動。
+   */
   tex(path, srgb) {
-    const t = this.useKtx2 && path.startsWith('textures/') && !NO_KTX.test(path) ? this.ktx(path.replace(/\.jpg$/, '.ktx2')) : this.texLoader.load(BASE + path);
+    const ktx = this.useKtx2 && !NO_KTX.test(path), lo = this.lazy ? path.replace(/\/[12]k_/, '/lo_') : path;
+    let t;
+    if (ktx) t = this.ktx(lo.replace(/\.jpg$/, '.ktx2'));
+    else if (this.lazy) {
+      t = new THREE.Texture();
+      this.texLoader.load(BASE + lo, (k) => { if (!t.userData.full) { t.image = k.image; t.needsUpdate = true; } }, undefined, () => this.upgrade([t]));
+    } else t = this.texLoader.load(BASE + path);
+    if (this.lazy) t.userData.hi = ktx ? path.replace(/\.jpg$/, '.ktx2') : path;
     t.wrapS = t.wrapT = THREE.RepeatWrapping;
     t.anisotropy = Math.min(8, this.maxAniso);
     if (srgb) t.colorSpace = THREE.SRGBColorSpace;
     return t;
+  }
+
+  /** root 底下的材質裡，還在用小尺寸版的貼圖 */
+  loTextures(root) {
+    const set = new Set();
+    root.traverse((o) => {
+      for (const m of Array.isArray(o.material) ? o.material : [o.material]) {
+        if (m) for (const k of ['map', 'normalMap', 'aoMap', 'roughnessMap', 'metalnessMap']) if (m[k]?.userData.hi) set.add(m[k]);
+      }
+    });
+    return [...set];
+  }
+  allLo() { return Object.values(this.materials).flatMap((m) => [m.map, m.normalMap, m.aoMap]).filter((t) => t?.userData.hi); }
+  /** 把貼圖換成原本畫質：同時下載 6 張，每一格畫面最多換一張，避免卡頓 */
+  async upgrade(list) {
+    const q = list.filter((t) => t.userData.hi);
+    const one = async (t) => {
+      const path = t.userData.hi; delete t.userData.hi;
+      try {
+        if (path.endsWith('.ktx2')) {
+          const k = await this.ktx2.loadAsync(BASE + path);
+          await this.swapSlot();
+          t.dispose(); // GPU 上的舊貼圖尺寸不同，要先釋放
+          t.userData.full = true;
+          t.mipmaps = k.mipmaps; t.image = k.image; t.format = k.format; t.type = k.type; t.minFilter = k.minFilter; t.magFilter = k.magFilter;
+        } else {
+          // 畫面上正在用的：在背景執行緒解碼成 ImageBitmap 再上傳，避免 2K 圖解碼卡住畫面；上傳後就釋放。
+          // 還沒用到的：維持一般圖片，等第一次畫到才上傳，不先佔記憶體。
+          const live = !!this.renderer.properties.get(t).__webglTexture && 'createImageBitmap' in window;
+          if (live) {
+            const r = await fetch(BASE + path); if (!r.ok) throw new Error(r.status);
+            const bmp = await createImageBitmap(await r.blob(), { imageOrientation: 'flipY', premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
+            await this.swapSlot();
+            t.dispose(); t.userData.full = true; t.image = bmp; t.flipY = false;
+            t.onUpdate = () => { t.onUpdate = null; bmp.close(); };
+            t.needsUpdate = true; this.renderer.initTexture(t);
+            return;
+          }
+          const img = await this.imgLoader.loadAsync(BASE + path);
+          await this.swapSlot();
+          t.dispose(); t.userData.full = true; t.image = img;
+        }
+        t.needsUpdate = true;
+      } catch (e) { console.warn('texture upgrade failed', path); } // 載不到就繼續用小尺寸版
+    };
+    await Promise.all(Array.from({ length: 6 }, async () => { while (q.length) await one(q.shift()); }));
+  }
+  /** 手機：把先放進場景的小貼圖模型換成原本畫質（幾何相同，只換貼圖內容） */
+  async upgradeModel(name) {
+    const lo = this.models[name];
+    if (!lo?.userData.lo) return;
+    delete lo.userData.lo;
+    try {
+      const { scene } = await this.gltf.loadAsync(BASE + `props_m/${name}.glb`);
+      const mats = (r) => { const a = []; r.traverse((o) => { if (o.isMesh) a.push(o.material); }); return a; };
+      const A = mats(lo), B = mats(scene), done = new Set();
+      for (let i = 0; i < A.length; i++) for (const k of ['map', 'normalMap', 'aoMap', 'roughnessMap', 'metalnessMap', 'emissiveMap', 'alphaMap']) {
+        const t = A[i]?.[k], h = B[i]?.[k];
+        if (!t?.isCompressedTexture || !h?.isCompressedTexture || done.has(t)) continue;
+        done.add(t);
+        await this.swapSlot();
+        t.dispose();
+        t.mipmaps = h.mipmaps; t.image = h.image; t.format = h.format; t.type = h.type; t.needsUpdate = true;
+      }
+    } catch (e) { console.warn('model upgrade failed', name); }
+  }
+  /** 排隊：一格畫面給一個換貼圖的名額（分頁在背景時 rAF 會停，用計時器保底） */
+  swapSlot() {
+    return (this.slot = (this.slot || Promise.resolve()).then(() => new Promise((r) => { const id = setTimeout(r, 100); requestAnimationFrame(() => { clearTimeout(id); r(); }); })));
   }
 
   /** 建立一個 PBR 材質；Poly Haven 的 arm 貼圖 R=AO G=Roughness B=Metal */
@@ -81,7 +167,7 @@ export class Assets {
     if (!this.loading.has(name)) this.loading.set(name, this._model(name));
     return this.loading.get(name);
   }
-  _model(name, dir = this.useKtx2 ? 'props_m' : 'props') {
+  _model(name, dir = this.useKtx2 ? (this.lazy && LO.has(name) ? 'props_lo' : 'props_m') : 'props') {
     return new Promise((res) => {
       this.gltf.load(BASE + `${dir}/${name}.glb`, (g) => {
         g.scene.traverse((o) => {
@@ -91,11 +177,12 @@ export class Assets {
             else if (o.material) o.material.envMapIntensity = 1;
           }
         });
+        if (dir === 'props_lo') g.scene.userData.lo = true;
         this.models[name] = g.scene;
         res(g.scene);
       }, undefined, () => {
         // 手機版模型讀不到就退回原版
-        if (dir !== 'props') return this._model(name, 'props').then(res);
+        if (dir !== 'props') return this._model(name, dir === 'props_lo' ? 'props_m' : 'props').then(res);
         console.warn('model failed', name); res(null);
       });
     });

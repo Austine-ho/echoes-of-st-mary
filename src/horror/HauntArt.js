@@ -11,6 +11,11 @@ const loader = new THREE.ImageLoader();
  * fallback：() => THREE.Texture（程式畫的版本）
  * opt.repeat：布料要重複貼
  */
+// 開始鍵可以按之前先不下載（把頻寬留給必要的檔案）；main 載好後呼叫 releaseHauntArt()
+let held = [];
+export function whenReleased(fn) { if (held) held.push(fn); else fn(); }
+export function releaseHauntArt() { const q = held || []; held = null; q.forEach((fn) => fn()); }
+
 /** 景點換圖：例如飯店把白衣病人換成紅衣新娘（main 開場時設定） */
 let ALIAS = {};
 export const HAUNT_STYLE = { cloth: 'fabric_sheet.jpg', clothColor: 0xf4f3ee, rim: [0.62, 0.72, 0.85], figTint: 0xffffff };
@@ -24,12 +29,12 @@ export function hauntTex(name, fallback, opt = {}) {
   tex.colorSpace = THREE.SRGBColorSpace;
   if (opt.repeat) tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
   if (typeof location === 'undefined' || /[?&]procart\b/.test(location.search)) { cache.set(key, tex); return tex; }
-  loader.load(BASE + name, (img) => {
+  whenReleased(() => loader.load(BASE + name, (img) => {
     tex.dispose(); // 備用圖若已經上傳過，GPU 上的貼圖尺寸是舊的：先釋放，下一次會用新尺寸重建
     tex.image = img; tex.userData.real = true;
     tex.generateMipmaps = true; tex.minFilter = THREE.LinearMipmapLinearFilter;
     tex.needsUpdate = true;
-  }, undefined, () => {});
+  }, undefined, () => {}));
   cache.set(key, tex);
   return tex;
 }

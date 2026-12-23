@@ -1,4 +1,5 @@
 // Poly Haven 沒有的醫院道具：以 PBR 材質＋車削/管狀/倒角幾何做出細節（點滴架、轉盤電話、手術台、無影燈、標本瓶、簾幕、梯子…）
+import { own, hasModels } from './ownModels.js';
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -34,7 +35,9 @@ const cyl = (r1, r2, h, seg = 16) => new THREE.CylinderGeometry(r1, r2, h, seg);
 const bev = (sx, sy, sz) => { const r = Math.min(0.012, Math.min(sx, sy, sz) * 0.3); return r < 0.0015 ? new THREE.BoxGeometry(sx, sy, sz) : new RoundedBoxGeometry(sx, sy, sz, 1, r); };
 function mesh(g, m, x = 0, y = 0, z = 0) { const o = new THREE.Mesh(g, m); o.position.set(x, y, z); o.castShadow = o.receiveShadow = true; return o; }
 
+let ivN = 0;
 export function ivStand(B) {
+  if (hasModels()) { const g = own('hosp_iv'); g.children[0].rotation.y = (++ivN * 2.4) % 6.28; return g; }
   const g = new THREE.Group();
   // 五爪輪座
   for (let i = 0; i < 5; i++) {
@@ -85,6 +88,7 @@ export function rotaryPhone(B, cut = true) {
 }
 
 export function operatingTable(B, M) {
+  if (hasModels()) return own('hosp_ortable');
   const g = new THREE.Group();
   g.add(mesh(new RoundedBoxGeometry(0.62, 0.1, 2.0, 3, 0.03), B.vinyl, 0, 0.92, 0));
   g.add(mesh(bev(0.66, 0.05, 2.04), B.steel, 0, 0.85, 0));
@@ -96,6 +100,11 @@ export function operatingTable(B, M) {
 }
 
 export function surgicalLamp(B) {
+  if (hasModels()) { // 燈罩是模型，燈片留在程式裡（要能亮）
+    const g = own('hosp_orlamp'), lensMat = new THREE.MeshStandardMaterial({ color: 0x9aa3a6, metalness: 0.6, roughness: 0.1, emissive: 0xfff4e0, emissiveIntensity: 0 });
+    for (let i = 0; i < 7; i++) { const a = (i / 6) * Math.PI * 2, r = i === 6 ? 0.13 : 0.27; g.add(mesh(cyl(0.075, 0.08, 0.02, 24), lensMat, 0.62 + Math.cos(a) * r, -0.842, Math.sin(a) * r)); }
+    g.userData.lensMat = lensMat; return g;
+  }
   const g = new THREE.Group();
   g.add(mesh(cyl(0.12, 0.12, 0.05, 20), B.steel, 0, 0, 0));
   g.add(mesh(cyl(0.025, 0.025, 0.7, 10), B.chrome, 0, -0.35, 0));
@@ -135,19 +144,22 @@ export function specimenJar(B, seed = 0) {
 
 /** 垂掛的破舊塑膠簾（頂點擾動製造皺褶） */
 export function curtain(B, w, h) {
-  const geo = new THREE.PlaneGeometry(w, h, Math.ceil(w * 14), 10);
+  const geo = new THREE.PlaneGeometry(w, h, Math.ceil(w * 44), 10);
   const p = geo.attributes.position;
   for (let i = 0; i < p.count; i++) {
     const x = p.getX(i), y = p.getY(i);
     const t = (h / 2 - y) / h;
-    p.setZ(i, Math.sin(x * 11) * 0.05 + Math.sin(x * 23 + 1) * 0.02 * (0.3 + t) + Math.sin(x * 4) * 0.04 * t);
+    p.setZ(i, Math.sin(x * 27 + Math.sin(x * 3.7) * 3.2 + Math.sin(x * 8.3 + 2) * 1.1) * (0.012 + 0.03 * t) * (0.7 + 0.3 * Math.sin(x * 6.1 + t * 2)) + Math.sin(x * 11 + 1 + t * 0.8) * 0.02 * (0.3 + t) + Math.sin(x * 4) * 0.045 * t); // 打褶的布簾
     // 下襬破損參差
     if (y < -h / 2 + 0.01) p.setY(i, y + Math.abs(Math.sin(x * 17)) * 0.25);
   }
+  { const uv = geo.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * w / 1.6, uv.getY(i) * h / 1.6); }
   geo.computeVertexNormals();
   const m = mesh(geo, B.curtain); m.position.y = h / 2;
   const g = new THREE.Group(); g.add(m);
-  g.add(mesh(cyl(0.012, 0.012, w, 6).rotateZ(Math.PI / 2), B.chrome, 0, h + 0.03, 0));
+  g.add(mesh(cyl(0.014, 0.014, w + 0.1, 10).rotateZ(Math.PI / 2), B.chrome, 0, h + 0.03, 0));
+  for (const s of [-1, 1]) g.add(mesh(cyl(0.008, 0.008, 0.8, 8), B.chrome, s * w * 0.46, h + 0.43, 0)); // 吊在天花板的吊桿
+  for (let i = 0; i <= Math.floor(w / 0.18); i++) g.add(mesh(new THREE.TorusGeometry(0.018, 0.003, 5, 10).rotateY(Math.PI / 2), B.chrome, -w / 2 + 0.04 + i * 0.18, h + 0.018, 0));
   g.userData.curtain = true; m.userData.h = h;
   return g;
 }

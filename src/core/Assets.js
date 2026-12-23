@@ -8,7 +8,7 @@ import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js';
 const BASE = import.meta.env.BASE_URL;
 
 // 飯店新加的材質還沒有 KTX2 版本：手機改讀 1k jpg
-const NO_KTX = /textures\/(herringbone_parquet|marble_01|wood_floor_worn|floral_jacquard|marble_mosaic_tiles|velour_velvet|worn_tile_floor)\//;
+const NO_KTX = /textures\/(herringbone_parquet|marble_01|wood_floor_worn|floral_jacquard|marble_mosaic_tiles|velour_velvet|worn_tile_floor|oak_veneer_01|long_white_tiles)\//;
 export class Assets {
   constructor(renderer, quality, onProgress) {
     this.renderer = renderer;

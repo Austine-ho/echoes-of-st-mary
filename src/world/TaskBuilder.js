@@ -157,7 +157,7 @@ function hospitalFloors(K) {
     const f = 2;
     let bed = null;
     ctx.groups[f].traverse((o) => { if (!bed && o.userData.mattress && o.position.x > 12 && o.position.x < 18 && o.position.z > 11.5 && Math.abs(o.rotation.x) < 0.01) bed = o; });
-    if (!bed) { b.prop('old_bed_frame', f, 15, 18.6, Math.PI); bed = Q.mattress(b.X, 9); b.add(f, bed, 15, 0.44, 18.6, Math.PI); }
+    if (!bed) { b.prop('old_bed_frame', f, 15, 18.6, Math.PI); bed = Q.bedding(b.X, 9); b.add(f, bed, 15, 0.44, 18.6, Math.PI); }
     const bx = bed.position.x, bz = bed.position.z;
     // 床頭名牌被人刮掉（院長抹掉她的名字）；床頭貼著她畫的三顆星星（日記裡的線索）
     const plateMat = (t) => new THREE.MeshStandardMaterial({ map: t, roughness: 0.8, polygonOffset: true, polygonOffsetFactor: -2 });

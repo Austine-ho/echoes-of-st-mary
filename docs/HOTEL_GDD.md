@@ -78,3 +78,12 @@
 - 鬼：輪廓光收窄；頭紗綠幕殘色在 shader 換成暗紅；鏡中新娘貼齊鏡框；手印隔牆不觸發。
 - 家具位置變動後要重跑可達性檢查並更新 `src/world/grandTaskSpots.json`。
 - 前後對照：`docs/review/hotel_visual_v2.jpg`
+
+## 畫面改版第二階段（2026-12-23）
+- 飯店外牆：二丁掛磁磚（`ext.facadeTex`）、老式鐵窗花（`HotelExterior.grilles()`）。
+- 走廊：實木線板門（`ctx.doorModel`）、木門框、提亮的緹花壁紙、花紋地毯與金色鑲邊、踢腳／腰線／頂線（`mould()`）、窗邊絨布簾。5F 不再用醫院的藍綠磁磚。
+- 廚房（1F、5F）：快炒爐＋排煙罩、備料台；備餐間、洗衣房、鍋爐室、頂樓補道具。
+- 醫院：病床寢具、推床、點滴架、手術台、無影燈、床上桌換成 Blender 模型；隔簾與屏風改打褶布（仍由程式產生，因為要能飄動、拉開）。烘焙過光影的牆面地板沒有動。
+- 共用入口：`src/world/ownModels.js`；材質對照表在 `HospitalBuilder` 建構子的 `assets.shared`，飯店再覆寫自己的。
+- 新材質沒有 KTX2 版本，手機讀 1k jpg（`Assets.js` 的 `NO_KTX`）。
+- 前後對照：`docs/review/visual_v3.jpg`

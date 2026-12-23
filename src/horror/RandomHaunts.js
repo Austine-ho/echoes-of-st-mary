@@ -171,7 +171,8 @@ export class RandomHaunts {
   }
   makeLitWindow(w) {
     const m = new THREE.Mesh(new THREE.PlaneGeometry(w.w * 0.92, w.h * 0.9), new THREE.MeshBasicMaterial({ color: Math.random() < 0.5 ? 0xe4ecff : 0xffe6bd, transparent: true, opacity: 0.55, depthWrite: false, fog: true }));
-    m.position.copy(w.c).addScaledVector(w.out, 0.025); // 外牆窗玻璃（不透光的深色玻璃）的外側 m.lookAt(m.position.clone().add(w.out));
+    m.position.copy(w.c).addScaledVector(w.out, 0.025); // 外牆窗玻璃（不透光的深色玻璃）的外側
+    m.lookAt(m.position.clone().add(w.out));
     m.visible = false; this.g.outside.add(m);
     return { w, m, on: true, seenT: 0, fade: 1, flick: rnd(0, 10) };
   }

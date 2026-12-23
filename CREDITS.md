@@ -118,3 +118,6 @@
 - Cash Register 01 — Poly Haven, CC0, by Joe Seabuhr — https://polyhaven.com/a/CashRegister_01
 - Exterior Aircon Unit — Poly Haven, CC0, by Monsta3D — https://polyhaven.com/a/exterior_aircon_unit
 - 飯店浴缸、馬桶、洗手台、宴會椅、宴會圓桌（布料模擬桌巾）、行李推車、地上床墊 — 自製，scripts/build_hotel_props.py（Blender）
+- Oak Veneer 01 — Poly Haven, CC0, by Jenelle van Heerden — https://polyhaven.com/a/oak_veneer_01（飯店房門）
+- Long White Tiles — Poly Haven, CC0, by Jenelle van Heerden、Sergej Majboroda — https://polyhaven.com/a/long_white_tiles（飯店外牆磁磚）
+- 飯店房門、鐵窗花、快炒爐與排煙罩、備料台、摺好的床單；醫院病床寢具、推床、點滴架、手術台、無影燈、床上桌 — 自製，scripts/build_hotel_props.py（Blender）

@@ -294,6 +294,7 @@ class Game {
       await Promise.all([...new Set(all.map((ph) => ph.userData.stream))].map((n) => this.assets.model(n)));
       for (const ph of all) this.assets.fill(ph);
     }
+    this.builtKids = new WeakSet(this.groups.flatMap((g) => g.children)); // 建築本身的物件（之後靈異事件加進來的不能合併）
     // 靜態合併小道具（不改畫面，只減少 draw call）；?nobatch 可關閉比較
     if (!new URLSearchParams(location.search).has('nobatch') && !new URLSearchParams(location.search).has('nobake')) {
       const prot = (this.batchProt = [anchors, doors, this.interact.items, bakeLights]);
@@ -357,7 +358,7 @@ class Game {
     wearScene(g, this.wearLQ);
     const before = new Set(g.children);
     // 只合併剛放進來的模型；開場後才加進樓層的物件（靈異事件、娃娃等會被程式移動）不能動
-    if (this.batchProt) batchStatic([g], this.batchProt, { tops: phs.filter((ph) => ph.parent === g) });
+    if (this.batchProt) batchStatic([g], this.batchProt, { tops: [...new Set(phs.map((ph) => { let o = ph; while (o.parent && o.parent !== g) o = o.parent; return o; }))].filter((o) => o.parent === g && this.builtKids.has(o)) });
     for (const o of g.children) if (!before.has(o)) fresh.push(o);
     for (const o of fresh) if (o.parent) o.visible = false;
     const ms = Math.round(performance.now() - t0);

@@ -29,8 +29,8 @@ export class Exterior {
     this.A = b.ctx.assets;
     const pbr = (name, key, o = {}) => { const m = this.A.pbr(name, { key, ...o }); m.userData.wear = o.wear ?? 0; return m; };
     this.mat = {
-      facade: pbr(b.ext?.facadeTex || 'wall_paint_cream', 'xFacade', { color: b.ext?.facade ?? 0xb4afa3, normal: 1.1 }),
-      band: pbr('wall_concrete_raw', 'xBand', { color: 0x8d897f }),
+      facade: pbr(b.ext?.facadeTex || 'wall_paint_cream', 'xFacade', { color: b.ext?.facade ?? 0xb4afa3, normal: 1.1, repeat: b.ext?.facadeRepeat }),
+      band: pbr('wall_concrete_raw', 'xBand', { color: b.ext?.band ?? 0x8d897f }),
       asphalt: pbr('worn_asphalt', 'xAsphalt', { color: 0x8a8884, env: 0.8 }),
       paving: pbr('grass_concrete_pavement', 'xPaving', { color: 0x9a9890 }),
       grass: pbr('withered_grass', 'xGrass', { color: 0x8c8a7a }),

@@ -40,6 +40,13 @@ export class HospitalBuilder {
     this.kit = new BuildKit(ctx.world);
     this.r = rng(1234);
     this.X = Q.makeMats2(ctx.M, ctx.B);
+    // 自製模型（Blender）只有材質名稱 G_xxx，載入時換成遊戲裡的材質
+    const X = this.X, B = ctx.B, sm = (color, roughness, metalness = 0) => new THREE.MeshStandardMaterial({ color, roughness, metalness });
+    ctx.assets.shared = {
+      G_porcelain: X.porcelain, G_chrome: B.chrome, G_steel: B.steel, G_rubber: B.rubber, G_rust: ctx.M.rusty, G_brass: sm(0xa8843e, 0.38, 1), G_stain: X.stainless, G_iron: sm(0x1b1a19, 0.55, 0.7),
+      G_paint: X.cream, G_vinyl: B.vinyl, G_laminate: X.laminate, G_wood: ctx.M.wood, G_glass: B.glass, G_hose: sm(0x9c9478, 0.35), G_leather: sm(0x3a2313, 0.7), G_mattress: X.mattress, G_sheet: X.sheet, G_seat: ctx.M.wood,
+    };
+    Q.useModels(ctx.assets);
     this.anchors = { tvs: [], phones: [], ghostSpots: [], drops: [], glassDoors: [], knockDoors: [], dissolveDoors: [], lights: [], waters: [], moon: [], vend: [], screens: [], stairs: [] };
     this.doors = {};
     this.bakeLights = [];
@@ -102,7 +109,7 @@ export class HospitalBuilder {
     const d = new Door(this.ctx, opts);
     this.doors[key] = d;
     this.ctx.interact.addDoor(d, { onLocked: opts.onLocked });
-    const f = opts.floor, w = opts.w ?? 1, h = opts.h ?? 2.1, fm = 'frame', k = this.kit, y0 = f * FH;
+    const f = opts.floor, w = opts.w ?? 1, h = opts.h ?? 2.1, fm = (!opts.metal && this.frameMat) || 'frame', k = this.kit, y0 = f * FH;
     if (opts.axis === 'x') {
       k.box(f, fm, opts.a - w / 2 - 0.07, opts.a - w / 2, y0, y0 + h + 0.07, opts.at - 0.13, opts.at + 0.13, { solid: false, grime: false, uv: 1 });
       k.box(f, fm, opts.a + w / 2, opts.a + w / 2 + 0.07, y0, y0 + h + 0.07, opts.at - 0.13, opts.at + 0.13, { solid: false, grime: false, uv: 1 });
@@ -561,11 +568,11 @@ export class HospitalBuilder {
       if (o.empty && r() < 0.4) { this.decalFloor(DECAL.stain, f, bx, bz, 1.2, 2, r()); return; }
       const tipped = o.chaos && r() < 0.35;
       this.prop('old_bed_frame', f, bx + (r() - 0.5) * 0.15, bz, rot + (r() - 0.5) * (tipped ? 0.9 : 0.15), tipped ? { tilt: [0.12, 0], collide: true } : {});
-      if (!tipped && r() < 0.8) { const m = Q.mattress(X, seed * 5 + i); this.add(f, m, bx, 0.44, bz, rot + (r() - 0.5) * 0.08); }
+      if (!tipped && r() < 0.8) { const m = Q.bedding(X, seed * 5 + i); this.add(f, m, bx, 0.44, bz, rot + (r() - 0.5) * 0.08); }
       this.add(f, Q.oxygenPanel(X, B, 1.2), bx, 0, outer + s * 0.05, rot);
       if (r() < 0.75) this.prop(r() < 0.5 ? 'painted_wooden_nightstand' : 'ClassicNightstand_01', f, bx + 0.85, outer + s * 0.45, rot + (r() - 0.5) * 0.3);
       if (r() < 0.5) this.add(f, P.ivStand(B), bx - 0.7, 0, outer + s * 0.6);
-      if (r() < 0.45) this.put(f, Q.overbedTable(X, B), bx - 0.2, bz + s * 1.15, rot + (r() - 0.5) * 0.6, [0.85, 0.45, 0.9]);
+      if (r() < 0.45) this.put(f, Q.overbedTable(X, B), bx - 0.2, bz + s * 1.42, rot + (r() - 0.5) * 0.6, [0.85, 0.45, 0.9]);
       if (r() < 0.25) this.put(f, Q.monitorStand(X, B), bx - 0.75, outer + s * 0.5, rot, [0.4, 0.4, 1.6]);
       if (i < xs.length - 1 && r() < 0.8) { const cx = (bx + xs[i + 1]) / 2; this.add(f, P.curtain(B, 2.3, 2.25), cx, 0.25, bz, Math.PI / 2); }
     });
@@ -774,7 +781,7 @@ export class HospitalBuilder {
       const bx = x0 + step * (i + 0.5);
       if (o.missing && r() < 0.25) { this.decalFloor(DECAL.stain, f, bx, outer + s * 1.3, 1.3, 2.2, r()); continue; }
       this.prop('old_bed_frame', f, bx, outer + s * 1.3, rot + (r() - 0.5) * 0.2);
-      if (r() < 0.85) this.add(f, Q.mattress(X, seed * 7 + i), bx, 0.44, outer + s * 1.3, rot);
+      if (r() < 0.85) this.add(f, Q.bedding(X, seed * 7 + i), bx, 0.44, outer + s * 1.3, rot);
       const mon = Q.monitorStand(X, B); this.put(f, mon, bx + 0.8, outer + s * 0.55, rot, [0.42, 0.42, 1.6]);
       this.anchors.screens.push({ floor: f, mat: mon.userData.screen, pos: new THREE.Vector3(bx + 0.8, f * FH + 1.4, outer + s * 0.55) });
       if (o.vent && r() < 0.6) this.put(f, Q.anesthesiaMachine(X, B), bx - 0.85, outer + s * 0.55, rot, [0.6, 0.55, 1.5]);
@@ -817,7 +824,7 @@ export class HospitalBuilder {
     const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
     for (const [ax, at, a0, a1] of [['x', z0 + 0.25, x0 + 0.1, x1 - 0.1], ['x', z1 - 0.25, x0 + 0.1, x1 - 0.1], ['z', x0 + 0.25, z0 + 0.1, z1 - 0.1], ['z', x1 - 0.25, z0 + 0.1, z1 - 0.1]]) this.cladTile(f, ax, at, a0, a1, 2.6);
     const table = P.operatingTable(B, this.ctx.kM); this.add(f, table, cx, 0, cz, Math.PI / 2);
-    this.solid(f, cx, cz, 2.0, 0.7, 1.0);
+    this.solid(f, cx, cz, 2.0, 0.7, 1.0); this.solid(f, cx - 0.42, cz - 0.56, 0.2, 0.5, 1.0); // 台面＋托手板
     const lamp = P.surgicalLamp(B); this.add(f, lamp, cx - 0.6, CEIL, cz, 0, false);
     this.put(f, Q.anesthesiaMachine(X, B), cx - 1.6, cz - 0.9, Math.PI / 2, [0.6, 0.6, 1.5]);
     const mon = Q.monitorStand(X, B); this.put(f, mon, cx - 1.5, cz + 1.0, Math.PI / 2, [0.42, 0.42, 1.6]);
@@ -1198,7 +1205,7 @@ export class HospitalBuilder {
     for (let i = 0; i < 5; i++) {
       const x = 16.5 + i * 5.2;
       this.prop('old_bed_frame', f, x, 18.6, (this.r() - 0.5) * 0.2);
-      if (this.r() < 0.8) this.add(f, Q.mattress(X, 20 + i), x, 0.44, 18.6, 0);
+      if (this.r() < 0.8) this.add(f, Q.bedding(X, 20 + i), x, 0.44, 18.6, 0);
       if (i < 4) { const c = P.curtain(B, 2.6, 2.2); this.add(f, c, x + 2.6, 0.25, 18.4, Math.PI / 2); }
       if (this.r() < 0.6) this.add(f, P.ivStand(B), x - 0.9, 0, 19.3);
       if (this.r() < 0.5) this.put(f, Q.monitorStand(X, B), x + 0.9, 19.4, Math.PI, [0.4, 0.4, 1.6]);
@@ -1452,7 +1459,7 @@ export class HospitalBuilder {
     // 0～6：加護病房器材室
     this.storage(f, 0, 6, 0, 8.5, 41, { kind: 'equip' });
     // 北側：產房、待產室、新生兒加護、產後病房
-    this.prop('old_bed_frame', f, 10, 17.8, Math.PI); this.add(f, Q.mattress(X, 2), 10, 0.44, 17.8, Math.PI);
+    this.prop('old_bed_frame', f, 10, 17.8, Math.PI); this.add(f, Q.bedding(X, 2), 10, 0.44, 17.8, Math.PI);
     this.add(f, P.curtain(B, 3, 2.3), 8.0, 0.2, 16.2, 0); this.prop('vintage_cabinet_01', f, 13.4, 16.5, -Math.PI / 2);
     this.prop('tool_cart', f, 11.8, 15.6, 0.6); this.put(f, Q.monitorStand(X, B), 8.4, 19.2, Math.PI, [0.4, 0.4, 1.6]);
     this.add(f, P.ivStand(B), 11.4, 0, 19.2); this.put(f, Q.sink(X, B), 6.12, 13.5, Math.PI / 2, [0.45, 0.6, 0.9]);
@@ -1556,7 +1563,7 @@ export class HospitalBuilder {
         else this.kb(f, 'pad', at - 0.07, at + 0.07, 0, 2.8, a0, a1, { solid: false, uv: 0.9 });
       }
       k.overlay(f, 'pad', x0 + 0.1, x0 + 5.9, 0.1, 8.4, { uv: 0.9, tint: 0.8 });
-      if (i % 2 === 0) { this.prop('old_bed_frame', f, x0 + 1.2, 2.0, 0); this.add(f, Q.mattress(X, 60 + i), x0 + 1.2, 0.44, 2.0, 0); }
+      if (i % 2 === 0) { this.prop('old_bed_frame', f, x0 + 1.2, 2.0, 0); this.add(f, Q.bedding(X, 60 + i), x0 + 1.2, 0.44, 2.0, 0); }
       else { const m = Q.mattress(X, 70 + i); m.rotation.z = 0.15; this.add(f, m, x0 + 3, 0.05, 3, 0.4); }
       this.decalWall(DECAL.scratch, f, 'x', 0.3, 1, x0 + 2 + this.r() * 2, 1.2, 1.1, 1.2);
       this.decalWall(DECAL.scratch, f, 'z', x0 + 5.8, -1, 4 + this.r() * 2, 1.0, 1.0, 1.1);
@@ -1567,7 +1574,7 @@ export class HospitalBuilder {
     const dd = this.doors;
     this.anchors.knockDoors.push(dd.c63); this.anchors.dissolveDoors.push(dd.c60, dd.c62);
     // 束縛室
-    this.prop('old_bed_frame', f, 36, 3, Math.PI / 2); this.add(f, Q.mattress(X, 77), 36, 0.44, 3, Math.PI / 2);
+    this.prop('old_bed_frame', f, 36, 3, Math.PI / 2); this.add(f, Q.bedding(X, 77), 36, 0.44, 3, Math.PI / 2);
     for (const z of [2.4, 3.6]) this.add(f, new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.02, 0.9), this.X.bag), 35.6 + 0.8, 0.62, z, 0);
     this.prop('wheelchair_01', f, 40, 6.5, 2); this.put(f, Q.anesthesiaMachine(X, B), 33.2, 2.4, Math.PI / 2, [0.6, 0.55, 1.5]);
     this.add(f, P.ivStand(B), 38.2, 0, 2.0);
@@ -1579,7 +1586,7 @@ export class HospitalBuilder {
     // ECT 治療室（電療床、機器、浴缸般的水療槽）
     for (let i = 0; i < 3; i++) {
       const x = 16.5 + i * 4.2;
-      this.prop('old_bed_frame', f, x, 17.6, Math.PI); this.add(f, Q.mattress(X, 80 + i), x, 0.44, 17.6, Math.PI);
+      this.prop('old_bed_frame', f, x, 17.6, Math.PI); this.add(f, Q.bedding(X, 80 + i), x, 0.44, 17.6, Math.PI);
       this.put(f, Q.anesthesiaMachine(X, B), x + 1.1, 18.9, Math.PI, [0.6, 0.55, 1.5]);
       if (i < 2) this.add(f, P.curtain(B, 2.6, 2.25), x + 2.1, 0.2, 17.4, Math.PI / 2);
     }

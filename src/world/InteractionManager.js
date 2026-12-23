@@ -20,7 +20,10 @@ export class Door {
     const lw = w - 0.04, t = 0.045;
     const add = (geo, mm, x, y, z) => { const o = new THREE.Mesh(geo, mm); o.position.set(x, y, z); o.castShadow = o.receiveShadow = true; this.leaf.add(o); return o; };
     const bx = (sx, sy, x, y) => add(new THREE.BoxGeometry(sx, sy, t), m, x, y, 0);
-    if (glass && !metal) {
+    const paneled = !glass && !metal && !mat && ctx.doorModel;
+    if (paneled) { // 飯店：實木線板門（模型含黃銅門把、鉸鍊、門眼）
+      const d = ctx.doorModel(); d.scale.set(lw, h / 2.1, 1); d.position.x = 0.02; this.leaf.add(d);
+    } else if (glass && !metal) {
       const wy0 = 1.25, wy1 = 1.85, wx0 = 0.25, wx1 = lw - 0.25;
       bx(lw, wy0, lw / 2 + 0.02, wy0 / 2);
       bx(lw, h - wy1, lw / 2 + 0.02, (wy1 + h) / 2);
@@ -35,7 +38,7 @@ export class Door {
     }
     // 門把
     const hz = t / 2 + 0.03;
-    for (const s of [1, -1]) {
+    if (!paneled) for (const s of [1, -1]) {
       add(new THREE.CylinderGeometry(0.03, 0.03, 0.02, 12).rotateX(Math.PI / 2), B.chrome, lw - 0.08, 1.02, s * (t / 2 + 0.01));
       add(new RoundedBoxGeometry(0.13, 0.022, 0.022, 2, 0.008), B.chrome, lw - 0.13, 1.02, s * hz);
     }

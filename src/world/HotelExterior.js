@@ -102,11 +102,24 @@ export class HotelExterior extends Exterior {
 
   /** 外掛冷氣機（一組兩台，一新一鏽）：掛在兩間房中間的牆面；底下有一條鏽水痕 */
   aircons() {
+    this.grilles();
     const { W, D } = this, out = 0.54, y = (f) => f * FH + 0.75;
     for (const [x, f] of [[12, 3], [36, 4], [24, 5], [18, 6]]) this.model('exterior_aircon_unit', x, D + out, 0, { y: y(f), shadow: false });
     for (const [x, f] of [[12, 4], [36, 3], [30, 5]]) this.model('exterior_aircon_unit', x, -out, Math.PI, { y: y(f), shadow: false });
     for (const [z, f] of [[12, 3], [22, 4]]) this.model('exterior_aircon_unit', -out, z, -Math.PI / 2, { y: y(f), shadow: false });
     for (const [z, f] of [[18, 3], [12, 5]]) this.model('exterior_aircon_unit', W + out, z, Math.PI / 2, { y: y(f), shadow: false });
+  }
+
+  /** 老式鐵窗花：客房樓層挑一部分窗戶裝上（避開陽台、逃生梯與冷氣機） */
+  grilles() {
+    const r = rng(616); let n = 0;
+    for (const o of this.b.extOpen || []) {
+      if (o.f < 2 || o.f > 5 || o.w !== 1.6 || o.h !== 2.3 || o.sill !== 0.9 || o.balcony || o.noFrame) continue;
+      if ((o.face === 'CS' && o.a > 26 && o.a < 36) || r() > 0.3) continue;
+      const fi = this.faceInfo(o.face), p = this.toWorld(o.face, o.a, o.f * FH + o.sill + o.h / 2, 0.02);
+      this.model('hotel_grille', p.x, p.z, Math.atan2(fi.n.x, fi.n.z), { y: p.y, shadow: true }); n++;
+    }
+    return n;
   }
 
   /** 圓形地面（世界座標 UV） */

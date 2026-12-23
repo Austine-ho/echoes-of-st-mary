@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import * as Q from './ProcProps2.js';
 import { HospitalBuilder } from './HospitalBuilder.js';
 import { CEIL } from './BuildKit.js';
+import { DECAL } from './DecalPopulator.js';
 
 function rng(seed) { let s = seed; return () => (s = (s * 16807) % 2147483647) / 2147483647; }
 function canvasTex(w, h, draw) { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; }
@@ -11,16 +12,19 @@ function canvasTex(w, h, draw) { const c = document.createElement('canvas'); c.w
 export class HotelBuilder extends HospitalBuilder {
   /** 飯店的建築材質（Poly Haven CC0）：加進 main 的 kM */
   static materials(A) {
+    // 緹花貼圖原圖很暗：顏色乘到大於 1，手電筒照到才看得出花紋
+    const jac = (key, rgb, o = {}) => { const m = A.pbr('floral_jacquard', { key, ...o }); m.color.setRGB(...rgb); return m; };
     return {
-      hCarpet: A.pbr('dirty_carpet', { key: 'hCarpet', color: 0xa4544a, normal: 1.3 }),
-      hCarpetG: A.pbr('dirty_carpet', { key: 'hCarpetG', color: 0x76806a, normal: 1.3 }),
+      hCarpet: jac('hCarpet', [3.0, 0.55, 0.42], { normal: 1.4 }),
+      hCarpetG: jac('hCarpetG', [0.8, 1.35, 0.8], { normal: 1.4 }),
+      hCarpetEdge: A.pbr('velour_velvet', { key: 'hCarpetEdge', color: 0x9a7436, normal: 1.2 }),
       hParquet: A.pbr('herringbone_parquet', { key: 'hParquet', color: 0xb4a494, env: 1.1 }),
       hMarble: A.pbr('marble_01', { key: 'hMarble', color: 0xcfc8bc, env: 1.6 }),
       hMosaic: A.pbr('marble_mosaic_tiles', { key: 'hMosaic', color: 0xc4beb4, env: 1.4 }),
-      hJacq: A.pbr('floral_jacquard', { key: 'hJacq', color: 0xc6b09a }),
-      hJacqR: A.pbr('floral_jacquard', { key: 'hJacqR', color: 0xa8645a }),
-      hJacqG: A.pbr('floral_jacquard', { key: 'hJacqG', color: 0x96a490 }),
-      hWain: A.pbr('wood_floor_worn', { key: 'hWain', color: 0x7a5640 }),
+      hJacq: jac('hJacq', [3.3, 2.6, 1.75]),
+      hJacqR: jac('hJacqR', [3.2, 1.05, 0.8]),
+      hJacqG: jac('hJacqG', [1.75, 2.35, 1.6]),
+      hWain: A.pbr('wood_floor_worn', { key: 'hWain', color: 0x7c684e }),
       hWoodFloor: A.pbr('wood_floor_worn', { key: 'hWoodFloor', color: 0xa48c76 }),
       hOldTile: A.pbr('worn_tile_floor', { key: 'hOldTile', color: 0xb8b2a8 }),
       hVelvet: A.pbr('velour_velvet', { key: 'hVelvet', color: 0x7a1e20, normal: 1.2 }),
@@ -52,12 +56,13 @@ export class HotelBuilder extends HospitalBuilder {
     this.hm.tablecloth.side = THREE.DoubleSide; this.hm.tablecloth.color.setRGB(2.5, 2.2, 1.75); // 這張緹花貼圖本身很暗，提亮成象牙白桌巾
     // 自製模型（Blender）只有材質名稱 G_xxx，載入時換成這裡的材質
     const h = this.hm, B = ctx.B;
-    ctx.assets.shared = { G_porcelain: this.X.porcelain, G_chrome: B.chrome, G_steel: B.steel, G_rubber: B.rubber, G_rust: ctx.M.rusty, G_brass: h.brass, G_velvet: h.velvet, G_wood: h.wood, G_seat: h.wood, G_tablecloth: h.tablecloth, G_glassDark: h.glassDark, G_mattress: this.X.mattress, G_sheet: this.X.sheet };
-    Q.useModels(ctx.assets);
+    Object.assign(ctx.assets.shared, { G_brass: h.brass, G_velvet: h.velvet, G_wood: h.wood, G_seat: h.wood, G_tablecloth: h.tablecloth, G_glassDark: h.glassDark, G_door: A.pbr('oak_veneer_01', { key: 'pDoor', color: 0x8a6d50, env: 1.1 }) });
+    ctx.doorModel = () => ctx.assets.clone('hotel_door');
+    this.frameMat = 'hWain'; // 木門框（醫院是白漆鐵框）
     // 外觀：招牌、雨遮、鐵牌
     this.ext = {
       sign: ['金', '悅', '大', '飯', '店'], fallen: 2, lit: 0, canopy: '金悅大飯店　GRAND GOLDEN', canopyColor: 'rgba(150,112,40,0.9)',
-      plate: ['金悅大飯店', 'GRAND GOLDEN HOTEL'], facade: 0xb4a28e, noRoofGarden: true,
+      plate: ['金悅大飯店', 'GRAND GOLDEN HOTEL'], facade: 0xa38f76, facadeTex: 'long_white_tiles', facadeRepeat: 3, band: 0x6e655a, noRoofGarden: true, // 二丁掛磁磚外牆
     };
   }
 
@@ -85,6 +90,32 @@ export class HotelBuilder extends HospitalBuilder {
   /** 鑄鐵浴缸（1.72×0.72），rot＝長邊方向。模型：scripts/build_hotel_props.py */
   tub(f, x, z, rot) { return this.put(f, this.own('hotel_tub'), x, z, rot, [1.72, 0.72, 0.59]); }
   own(name) { const g = new THREE.Group(); g.add(this.ctx.assets.clone(name)); return g; }
+  /** 走廊線板：踢腳、腰線、頂線。at＝牆面位置，dir＝往走廊的方向，ops＝開口（避開） */
+  mould(f, ax, at, dir, a0, a1, ops = []) {
+    const strip = (y0, y1, t) => {
+      let cur = a0; const cuts = ops.map((o) => ({ s: o.a - o.w / 2 - 0.07, e: o.a + o.w / 2 + 0.07, lo: o.sill ?? 0, hi: o.h ?? 2.15 })).filter((o) => o.lo < y1 && o.hi > y0).sort((p, q) => p.s - q.s);
+      const put = (s, e) => { if (e - s < 0.04) return; if (ax === 'x') this.bx(f, 'hWain', s, e, y0, y1, at, at + dir * t, { solid: false, grime: false, uv: 1 }); else this.bx(f, 'hWain', at, at + dir * t, y0, y1, s, e, { solid: false, grime: false, uv: 1 }); };
+      for (const c of cuts) { put(cur, c.s); cur = Math.max(cur, c.e); }
+      put(cur, a1);
+    };
+    strip(0, 0.15, 0.02); strip(1.08, 1.14, 0.035); strip(CEIL - 0.07, CEIL, 0.07); strip(CEIL - 0.14, CEIL - 0.07, 0.035);
+  }
+  /** 飯店廚房：快炒爐與排煙罩、不鏽鋼備料台、冰箱、貨架 */
+  kitchen(f, x0, x1, z0, z1, seed = 1) {
+    const r = rng(seed * 43 + f), B = this.ctx.B, X = this.X, cx = (x0 + x1) / 2, w = z1 - 0.02;
+    this.kb(f, 'tile', x0 + 0.1, x1 - 0.1, 0, 0.88, z1 - 0.03, z1 + 0.02, { solid: false, uv: 1.2 }); this.kb(f, 'tile', cx - 2.0, cx + 2.0, 0.88, 2.3, z1 - 0.03, z1 + 0.02, { solid: false, uv: 1.2 });
+    this.add(f, this.own('hotel_range'), cx, 0, w - 0.02, Math.PI, false); this.solid(f, cx, w - 0.48, 2.2, 0.94, 1.0);
+    for (const x of [x0 + 2.6, x1 - 2.6]) this.put(f, this.own('hotel_preptable'), x, w - 0.42, Math.PI, [1.8, 0.75, 0.9]);
+    if (f === 1) this.put(f, this.own('hotel_preptable'), cx - 0.2, z0 + 3.0, 0.03, [1.8, 0.75, 0.9]);
+    this.put(f, Q.fridge(X, B, 0.9), x0 + 0.45, z0 + 1.2, Math.PI / 2, [0.7, 0.7, 1.7]); this.put(f, Q.fridge(X, B, 0), x0 + 0.45, z0 + 2.0, Math.PI / 2, [0.7, 0.7, 1.7]);
+    this.prop('steel_frame_shelves_02', f, x1 - 0.35, z0 + 4.2, -Math.PI / 2);
+    if (f === 1) for (let i = 0; i < 3; i++) this.prop(['plastic_crate_01', 'cardboard_box_01', 'plastic_jerrycan'][i], f, x0 + 0.5 + i * 0.12, z0 + 3.0 + i * 0.65, r() * 6);
+    this.prop('street_rat', f, cx + 1.8, z0 + 3.6, 1.2, { collide: false });
+    this.decalFloor(DECAL.puddle, f, cx + 1, z1 - 1.8, 2.4, 1.8, r() * 6); this.decalFloor(DECAL.stain, f, cx, z1 - 1.5, 2.2, 1.4, r() * 6);
+    this.scatterRoomDecals(f, x0, x1, z0, z1, 1.2, false);
+  }
+  /** 吧台櫃：木櫃身＋大理石檯面（沿 z 或 x） */
+  bar2(f, x0, x1, z0, z1) { this.kb(f, 'hWain', x0, x1, 0, 0.88, z0, z1, { uv: 1.3 }); this.kb(f, 'hMarble', x0 - 0.02, x1 + 0.02, 0.88, 0.92, z0 - 0.02, z1 + 0.02, { solid: false, uv: 1 }); }
   /** 洗衣機／烘衣機（前面圓窗） */
   washer(f, x, z, rot, y = 0, open = 0) {
     const g = new THREE.Group(), e = this.hm.enamel;

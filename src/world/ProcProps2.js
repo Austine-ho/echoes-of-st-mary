@@ -1,6 +1,7 @@
 // 第二批程序道具（Poly Haven 沒有的醫院設備）：置物櫃、上下舖、販賣機、冰箱、垃圾子母車、醫療廢棄物桶、推床與屍袋、
 // 太平間冷藏櫃、解剖台、鍋爐、麻醉機、監視器、氧氣面板、洗手台、流理台、嬰兒床、保溫箱、床上桌、屏風、布草車、X 光看片箱、電梯門、馬桶…
 // 原點都在物件底部中心，回傳 Group；佔地尺寸寫在註解，供碰撞盒使用
+import { own, hasModels } from './ownModels.js';
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 
@@ -150,6 +151,7 @@ export function wasteBin(X, B, red = true, open = false) {
 
 /** 不鏽鋼推床（0.66×2.0，高 0.85）；load：'sheet' 白布蓋著的遺體、'bag' 屍袋、null */
 export function gurney(X, B, load = null, seed = 1) {
+  if (hasModels()) { const g = own('hosp_gurney'), r = rng(seed); if (load) g.add(coveredBody(X, load === 'bag' ? X.bag : X.sheet, r(), 0.815)); return g; }
   const g = new THREE.Group(), r = rng(seed);
   g.add(box(0.62, 0.05, 1.95, X.stainless, 0, 0.78, 0));
   for (const x of [-0.27, 0.27]) for (const z of [-0.85, 0.85]) { g.add(mesh(cyl(0.018, 0.018, 0.66, 8), X.stainless, x, 0.43, z)); g.add(mesh(cyl(0.05, 0.05, 0.035, 12).rotateZ(Math.PI / 2), B.rubber, x, 0.06, z)); }
@@ -255,14 +257,12 @@ export function oxygenPanel(X, B, len = 1.6) {
   return g;
 }
 
-// 飯店用 Blender 做的衛浴模型（醫院沿用原本的）
-let MODELS = null;
-export function useModels(assets) { MODELS = assets; }
-const own = (name) => { const g = new THREE.Group(); g.add(MODELS.clone(name)); return g; };
+// 飯店用 Blender 做的衛浴模型（醫院與飯店共用）
+export { useModels } from './ownModels.js';
 
 /** 壁掛洗手台（寬 0.6，深 0.45，貼牆） */
 export function sink(X, B) {
-  if (MODELS) return own('hotel_sink');
+  if (hasModels()) return own('hotel_sink');
   const g = new THREE.Group();
   const bowl = mesh(new THREE.SphereGeometry(0.27, 20, 10, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2).scale(1.1, 0.5, 0.8), X.porcelain, 0, 0.85, 0.24); g.add(bowl);
   g.add(box(0.6, 0.06, 0.45, X.porcelain, 0, 0.86, 0.22).translateY(0.0)); g.children.at(-1).scale.set(1, 1, 1);
@@ -274,7 +274,7 @@ export function sink(X, B) {
 
 /** 坐式馬桶（0.4×0.7） */
 export function toilet(X) {
-  if (MODELS) return own('hotel_toilet');
+  if (hasModels()) return own('hotel_toilet');
   const g = new THREE.Group();
   const bowl = mesh(cyl(0.2, 0.15, 0.4, 20), X.porcelain, 0, 0.2, 0.12); bowl.scale.z = 1.25; g.add(bowl);
   g.add(mesh(new THREE.TorusGeometry(0.17, 0.03, 8, 20).rotateX(Math.PI / 2), X.porcelain, 0, 0.42, 0.12).translateY(0));
@@ -326,6 +326,7 @@ export function incubator(X, B) {
 
 /** 病床上桌（C 型推桌，0.85×0.4，高 0.85） */
 export function overbedTable(X, B) {
+  if (hasModels()) return own('hosp_overbed');
   const g = new THREE.Group();
   g.add(box(0.85, 0.03, 0.4, X.laminate, 0, 0.85, 0));
   g.add(mesh(cyl(0.02, 0.02, 0.8, 8), B.chrome, -0.38, 0.43, 0));
@@ -340,7 +341,11 @@ export function screenPartition(X, B, seed = 1) {
     const p = new THREE.Group(); p.position.set(-0.6 + i * 0.6, 0, 0); p.rotation.y = (i - 1) * (0.35 + r() * 0.3);
     for (const x of [-0.29, 0.29]) p.add(mesh(cyl(0.012, 0.012, 1.75, 6), B.chrome, x, 0.875, 0));
     p.add(mesh(cyl(0.01, 0.01, 0.58, 6).rotateZ(Math.PI / 2), B.chrome, 0, 1.72, 0));
-    const c = mesh(new THREE.PlaneGeometry(0.56, 1.35), B.curtain, 0, 1.0, 0); c.castShadow = true; p.add(c);
+    const cg = new THREE.PlaneGeometry(0.56, 1.42, 36, 6), cp = cg.attributes.position, cu = cg.attributes.uv; // 上下繃緊的打褶布
+    for (let k = 0; k < cp.count; k++) { cp.setZ(k, Math.sin(cp.getX(k) * 62 + i) * 0.012); cu.setXY(k, cu.getX(k) * 0.35 + i * 0.3, cu.getY(k) * 0.9); }
+    cg.computeVertexNormals(); const c = mesh(cg, B.curtain, 0, 1.0, 0); c.castShadow = true; p.add(c);
+    for (const y of [0.28, 1.0 + 0.71]) p.add(mesh(cyl(0.008, 0.008, 0.58, 8).rotateZ(Math.PI / 2), B.chrome, 0, y, 0));
+    for (const x of [-0.29, 0.29]) p.add(mesh(cyl(0.025, 0.025, 0.02, 10).rotateZ(Math.PI / 2), B.rubber, x, 0.025, 0));
     g.add(p);
   }
   g.userData.screen = true;
@@ -459,7 +464,7 @@ export function pipeRun(M, B, len, r = 0.08, n = 3) {
 
 /** 床墊（放在 old_bed_frame 上；污漬、皺褶白布） */
 export function mattress(X, seed = 1) {
-  if (MODELS) { const m = own('hotel_mattress'); m.userData.mattress = true; return m; }
+  if (hasModels()) { const m = own('hotel_mattress'); m.userData.mattress = true; return m; }
   const g = new THREE.Group(), r = rng(seed);
   // 床墊：圓邊、中間被睡出凹陷、表面有車縫格紋
   { const geo = new RoundedBoxGeometry(0.86, 0.14, 1.9, 3, 0.05), p = geo.attributes.position;
@@ -468,6 +473,12 @@ export function mattress(X, seed = 1) {
   if (r() < 0.7) { const s = coveredBody(X, X.sheet, r(), 0.0); s.scale.set(1.1, 0.25, 0.9); s.position.y = 0.13; s.userData.body = 'flat'; g.add(s); }
   g.userData.mattress = true;
   return g;
+}
+
+/** 病床上的寢具：薄床墊＋枕頭＋掀開一半的床單（會垂到床邊，只能放在床架上，離地 0.44） */
+export function bedding(X, seed = 1) {
+  if (!hasModels() || seed % 4 === 0) return mattress(X, seed); // 四張有一張只剩床墊
+  const m = own('hosp_bedding'); m.userData.mattress = true; return m;
 }
 
 /** 輪椅倒地等「被掀翻」的姿態工具：把物件繞局部 X 軸翻倒 */

@@ -10,7 +10,7 @@ const _c = new THREE.Color();
 function hashf(x) { const s = Math.sin(x * 127.1) * 43758.5453; return s - Math.floor(s); }
 
 export class BuildKit {
-  constructor(world) { this.world = world; this.batches = new Map(); this.n = 0; }
+  constructor(world) { this.world = world; this.batches = new Map(); this.n = 0; this.holes = {}; }
 
   /** 加一個軸向盒子 */
   box(floor, mat, minX, maxX, minY, maxY, minZ, maxZ, o = {}) {
@@ -95,6 +95,7 @@ export class BuildKit {
   /** 樓板（上表面為地板、可行走）與下方天花板 */
   slab(floor, rect, holes, floorMat, ceilMat, o = {}) {
     const y = floor * FH;
+    (this.holes[floor] = this.holes[floor] || []).push(...holes);
     for (const r of BuildKit.subtract(rect, holes)) {
       this.box(floor, floorMat, r[0], r[1], y - 0.12, y, r[2], r[3], { solid: false, ray: true, grime: false, uv: o.uv ?? 2.4, uvRot: o.uvRot });
       if (ceilMat && floor > 0) this.box(floor - 1, ceilMat, r[0], r[1], y - 0.3, y - 0.12, r[2], r[3], { solid: false, ray: true, grime: false, uv: 3 });
@@ -105,7 +106,8 @@ export class BuildKit {
   /** 地板覆蓋層（房間不同地材） */
   overlay(floor, mat, minX, maxX, minZ, maxZ, o = {}) {
     const y = floor * FH;
-    this.box(floor, mat, minX, maxX, y, y + 0.006, minZ, maxZ, { solid: false, grime: false, uv: o.uv ?? 2, uvRot: o.uvRot, tint: o.tint });
+    // 樓板有洞的地方（樓梯口、中庭）不能鋪，不然從樓下看會有一片布蓋在頭上
+    for (const [x0, x1, z0, z1] of BuildKit.subtract([minX, maxX, minZ, maxZ], this.holes[floor] || [])) this.box(floor, mat, x0, x1, y, y + 0.006, z0, z1, { solid: false, grime: false, uv: o.uv ?? 2, uvRot: o.uvRot, tint: o.tint });
   }
 
   finalize(materials, groups) {

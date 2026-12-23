@@ -164,7 +164,7 @@ export class HotelBuilder extends HospitalBuilder {
       for (let i = 0; i < 70; i++) { c.beginPath(); c.arc(r() * w, r() * h, 1 + r() * 8, 0, 7); c.fill(); }
     });
     const m = new THREE.Mesh(new THREE.PlaneGeometry(s, s), new THREE.MeshStandardMaterial({ map: tex, transparent: true, alphaTest: 0.2, roughness: 0.9, polygonOffset: true, polygonOffsetFactor: -2 }));
-    this.add(f, m, x, y, z, rot, false);
+    this.add(f, m, x, y, z, rot, false); this.hangers.push({ o: m, f, s: 1, b: { min: [-s / 2, -s / 2, 0], max: [s / 2, s / 2, 0] } });
     return m;
   }
   /** 牆上壁燈（多數不亮；lit 時加即時點光） */

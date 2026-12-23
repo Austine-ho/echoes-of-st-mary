@@ -412,12 +412,14 @@ function paperKit() {
   });
   return (PAPER = { mats, geos });
 }
-export function papers(B, n, w, d, seed = 1) {
+export function papers(B, n, w, d, seed = 1, skip = null) {
   const r = rng(seed), K = paperKit(), g = new THREE.Group(), list = [[], [], []];
   const q = new THREE.Quaternion(), e = new THREE.Euler();
   for (let i = 0; i < n; i++) {
     const tiltX = (r() - 0.5) * 0.05, ry = r() * 6.28; e.set(tiltX, ry, 0);
-    list[i % 3].push(new THREE.Matrix4().compose(new THREE.Vector3((r() - 0.5) * w, 0.004 + r() * 0.004, (r() - 0.5) * d), q.setFromEuler(e), new THREE.Vector3(1, 1, 1)));
+    const px = (r() - 0.5) * w, py = 0.004 + r() * 0.004, pz = (r() - 0.5) * d;
+    if (skip?.(px, pz)) continue; // 樓梯口、中庭：底下沒有樓板
+    list[i % 3].push(new THREE.Matrix4().compose(new THREE.Vector3(px, py, pz), q.setFromEuler(e), new THREE.Vector3(1, 1, 1)));
   }
   list.forEach((L, k) => { if (!L.length) return; const m = new THREE.InstancedMesh(K.geos[k], K.mats[k], L.length); L.forEach((M4, i) => m.setMatrixAt(i, M4)); m.castShadow = m.receiveShadow = true; g.add(m); });
   return g;

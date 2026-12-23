@@ -35,6 +35,7 @@ export class RealisticRenderer {
       canvas, antialias: !quality.post, powerPreference: 'high-performance', stencil: false,
       depth: true,
     }));
+    r.debug.checkShaderErrors = import.meta.env.DEV; // 正式版不逐一檢查 shader：檢查會強迫等顯示卡編譯完，走路時就頓一下
     r.setPixelRatio(quality.pixelRatio);
     r.setSize(innerWidth, innerHeight);
     r.outputColorSpace = THREE.SRGBColorSpace;

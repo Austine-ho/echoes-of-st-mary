@@ -58,6 +58,7 @@ export class SurfaceDetail {
     this._m = new THREE.Matrix4(); this._q = new THREE.Quaternion(); this._e = new THREE.Euler(); this._s = new THREE.Vector3(); this._p = new THREE.Vector3();
   }
   put(floor, kind, x, y, z, ry = 0, sx = 1, sy = 1, sz = 1, rx = 0, rz = 0) {
+    if (y < 0.1 && this.b.overHole?.(floor, x, z, 0.12)) return; // 樓梯口、中庭沒有樓板
     const k = floor + '|' + kind;
     if (!this.inst.has(k)) this.inst.set(k, []);
     this._e.set(rx, ry, rz); this._q.setFromEuler(this._e);

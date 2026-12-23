@@ -21,6 +21,7 @@ import { makeBasicMats } from './world/ProcProps.js';
 import { AmbientOmens } from './horror/AmbientOmens.js';
 import { ParanormalDirector, EVENT_NAMES } from './horror/ParanormalDirector.js';
 import { RandomHaunts } from './horror/RandomHaunts.js';
+import { cullEntries, setCulled, AutoRes } from './core/Culling.js';
 import { setHauntSite, releaseHauntArt } from './horror/HauntArt.js';
 import { HOTEL_EVENT_NAMES } from './horror/HotelHaunts.js';
 import { MinimalHUD } from './ui/MinimalHUD.js';
@@ -160,6 +161,7 @@ class Game {
     const matFor = (key) => {
       if (cache[key]) return cache[key];
       const m = this.kM[key].clone();
+      if (key === 'frame') { m.polygonOffset = true; m.polygonOffsetFactor = m.polygonOffsetUnits = -2; } // 門框跟牆的切面同一平面：固定門框在前，手電筒照才不會閃
       m.lightMap = lm; m.lightMapIntensity = info.scale * (info.boost ?? 1.0) * Math.PI; m.vertexColors = true;
       m.envMapIntensity = (m.envMapIntensity ?? 1) * 0.35;
       return (cache[key] = m);
@@ -306,7 +308,8 @@ class Game {
       console.info('static batch', st);
     }
     // 距離剔除：每層把道具中心算好，只畫目前樓層附近的道具；上下層只留樓梯間的
-    this.cullList = this.groups.map((g, f) => this.cullEntries(g, f));
+    this.cullList = this.groups.map((g) => this.cullEntries(g));
+    this.cullOut = this.cullEntries(this.outside);
     this.cullT = 0;
     this.atmo = new Atmosphere(this, anchors);
     this.director = new ParanormalDirector(this, anchors);
@@ -328,12 +331,8 @@ class Game {
     this.bindInput();
   }
 
-  cullEntries(g, f) {
-    return g.children.filter((o) => o.userData.cull).map((o) => {
-      const b = new THREE.Box3().setFromObject(o), c = b.getCenter(new THREE.Vector3());
-      return { o, c, r: b.getSize(new THREE.Vector3()).length() / 2, f };
-    });
-  }
+  /** 可剔除清單：建築時就有的，加上背景補上的模型與合併網格（靈異事件之後加進來的不碰） */
+  cullEntries(g) { return cullEntries(g, (o) => this.builtKids.has(o) || o.name.startsWith('batch|')); }
 
   /**
    * 邊玩邊下載：開始鍵可以按之後才跑。先讓東西都就位，再補畫質：
@@ -364,6 +363,7 @@ class Game {
     await models('far', this.outside, A.pendingIn(this.outside));
     releaseHauntArt();
     await eachFloor(here, (f) => models(f, this.groups[f], A.pendingIn(this.groups[f])));
+    await A.warm(this.scene);
     this.modelsDone = true;
 
     let s = performance.now();
@@ -385,6 +385,7 @@ class Game {
     for (const ph of phs) { const c = this.assets.fill(ph); if (c) fresh.push(c); }
     wearScene(g, this.wearLQ);
     const before = new Set(g.children);
+    for (const o of g.children) if (o._culled) o._culled = false; // 被剔除的也要能合併
     // 只合併剛放進來的模型；開場後才加進樓層的物件（靈異事件、娃娃等會被程式移動）不能動
     if (this.batchProt) batchStatic([g], this.batchProt, { tops: [...new Set(phs.map((ph) => { let o = ph; while (o.parent && o.parent !== g) o = o.parent; return o; }))].filter((o) => o.parent === g && this.builtKids.has(o)), cells: g === this.outside });
     for (const o of g.children) if (!before.has(o)) fresh.push(o);
@@ -393,8 +394,10 @@ class Game {
     try {
       await Promise.race([this.R.renderer.compileAsync(g, this.camera, this.scene), new Promise((r) => setTimeout(r, 8000))]);
     } catch (e) { console.warn('compile', e); }
+    await this.assets.warm(g);
     for (const o of fresh) o.visible = true;
-    if (f >= 0) this.cullList[f] = this.cullEntries(g, f);
+    if (f >= 0) this.cullList[f] = this.cullEntries(g); else this.cullOut = this.cullEntries(g);
+    this.cullT = 0;
     return ms;
   }
 
@@ -542,15 +545,26 @@ class Game {
     }, 1600);
   }
 
+  /**
+   * 每 0.2 秒決定要畫哪些東西：
+   * - 目前樓層：小道具近處才畫；大件遠一點也畫
+   * - 上下樓層：只畫樓梯洞口附近的（其他窗戶外觀本來就用暗面代替）
+   * - 室外：人在室內時只留建築外殼、地面、大樹；在室外依大小與距離
+   */
   cullProps() {
-    const cam = this.camera.position, f = this.floor, R = IS_MOBILE ? 15 : 24;
+    const cam = this.camera.position, f = this.floor, R = IS_MOBILE ? 15 : 24, far = IS_MOBILE ? 26 : 60, out = this.outdoor;
     for (let i = Math.max(0, f - 1); i <= Math.min(this.groups.length - 1, f + 1); i++) {
+      const holes = i === f ? null : this.anchors.holes?.[Math.max(i, f)] || [];
+      const open = holes?.filter((h) => cam.x > h[0] - 9 && cam.x < h[1] + 9 && cam.z > h[2] - 9 && cam.z < h[3] + 9);
       for (const it of this.cullList[i]) {
         const d = it.c.distanceTo(cam) - it.r;
-        const stair = (it.c.x < 6.5 || it.c.x > 41.5) && it.c.z > 11;
-        it.o.visible = d < R && (i === f || stair);
+        let show = d < (it.small ? R : far);
+        if (show && open) show = open.some((h) => it.c.x + it.r > h[0] - 1.5 && it.c.x - it.r < h[1] + 1.5 && it.c.z + it.r > h[2] - 1.5 && it.c.z - it.r < h[3] + 1.5);
+        setCulled(it.o, !show);
       }
     }
+    const small = f === ROOF ? 30 : out ? (IS_MOBILE ? 32 : 70) : IS_MOBILE ? 9 : 28;
+    for (const it of this.cullOut) setCulled(it.o, it.r < 6 && it.c.distanceTo(cam) - it.r > small);
   }
 
   updateVisibility(force) {
@@ -637,7 +651,8 @@ const clock = new THREE.Clock();
 let t = 0;
 function loop() {
   requestAnimationFrame(loop);
-  const dt = Math.min(clock.getDelta(), 0.05);
+  const raw = clock.getDelta(), dt = Math.min(raw, 0.05);
+  if (IS_MOBILE && game.state === 'playing' && game.R) (game.autoRes ||= new AutoRes(game.R.renderer, game.quality.pixelRatio)).update(raw);
   t += dt;
   if (game.groups) game.tick(dt, t);
 }

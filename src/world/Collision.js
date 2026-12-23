@@ -48,20 +48,19 @@ export class CollisionWorld {
 
   /** 射線對所有盒子做 slab 測試，回傳最近距離（給手電筒反彈光、互動遮擋用） */
   raycast(o, d, far = 20) {
+    // 每格畫面會呼叫好幾次、每次掃過幾千個盒子：這裡不能配置任何陣列，否則手機會因為回收記憶體而一頓一頓
     let best = far;
-    const inv = [1 / d.x, 1 / d.y, 1 / d.z];
-    for (const b of this.boxes) {
+    const ox = o.x, oy = o.y, oz = o.z, ix = 1 / d.x, iy = 1 / d.y, iz = 1 / d.z, B = this.boxes;
+    for (let i = 0, n = B.length; i < n; i++) {
+      const b = B[i];
       if (!b.enabled) continue;
-      let t0 = 0, t1 = best;
-      const mins = [b.minX, b.minY, b.minZ], maxs = [b.maxX, b.maxY, b.maxZ], os = [o.x, o.y, o.z];
-      let ok = true;
-      for (let a = 0; a < 3; a++) {
-        let ta = (mins[a] - os[a]) * inv[a], tb = (maxs[a] - os[a]) * inv[a];
-        if (ta > tb) { const tmp = ta; ta = tb; tb = tmp; }
-        if (ta > t0) t0 = ta; if (tb < t1) t1 = tb;
-        if (t0 > t1) { ok = false; break; }
-      }
-      if (ok && t0 < best) best = t0;
+      let t0 = 0, t1 = best, a = (b.minY - oy) * iy, c = (b.maxY - oy) * iy, t;
+      if (a > c) { t = a; a = c; c = t; } if (a > t0) t0 = a; if (c < t1) t1 = c; if (t0 > t1) continue;
+      a = (b.minX - ox) * ix; c = (b.maxX - ox) * ix;
+      if (a > c) { t = a; a = c; c = t; } if (a > t0) t0 = a; if (c < t1) t1 = c; if (t0 > t1) continue;
+      a = (b.minZ - oz) * iz; c = (b.maxZ - oz) * iz;
+      if (a > c) { t = a; a = c; c = t; } if (a > t0) t0 = a; if (c < t1) t1 = c; if (t0 > t1) continue;
+      if (t0 < best) best = t0;
     }
     return best;
   }

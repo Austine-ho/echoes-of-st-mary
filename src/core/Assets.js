@@ -6,12 +6,21 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js';
 
 import LO_MODELS from './loModels.json';
+import SMALL from './mobileModels.json'; // 手機減面模型（scripts/make_mobile_models.mjs）；值 1＝先放小貼圖，之後補畫質
 
 const BASE = import.meta.env.BASE_URL;
 const LO = new Set(LO_MODELS);
 
 // 飯店新加的材質還沒有 KTX2 版本：手機改讀 1k jpg
 const NO_KTX = /textures\/(herringbone_parquet|marble_01|wood_floor_worn|floral_jacquard|marble_mosaic_tiles|velour_velvet|worn_tile_floor|oak_veneer_01|long_white_tiles)\//;
+// 真實折射玻璃（transmission）會讓整個場景每格多畫一遍：手機改成一般半透明玻璃
+function cheapGlass(m) {
+  if (!m || !(m.transmission > 0)) return;
+  const c = m.color, tint = 1 - Math.min(c.r, c.g, c.b); // 顏色越深的玻璃（酒瓶、紅酒）越不透明
+  m.transmission = 0; m.transmissionMap = null; m.thickness = 0; m.thicknessMap = null;
+  m.transparent = true; m.opacity = 0.25 + tint * 0.55; m.depthWrite = false; m.needsUpdate = true;
+}
+
 export class Assets {
   constructor(renderer, quality, onProgress) {
     this.renderer = renderer;
@@ -126,9 +135,15 @@ export class Assets {
         done.add(t);
         await this.swapSlot();
         t.dispose();
-        t.mipmaps = h.mipmaps; t.image = h.image; t.format = h.format; t.type = h.type; t.needsUpdate = true;
+        t.mipmaps = h.mipmaps; t.image = h.image; t.format = h.format; t.type = h.type; t.needsUpdate = true; this.renderer.initTexture(t);
       }
     } catch (e) { console.warn('model upgrade failed', name); }
+  }
+  /** 把 root 用到的貼圖一格一張先送進顯示卡：不然走進新房間的那一格會一次送十幾張而頓一下 */
+  async warm(root) {
+    const set = new Set(); this.warmed ||= new WeakSet();
+    root.traverse((o) => { for (const m of o.material ? [].concat(o.material) : []) for (const k of ['map', 'normalMap', 'aoMap', 'roughnessMap', 'metalnessMap', 'emissiveMap', 'alphaMap', 'lightMap']) { const t = m[k]; if (t && !t.isRenderTargetTexture && !t.isDataTexture && !this.warmed.has(t) && (t.isCompressedTexture || t.image?.width)) set.add(t); } });
+    for (const t of set) { this.warmed.add(t); await this.swapSlot(); this.renderer.initTexture(t); }
   }
   /** 排隊：一格畫面給一個換貼圖的名額（分頁在背景時 rAF 會停，用計時器保底） */
   swapSlot() {
@@ -167,7 +182,7 @@ export class Assets {
     if (!this.loading.has(name)) this.loading.set(name, this._model(name));
     return this.loading.get(name);
   }
-  _model(name, dir = this.useKtx2 ? (this.lazy && LO.has(name) ? 'props_lo' : 'props_m') : 'props') {
+  _model(name, dir = this.useKtx2 ? (name in SMALL && (this.lazy || !SMALL[name]) ? 'props_s' : this.lazy && LO.has(name) ? 'props_lo' : 'props_m') : 'props') {
     return new Promise((res) => {
       this.gltf.load(BASE + `${dir}/${name}.glb`, (g) => {
         g.scene.traverse((o) => {
@@ -175,14 +190,15 @@ export class Assets {
             o.castShadow = true; o.receiveShadow = true;
             if (this.shared?.[o.material?.name]) o.material = this.shared[o.material.name]; // 自製模型用遊戲裡的材質
             else if (o.material) o.material.envMapIntensity = 1;
+            if (this.useKtx2) cheapGlass(o.material);
           }
         });
-        if (dir === 'props_lo') g.scene.userData.lo = true;
+        if (dir === 'props_lo' || (dir === 'props_s' && SMALL[name])) g.scene.userData.lo = true;
         this.models[name] = g.scene;
         res(g.scene);
       }, undefined, () => {
         // 手機版模型讀不到就退回原版
-        if (dir !== 'props') return this._model(name, dir === 'props_lo' ? 'props_m' : 'props').then(res);
+        if (dir !== 'props') return this._model(name, dir === 'props_m' ? 'props' : 'props_m').then(res);
         console.warn('model failed', name); res(null);
       });
     });

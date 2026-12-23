@@ -55,8 +55,8 @@ export function grandTasks(K) {
     T.floors[f] = { kind: 'deliver', style: 'fuse', n: 2, items, deposit: dep, placed, boxPos: new THREE.Vector3(bxX, f * FH + y, bxZ - 0.2) };
     // 主桌上方的燈：電一來就亮，照出攤在主桌上的白紗
     const ox = 10.4, oz = 30.3;
-    const light = new THREE.SpotLight(0xffe6c0, 0, 7, 0.6, 0.6, 1.6); light.position.set(ox + 0.4, f * FH + CEIL - 0.3, oz); light.target.position.set(ox, f * FH + 0.4, oz);
-    ctx.groups[f].add(light, light.target);
+    // 用共用光源池（不另加聚光燈）：進出這一層時燈的數量不變，所有材質才不用重新編譯而卡一下
+    const light = b.lightSpot(f, ox + 0.2, CEIL - 0.6, oz, 0xffe6c0, 0, 'reveal', 7);
     const disc = new THREE.Mesh(new THREE.SphereGeometry(0.16, 16, 10), new THREE.MeshBasicMaterial({ color: 0x000000 }));
     b.add(f, disc, ox + 0.4, CEIL - 0.6, oz, 0, false);
     const gown = new THREE.Mesh(new THREE.PlaneGeometry(0.75, 1.5, 8, 12).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ map: hauntTex('fabric_sheet.jpg', () => new THREE.Texture()), color: 0xe4e0d6, roughness: 0.85, side: THREE.DoubleSide }));

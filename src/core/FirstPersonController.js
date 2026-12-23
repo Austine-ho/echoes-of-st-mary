@@ -130,8 +130,9 @@ export class FirstPersonController {
       this.bobPhase += moved * (this.run ? 2.4 : 2.9);
       if (Math.floor(prev / Math.PI) !== Math.floor(this.bobPhase / Math.PI) && hs > 0.3) this.onStep?.(hs > 2.5);
       const amp = Math.min(1, hs / 2) * (this.run ? 0.045 : 0.03);
-      this.bob.x += (Math.sin(this.bobPhase) * amp * 0.6 - this.bob.x) * 0.3;
-      this.bob.y += (Math.abs(Math.cos(this.bobPhase)) * amp - this.bob.y) * 0.3;
+      const bk = 1 - Math.exp(-dt * 21); // 依時間平滑：不管每秒 30 還是 60 格，晃動都一樣順
+      this.bob.x += (Math.sin(this.bobPhase) * amp * 0.6 - this.bob.x) * bk;
+      this.bob.y += (Math.abs(Math.cos(this.bobPhase)) * amp - this.bob.y) * bk;
       this.height += (this.targetHeight - this.height) * (1 - Math.exp(-dt * 6));
     }
     // 呼吸 + 手持晃動 + 驚嚇震動

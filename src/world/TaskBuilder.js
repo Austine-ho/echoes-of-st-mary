@@ -191,8 +191,8 @@ function hospitalFloors(K) {
     T.floors[f] = { kind: 'deliver', n: 2, items, deposit: dep, placed, boxPos: new THREE.Vector3(bxX, f * FH + y, bxZ + 0.2) };
     // 第一手術室（x 6～14）：電一來，無影燈亮起，照出手術台上平放的白色病人袍
     const ox = 10, oz = 4.25;
-    const light = new THREE.SpotLight(0xfff2dc, 0, 7, 0.55, 0.6, 1.6); light.position.set(ox, f * FH + 2.45, oz); light.target.position.set(ox, f * FH, oz);
-    ctx.groups[f].add(light, light.target);
+    // 用共用光源池（不另加聚光燈）：進出這一層時燈的數量不變，所有材質才不用重新編譯而卡一下
+    const light = b.lightSpot(f, ox, 2.2, oz, 0xfff2dc, 0, 'reveal', 7);
     const disc = new THREE.Mesh(new THREE.CircleGeometry(0.3, 24).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x000000, side: THREE.DoubleSide }));
     b.add(f, disc, ox + 0.02, CEIL - 0.87, oz, 0, false);
     const gown = new THREE.Mesh(new THREE.PlaneGeometry(0.62, 1.15, 6, 10).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ map: hauntTex('fabric_sheet.jpg', () => new THREE.Texture()), color: 0xd8d6cf, roughness: 0.9, side: THREE.DoubleSide }));

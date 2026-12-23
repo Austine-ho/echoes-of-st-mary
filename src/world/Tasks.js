@@ -106,7 +106,7 @@ export class Tasks {
     }
     if (ST === 'fuse') { // 恢復供電：第一手術室的無影燈亮起
       g.flash.flicker(1.8); g.audio.spark?.(spec.boxPos); delay = 3.0;
-      if (R) { this.orLamp = { t: 0, R }; setTimeout(() => g.audio.buzz?.(R.light.position, 0.8), 600); }
+      if (R) { this.orLamp = { t: 0, R }; setTimeout(() => g.audio.buzz?.(R.light.pos, 0.8), 600); }
     }
     if (ST === 'monitor') { delay = 3.0; }
     if (ST === 'candle' && R) setTimeout(() => { this.frameUp = { t: 0, R }; g.audio.doorCreak?.(spec.tablePos, 0.6); }, 2600);
@@ -246,7 +246,7 @@ export class Tasks {
     const rw = this.T.reward?.[g.floor];
     if (rw?.glint) rw.glint.material.opacity = rw.mesh.visible && !g.found?.has(rw.id) ? k * 1.4 : 0;
     // 3F 無影燈慢慢亮起（先閃幾下）
-    if (this.orLamp) { const L = this.orLamp, R = L.R; L.t += dt; const on = L.t < 1.2 ? (Math.random() < 0.5 ? 1 : 0) : Math.min(1, (L.t - 1.2) * 1.5); R.light.intensity = 9 * on; R.disc.material.color.setScalar(on * 1.6); if (L.t > 3) this.orLamp = null; }
+    if (this.orLamp) { const L = this.orLamp, R = L.R; L.t += dt; const on = L.t < 1.2 ? (Math.random() < 0.5 ? 1 : 0) : Math.min(1, (L.t - 1.2) * 1.5); R.light.intensity = 4.5 * on; R.disc.material.color.setScalar(on * 1.6); if (L.t > 3) this.orLamp = null; }
     // 5F 倒扣的相框自己立起來
     if (this.frameUp) { const F = this.frameUp, P = F.R.pivot; F.t += dt; const u = Math.min(1, F.t / 1.4), e = u < 1 ? 1 - Math.pow(1 - u, 3) : 1; P.rotation.x = Math.PI / 2 + (-0.18 - Math.PI / 2) * e; P.position.y = 0.021 * (1 - e); if (u >= 1) this.frameUp = null; }
     // 線索出現後：讀完（關掉病歷）或 15 秒，她才追過來

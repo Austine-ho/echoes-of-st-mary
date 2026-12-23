@@ -108,7 +108,7 @@ export class Atmosphere {
     this.assignT -= dt;
     if (this.assignT <= 0) {
       this.assignT = 0.5;
-      const spots = this.anchors.lights.filter((s) => s.floor === floor).sort((a, b) => a.pos.distanceToSquared(camPos) - b.pos.distanceToSquared(camPos)).slice(0, 3);
+      const spots = this.anchors.lights.filter((s) => s.floor === floor && (s.mode !== 'reveal' || s.intensity > 0)).sort((a, b) => a.pos.distanceToSquared(camPos) - b.pos.distanceToSquared(camPos)).slice(0, 3);
       this.pool.forEach((l, i) => { const s = spots[i] || null; if (s !== l.userData.spot) l.intensity = 0; l.userData.spot = s; if (s) { l.position.copy(s.pos); l.color.copy(s.color); l.distance = s.dist; } else l.intensity = 0; });
     }
     for (const l of this.pool) {

@@ -201,6 +201,8 @@ export class DecalPopulator {
   }
   /** normal: 'x+','x-','z+','z-','y+' ；p: 貼附面上的中心點 */
   add(type, floor, p, normal, w, h, rot = 0) {
+    // 地面、天花板的污漬不能壓到樓板的洞（樓梯口、中庭），不然會浮在半空中
+    if (normal[0] === 'y') { const q = p.clone ? p : { x: p[0], z: p[2] }, m = Math.max(w, h) * 0.4; if ((this.holes?.[normal === 'y+' ? floor : floor + 1] || []).some((o) => q.x > o[0] - m && q.x < o[1] + m && q.z > o[2] - m && q.z < o[3] + m)) return; }
     if (!this.items.has(floor)) this.items.set(floor, []);
     this.items.get(floor).push({ type, p: p.clone ? p.clone() : new THREE.Vector3(...p), normal, w, h, rot });
   }

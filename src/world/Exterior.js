@@ -216,10 +216,11 @@ export class Exterior {
       this.box(this.mat.band, Math.min(a.x, b.x), Math.max(a.x, b.x), y0 - 0.07, y0, Math.min(a.z, b.z), Math.max(a.z, b.z));
     }
     // 窗洞內側四周（牆厚）
-    const depth = 0.3;
+    const depth = 0.294;
     const side = (u0, u1, ya, yb) => { const a = this.toWorld(face, u0, ya, -depth), b = this.toWorld(face, u1, yb, 0.01); this.box(this.mat.facade, Math.min(a.x, b.x), Math.max(a.x, b.x), ya, yb, Math.min(a.z, b.z), Math.max(a.z, b.z)); };
-    side(o.a - o.w / 2 - 0.02, o.a - o.w / 2, y0, y1); side(o.a + o.w / 2, o.a + o.w / 2 + 0.02, y0, y1); side(o.a - o.w / 2, o.a + o.w / 2, y1, y1 + 0.02);
-    if (o.sill > 0.2) side(o.a - o.w / 2, o.a + o.w / 2, y0 - 0.02, y0);
+    const e = 0.006; // 往窗洞凸一點：跟室內牆的切面同一平面的話，手電筒掃過窗邊會閃
+    side(o.a - o.w / 2 - 0.02, o.a - o.w / 2 + e, y0, y1); side(o.a + o.w / 2 - e, o.a + o.w / 2 + 0.02, y0, y1); side(o.a - o.w / 2 + e, o.a + o.w / 2 - e, y1 - e, y1 + 0.02);
+    if (o.sill > 0.2) side(o.a - o.w / 2 + e, o.a + o.w / 2 - e, y0 - 0.02, y0 + e);
     if (f === 1 || o.noFrame) return; // 一樓窗框在室內模型裡
     // 窗後暗面（從外面看不進去的黑暗房間）；人在該樓層時隱藏（見 update）
     {

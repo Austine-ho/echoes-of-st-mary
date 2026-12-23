@@ -9,6 +9,8 @@ import { Door } from './InteractionManager.js';
 import * as P from './ProcProps.js';
 import * as Q from './ProcProps2.js';
 import BOUNDS from './modelBounds.json';
+
+const WALL_MOUNT = /^(ornate_mirror|fancy_picture_frame|hanging_picture_frame|industrial_wall|wall_clock|vintage_telephone_wall_clock|power_box|korean_public_payphone)/;
 import { SurfaceDetail } from './SurfaceDetail.js';
 import { Exterior } from './Exterior.js';
 import { buildTasks } from './TaskBuilder.js';
@@ -38,6 +40,8 @@ export class HospitalBuilder {
   constructor(ctx) {
     this.ctx = ctx; // { assets, world, decals, interact, groups, M, B, kM, hud }
     this.kit = new BuildKit(ctx.world);
+    this.hangers = []; // 掛在牆上的東西，全部蓋好後由 snapHangers() 貼牆
+    ctx.decals.holes = this.kit.holes;
     this.r = rng(1234);
     this.X = Q.makeMats2(ctx.M, ctx.B);
     // 自製模型（Blender）只有材質名稱 G_xxx，載入時換成遊戲裡的材質
@@ -74,6 +78,7 @@ export class HospitalBuilder {
     if (name === 'vintage_radio_transceiver') m.userData.radio = true;
     if (SURF[name] && !o.tilt) { const sp = SURF[name], lz = (sp.lz ?? 0) * s; this.spots.push({ f: floor, x: x + lz * Math.sin(rotY), z: z + lz * Math.cos(rotY), y: (o.y ?? 0) + sp.h * s, kind: sp.kind }); } // 隨機靈異：自己在動的物品（每次遊玩隨機挑）
     this.ctx.groups[floor].add(m);
+    if (WALL_MOUNT.test(name) && (o.y ?? 0) >= 0.9 && !o.tilt) this.hangers.push({ o: m, f: floor, b: BOUNDS[name], s });
     const b = BOUNDS[name];
     if (b && o.collide !== false) {
       const c = Math.abs(Math.cos(rotY)), sn = Math.abs(Math.sin(rotY));
@@ -110,15 +115,10 @@ export class HospitalBuilder {
     this.doors[key] = d;
     this.ctx.interact.addDoor(d, { onLocked: opts.onLocked });
     const f = opts.floor, w = opts.w ?? 1, h = opts.h ?? 2.1, fm = (!opts.metal && this.frameMat) || 'frame', k = this.kit, y0 = f * FH;
-    if (opts.axis === 'x') {
-      k.box(f, fm, opts.a - w / 2 - 0.07, opts.a - w / 2, y0, y0 + h + 0.07, opts.at - 0.13, opts.at + 0.13, { solid: false, grime: false, uv: 1 });
-      k.box(f, fm, opts.a + w / 2, opts.a + w / 2 + 0.07, y0, y0 + h + 0.07, opts.at - 0.13, opts.at + 0.13, { solid: false, grime: false, uv: 1 });
-      k.box(f, fm, opts.a - w / 2, opts.a + w / 2, y0 + h, y0 + h + 0.07, opts.at - 0.13, opts.at + 0.13, { solid: false, grime: false, uv: 1 });
-    } else {
-      k.box(f, fm, opts.at - 0.13, opts.at + 0.13, y0, y0 + h + 0.07, opts.a - w / 2 - 0.07, opts.a - w / 2, { solid: false, grime: false, uv: 1 });
-      k.box(f, fm, opts.at - 0.13, opts.at + 0.13, y0, y0 + h + 0.07, opts.a + w / 2, opts.a + w / 2 + 0.07, { solid: false, grime: false, uv: 1 });
-      k.box(f, fm, opts.at - 0.13, opts.at + 0.13, y0 + h, y0 + h + 0.07, opts.a - w / 2, opts.a + w / 2, { solid: false, grime: false, uv: 1 });
-    }
+    // 門框內緣往門洞多凸 e：跟牆的切面在同一平面的話，手電筒一照就會閃（z-fighting）
+    const e = 0.012, o = { solid: false, grime: false, uv: 1 }, a0 = opts.a - w / 2, a1 = opts.a + w / 2;
+    const fr = (s0, s1, ya, yb) => (opts.axis === 'x' ? k.box(f, fm, s0, s1, y0 + ya, y0 + yb, opts.at - 0.13, opts.at + 0.13, o) : k.box(f, fm, opts.at - 0.13, opts.at + 0.13, y0 + ya, y0 + yb, s0, s1, o));
+    fr(a0 - 0.07, a0 + e, 0, h + 0.07); fr(a1 - e, a1 + 0.07, 0, h + 0.07); fr(a0 + e, a1 - e, h - e, h + 0.07);
     return d;
   }
   note(floor, x, y, z, id, rotY = 0) {
@@ -142,7 +142,7 @@ export class HospitalBuilder {
     return l;
   }
   exitSign(floor, x, y, z, rotY) {
-    const e = P.exitSign(this.ctx.B); this.add(floor, e, x, y, z, rotY, false);
+    const e = P.exitSign(this.ctx.B); this.add(floor, e, x, y, z, rotY, false); this.hangers.push({ o: e, f: floor, sign: true, s: 1, b: { min: [-0.21, -0.08, -0.025], max: [0.21, 0.08, 0.025] } });
     this.bakeLights.push({ floor, kind: 'area', p: [x + Math.sin(rotY) * 0.04, floor * FH + y, z + Math.cos(rotY) * 0.04], size: 0.32, power: 2.2, color: [0.15, 1.0, 0.35], dir: [Math.sin(rotY), 0, Math.cos(rotY)] });
     return e;
   }
@@ -198,7 +198,47 @@ export class HospitalBuilder {
       this.add(floor, t, x0 + this.r() * (x1 - x0), 0.02, z0 + this.r() * (z1 - z0), this.r() * 3);
     }
   }
-  papers(floor, x0, x1, z0, z1, n) { this.add(floor, Q.papers(this.ctx.B, n, x1 - x0, z1 - z0, Math.floor(x0 * 31 + z0 * 7 + floor * 101) + 1), (x0 + x1) / 2, 0, (z0 + z1) / 2); }
+  wallPanel(f, o, x, z, rot, len) { this.add(f, o, x, 0, z, rot); this.hangers.push({ o, f, s: 1, b: { min: [-len / 2, 1.39, 0], max: [len / 2, 1.61, 0.18] } }); }
+  /** 這個位置底下沒有樓板（樓梯口、中庭） */
+  overHole(floor, x, z, m = 0) { return (this.kit.holes[floor] || []).some((h) => x > h[0] - m && x < h[1] + m && z > h[2] - m && z < h[3] + m); }
+  /**
+   * 掛飾貼牆：外牆比隔間牆厚，照同一個數字擺會離牆十幾公分而浮在空中。
+   * 找背後最近的牆面貼上去；背後是窗戶或開口就沿牆左右移到有牆的地方；出口燈沒有牆就用吊桿接到天花板。
+   */
+  snapHangers() {
+    const lost = [], walls = this.ctx.world.boxes.filter((b) => b.tag !== 'prop' && b.maxY - b.minY > 0.15);
+    for (const { o, f, b, s, sign } of this.hangers) {
+      if (o.parent !== this.ctx.groups[f]) continue;
+      const nx = Math.round(Math.sin(o.rotation.y) * 100) / 100, nz = Math.round(Math.cos(o.rotation.y) * 100) / 100;
+      if (Math.max(Math.abs(nx), Math.abs(nz)) < 0.99) continue;
+      const alongX = Math.abs(nz) > 0.5, n = alongX ? nz : nx, p = o.position, yc = p.y + ((b.min[1] + b.max[1]) / 2) * s, half = Math.min(0.5, ((b.max[0] - b.min[0]) / 2) * s * 0.9 + (b.max[2] > 0 ? 0.08 : 0)); // 實體掛飾要離窗框遠一點
+      const back = (alongX ? p.z : p.x) + n * b.min[2] * s;
+      const faceAt = (l) => { // 側向位置 l 背後的牆面
+        let best = null;
+        for (const w of walls) {
+          if (yc < w.minY || yc > w.maxY || l < (alongX ? w.minX : w.minZ) || l > (alongX ? w.maxX : w.maxZ)) continue;
+          const face = n > 0 ? (alongX ? w.maxZ : w.maxX) : (alongX ? w.minZ : w.minX), gap = (back - face) * n;
+          if (gap > -0.2 && gap < 0.45 && (best === null || gap < (back - best) * n)) best = face;
+        }
+        return best;
+      };
+      const l0 = alongX ? p.x : p.z; let hit = null;
+      for (const d of [0, 0.2, -0.2, 0.4, -0.4, 0.6, -0.6, 0.8, -0.8, 1, -1, 1.2, -1.2, 1.5, -1.5]) {
+        if (sign && d) break;
+        const a = faceAt(l0 + d - half), c = faceAt(l0 + d), e = faceAt(l0 + d + half);
+        if (a !== null && a === c && c === e) { hit = [d, c]; break; }
+      }
+      if (hit) {
+        const to = hit[1] + n * (0.006 - b.min[2] * s);
+        if (alongX) { p.x += hit[0]; p.z = to; } else { p.z += hit[0]; p.x = to; }
+      } else if (sign) {
+        const top = f * FH + CEIL, y0 = p.y + b.max[1];
+        for (const k of [-0.15, 0.15]) { const r = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.006, top - y0, 6), this.ctx.B.steel); r.position.set(k, b.max[1] + (top - y0) / 2, 0); o.add(r); }
+      } else lost.push([f, o.name || o.children[0]?.name || o.userData.stream || '?', +p.x.toFixed(2), +(p.y - f * FH).toFixed(2), +p.z.toFixed(2)]);
+    }
+    this.anchors.noWall = lost;
+  }
+  papers(floor, x0, x1, z0, z1, n) { const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2; this.add(floor, Q.papers(this.ctx.B, n, x1 - x0, z1 - z0, Math.floor(x0 * 31 + z0 * 7 + floor * 101) + 1, (x, z) => this.overHole(floor, x + cx, z + cz, 0.2)), (x0 + x1) / 2, 0, (z0 + z1) / 2); }
   addBottles(f, x, z, n, y) {
     const mat = this.bottleMat || (this.bottleMat = new THREE.MeshPhysicalMaterial({ color: 0x5a3312, roughness: 0.1, transparent: true, opacity: 0.75 }));
     const geo = this.bottleGeo || (this.bottleGeo = new THREE.CylinderGeometry(0.035, 0.035, 0.14, 12));
@@ -236,6 +276,7 @@ export class HospitalBuilder {
     for (let i = 0; i < 260; i++) { g.fillStyle = `rgba(0,0,0,${Math.random() * 0.8})`; g.fillRect(Math.random() * 256, Math.random() * 128, 2 + Math.random() * 10, 1 + Math.random() * 4); }
     const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
     const m = new THREE.Mesh(new THREE.PlaneGeometry(size * 2, size), new THREE.MeshStandardMaterial({ map: t, transparent: true, roughness: 0.9, polygonOffset: true, polygonOffsetFactor: -2 }));
+    this.hangers.push({ o: m, f: floor, s: 1, b: { min: [-size * 0.6, -size * 0.3, 0], max: [size * 0.6, size * 0.3, 0] } });
     return this.add(floor, m, x, y, z, rotY, false);
   }
 
@@ -569,7 +610,7 @@ export class HospitalBuilder {
       const tipped = o.chaos && r() < 0.35;
       this.prop('old_bed_frame', f, bx + (r() - 0.5) * 0.15, bz, rot + (r() - 0.5) * (tipped ? 0.9 : 0.15), tipped ? { tilt: [0.12, 0], collide: true } : {});
       if (!tipped && r() < 0.8) { const m = Q.bedding(X, seed * 5 + i); this.add(f, m, bx, 0.44, bz, rot + (r() - 0.5) * 0.08); }
-      this.add(f, Q.oxygenPanel(X, B, 1.2), bx, 0, outer + s * 0.05, rot);
+      this.wallPanel(f, Q.oxygenPanel(X, B, 1.2), bx, outer + s * 0.05, rot, 1.2);
       if (r() < 0.75) this.prop(r() < 0.5 ? 'painted_wooden_nightstand' : 'ClassicNightstand_01', f, bx + 0.85, outer + s * 0.45, rot + (r() - 0.5) * 0.3);
       if (r() < 0.5) this.add(f, P.ivStand(B), bx - 0.7, 0, outer + s * 0.6);
       if (r() < 0.45) this.put(f, Q.overbedTable(X, B), bx - 0.2, bz + s * 1.42, rot + (r() - 0.5) * 0.6, [0.85, 0.45, 0.9]);
@@ -786,7 +827,7 @@ export class HospitalBuilder {
       this.anchors.screens.push({ floor: f, mat: mon.userData.screen, pos: new THREE.Vector3(bx + 0.8, f * FH + 1.4, outer + s * 0.55) });
       if (o.vent && r() < 0.6) this.put(f, Q.anesthesiaMachine(X, B), bx - 0.85, outer + s * 0.55, rot, [0.6, 0.55, 1.5]);
       else this.add(f, P.ivStand(B), bx - 0.75, 0, outer + s * 0.6);
-      this.add(f, Q.oxygenPanel(X, B, 1.4), bx, 0, outer + s * 0.05, rot);
+      this.wallPanel(f, Q.oxygenPanel(X, B, 1.4), bx, outer + s * 0.05, rot, 1.4);
       if (i < n - 1) this.add(f, P.curtain(B, 2.6, 2.3), x0 + step * (i + 1), 0.2, outer + s * 1.6, Math.PI / 2);
       if (o.front !== false && r() < 0.6) { const c = P.curtain(B, step * 0.6, 2.3); c.children[0].geometry.translate(step * 0.2, 0, 0); this.add(f, c, bx - step * 0.15, 0.2, outer + s * 3.0, 0); }
     }
@@ -1209,7 +1250,7 @@ export class HospitalBuilder {
       if (i < 4) { const c = P.curtain(B, 2.6, 2.2); this.add(f, c, x + 2.6, 0.25, 18.4, Math.PI / 2); }
       if (this.r() < 0.6) this.add(f, P.ivStand(B), x - 0.9, 0, 19.3);
       if (this.r() < 0.5) this.put(f, Q.monitorStand(X, B), x + 0.9, 19.4, Math.PI, [0.4, 0.4, 1.6]);
-      this.add(f, Q.oxygenPanel(X, B, 1.2), x, 0, D - 0.15, Math.PI);
+      this.wallPanel(f, Q.oxygenPanel(X, B, 1.2), x, D - 0.15, Math.PI, 1.2);
     }
     this.note(f, 21.7, 0.62, 18.4, 'n2');
     this.prop('wheelchair_01', f, 40, 16.5, -2.4);
@@ -1699,7 +1740,7 @@ export class HospitalBuilder {
     {
       const x = 29.6;
       for (const z of [12.0, 14.5]) this.kb(f, 'rustyK', x - 0.06, x + 0.06, 0, 2.5, z - 0.06, z + 0.06, { uv: 1 });
-      const arch = new THREE.Mesh(new THREE.TorusGeometry(1.25, 0.05, 8, 24, Math.PI), M.rusty); arch.rotation.y = Math.PI / 2; arch.castShadow = true; this.add(f, arch, x, 2.5, 13.25, 0, false);
+      const arch = new THREE.Mesh(new THREE.TorusGeometry(1.25, 0.05, 8, 24, Math.PI), M.rusty); arch.rotation.y = Math.PI / 2; arch.castShadow = true; this.add(f, arch, x, 2.5, 13.25, Math.PI / 2, false); // add() 會重設旋轉，角度要在這裡給
       // 告示板：貼滿褪色的病童蠟筆畫
       this.kb(f, 'wood', 33.2, 33.32, 0, 1.0, 11.7, 11.82, { uv: 1 }); this.kb(f, 'wood', 35.6, 35.72, 0, 1.0, 11.7, 11.82, { uv: 1 });
       this.kb(f, 'wood', 33.1, 35.82, 1.0, 2.1, 11.7, 11.8, { uv: 1 });
@@ -2081,10 +2122,12 @@ export class HospitalBuilder {
 
   build() {
     this.slabs();
+    this.anchors.holes = Object.fromEntries(Object.entries(this.kit.holes).map(([f, l]) => [f, l.filter((h) => (h[1] - h[0]) * (h[3] - h[2]) < 100)])); // 中庭太大不算
     this.floorB1(); this.floor1(); this.floor2(); this.floor3(); this.floor4(); this.floor5(); this.floor6(); this.roof();
     this.surfaces();
     this.anchors.exterior = new Exterior(this).build();
     this.anchors.extOpen = this.extOpen || [];
+    this.snapHangers();
     this.validateDecals();
     this.settleNotes();
     this.anchors.tasks = buildTasks(this);

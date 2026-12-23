@@ -345,16 +345,16 @@ export class GrandHotelBuilder extends HotelBuilder {
     this.clad(f, wmat, 'x', z0 - 0.02, x0, x1, 2.2); this.clad(f, wmat, 'x', z1 + 0.02, x0, x1, 2.2); this.clad(f, wmat, 'z', x1 + 0.02, z0, z1, 2.2);
     if (v === 1 || v === 3) { // 一排隔間靠北牆、洗手台靠南牆
       for (let i = 0; i < 4; i++) this.stall(f, 43.6 + i * 1.04, 21.25, Math.PI, i === 2 ? 0 : 0.25 + r() * 1.1);
-      for (let i = 0; i < 3; i++) this.sinkAt(f, 44.2 + i * 1.3, 18.32, 0, true, r);
+      for (let i = 0; i < 3; i++) this.sinkAt(f, 44.2 + i * 1.3, 18.12, 0, true, r);
       this.prop('ceramic_vase_02', f, 47.5, 18.5, 0.4);
     } else if (v === 2) { // 宴會樓層化妝室：補妝鏡＋椅子、三間隔間
       for (let i = 0; i < 3; i++) this.stall(f, 47.3, 18.75 + i * 1.04, -Math.PI / 2, i === 0 ? 1.5 : 0.2 + r());
-      for (let i = 0; i < 2; i++) this.sinkAt(f, 43.6 + i * 1.3, 21.68, Math.PI, i !== 1, r);
+      for (let i = 0; i < 2; i++) this.sinkAt(f, 43.6 + i * 1.3, 21.88, Math.PI, i !== 1, r);
       this.prop('chinese_armchair', f, 43.0, 18.8, 0.6); this.prop('ornate_mirror_01', f, 42.35, 19.4, Math.PI / 2, { y: 1.7, scale: 1.3, collide: false });
     } else if (v === 4) { // 小便斗＋兩間
       for (let i = 0; i < 3; i++) this.urinal(f, 47.7, 18.9 + i * 0.95);
       for (let i = 0; i < 2; i++) this.stall(f, 44.0 + i * 1.04, 21.25, Math.PI, 0.4 + r());
-      this.sinkAt(f, 44.4, 18.32, 0, true, r); this.prop('WetFloorSign_01', f, 45.6, 20.0, 0.7);
+      this.sinkAt(f, 44.4, 18.12, 0, true, r); this.prop('WetFloorSign_01', f, 45.6, 20.0, 0.7);
     } else if (v === 5) { // 員工淋浴間
       for (let i = 0; i < 2; i++) this.stall(f, 43.6 + i * 1.04, 21.25, Math.PI, 0.3 + r());
       this.put(f, Q.lockers(this.X, this.ctx.B, 4, 9), 46.4, 18.35, 0, [1.6, 0.45, 1.9]);
@@ -439,8 +439,9 @@ export class GrandHotelBuilder extends HotelBuilder {
       this.add(f, Q.elevatorDoors(X, B, o.ajar === car ? 0.22 : 0.02), 45.42, 0, z, -Math.PI / 2, false);
       this.solid(f, 45.5, z, 0.2, 1.15, 2.3);
     }
-    this.prop('chinese_console_table', f, 42.33, 9.05, Math.PI / 2); this.prop('antique_ceramic_vase_01', f, 42.33, 9.05, 0, { y: 0.79, collide: false });
-    this.prop('fancy_picture_frame_01', f, 42.13, 9.05, Math.PI / 2, { y: 1.8, scale: 1.3, collide: false });
+    // 邊桌、花瓶、畫：靠北面實牆（西側是整面拱門開口，掛在那裡會浮在空中）
+    this.prop('chinese_console_table', f, 43.7, 11.67, Math.PI); this.prop('antique_ceramic_vase_01', f, 43.7, 11.67, 0, { y: 0.79, collide: false });
+    this.prop('fancy_picture_frame_01', f, 43.7, 11.87, Math.PI, { y: 1.8, scale: 1.3, collide: false });
     this.scatterRoomDecals(f, 42, 45.5, 6, 12, 0.8, true);
   }
   /** 電梯門扇（可以動）：回傳兩片門扇 */
@@ -454,7 +455,7 @@ export class GrandHotelBuilder extends HotelBuilder {
 
   // ======================= 樓板 =======================
   slabs() {
-    const k = this.kit, CYH = [CY.x0, CY.x1, CY.z0, CY.z1];
+    const k = this.kit, CYH = [CY.x0 - 0.01, CY.x1 + 0.01, CY.z0 - 0.01, CY.z1 + 0.01]; // 樓板邊縮 1 cm，不跟中庭牆面同一平面
     const A = this.stairHole('A'), B = this.stairHole('B'), C = this.stairHole('C');
     // B1：北翼地下＋西南角樓梯間
     k.slab(0, [0, W, 25.6, D], [], 'conc', null, { uv: 3.5 }); k.slab(0, [0, 8.4, 22, 25.6], [], 'conc', null, { uv: 3.5 });
@@ -563,7 +564,7 @@ export class GrandHotelBuilder extends HotelBuilder {
     this.stairTop(f, 'C'); this.stairHall(f, 'C');
     this.elevatorHall(f, { ajar: 1 });
     this.restroom(f, 1);
-    this.corridor(f, { skip: ['S'], carpet: false, lit: ['E13'], flick: 'E13', consoles: [[6.4, 11.0, Math.PI / 2]] });
+    this.corridor(f, { skip: ['S'], carpet: false, lit: ['E13'], flick: 'E13', consoles: [[6.4, 13.2, Math.PI / 2]] });
     // ---- 大廳 x12～36、z0～8.4：大理石柱、水晶燈、旋轉門（封死）、通往中庭的破玻璃門 ----
     k.overlay(f, 'hMarble', 12.1, 35.9, 0.1, 8.4, { uv: 3 });
     for (const [x, z] of [[15.6, 3.4], [15.6, 6.9], [21.0, 6.9], [27.0, 6.9]]) {
@@ -587,7 +588,7 @@ export class GrandHotelBuilder extends HotelBuilder {
     this.prop('chinese_armchair', f, 22.4, 5.1, Math.PI / 2 + 0.3); this.prop('chinese_stool', f, 25.6, 5.1, 0.2); this.prop('chinese_screen_panels', f, 26.6, 6.9, Math.PI - 0.35);
     this.prop('tea_set_01', f, 24.0, 4.9, 0.6, { y: 0.573, scale: 0.7, collide: false });
     this.prop('vintage_grandfather_clock_01', f, 35.6, 7.8, -Math.PI / 2, { tilt: [0.22, 0] });
-    this.prop('korean_public_payphone_01', f, 35.8, 6.4, -Math.PI / 2, { y: 1.1, collide: false });
+    this.prop('korean_public_payphone_01', f, 37.2, 6.25, 0, { y: 1.1, collide: false });
     this.bellCart(f, 31.0, 6.3, 0.5, 1);
     for (let i = 0; i < 3; i++) this.prop('vintage_suitcase', f, 26 + r() * 3, 3.6 + r() * 1.4, r() * 6, { scale: 0.6, collide: false, ...(r() < 0.5 ? { tilt: [0, 1.5], y: 0.07 } : {}) });
     this.xi(f, 12.15, 2.6, 2.6, Math.PI / 2, 1.0, 0.55);
@@ -615,7 +616,7 @@ export class GrandHotelBuilder extends HotelBuilder {
         this.kb(f, 'hWain', xa, xa + run, 0, t + 0.95, z1, z1 + 0.14, { uv: 1.2 }); // 外側欄板（兼擋住樓梯下）
       }
       this.ctx.world.addRamp(28, 34, z0, z1, 'x', 28, FH, 34, 2 * FH);
-      this.kb(f, 'hWain', 33.9, 36, 0, FH, z0, z1, { uv: 1.5 }); // 樓梯底下封住
+      this.kb(f, 'hWain', 34.0, 36, 0, FH - 0.13, z0, z1, { uv: 1.5 }); // 樓梯底下封住（頂面藏在 2F 樓板裡）
       const g = this.ctx.groups[f], br = this.hm.brass;
       const rail = (a, b) => { const m = this.mesh(new THREE.CylinderGeometry(0.025, 0.025, a.distanceTo(b), 8), br); m.position.copy(a).add(b).multiplyScalar(0.5); m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), b.clone().sub(a).normalize()); g.add(m); };
       rail(new THREE.Vector3(28, FH + 1.0, z1 + 0.07), new THREE.Vector3(34, 2 * FH + 1.0, z1 + 0.07));
@@ -1094,8 +1095,8 @@ export class GrandHotelBuilder extends HotelBuilder {
       const ring = this.mesh(new THREE.TorusGeometry(0.014, 0.003, 8, 20), new THREE.MeshStandardMaterial({ color: 0xd8b060, metalness: 1, roughness: 0.2 })); ring.position.set(0, 0.052, 0); box.add(ring);
       this.add(f, box, 24.3, 0.47, 1.6, 0.3, false); }
     const paper = new THREE.Mesh(new THREE.PlaneGeometry(0.21, 0.29), this.ctx.paperMat); paper.rotation.x = -Math.PI / 2; paper.rotation.z = 0.2; this.add(f, paper, 23.7, 0.475, 1.6, 0, false);
-    this.prop('vintage_oil_lamp', f, 25.3, 1.7, 0, { y: 0.47, scale: 0.5, collide: false });
-    this.lightSpot(f, 14.2, 2.2, 1.0, 0xffb060, 1.6, 'flicker', 9); this.lightSpot(f, 25.3, 0.9, 1.8, 0xffb070, 0.6, 'on', 4);
+    this.prop('vintage_oil_lamp', f, 24.7, 1.6, 0, { y: 0.47, scale: 0.5, collide: false });
+    this.lightSpot(f, 14.2, 2.2, 1.0, 0xffb060, 1.6, 'flicker', 9); this.lightSpot(f, 24.7, 0.9, 1.7, 0xffb070, 0.6, 'on', 4);
     this.anchors.ghostSpots.push({ floor: f, pos: new THREE.Vector3(24, f * FH + 0.2, 3.0), trigger: (p) => p.z < 8 && p.x > 9 && p.x < 40, yaw: Math.PI, final: true });
     this.ctx.interact.add({ type: 'final', pos: new THREE.Vector3(24.0, f * FH + 0.5, 1.6), floor: f, label: '打開戒指盒', icon: 'eye', size: 0.4, reach: 2.3, noOcclude: true });
   }
@@ -1120,11 +1121,13 @@ export class GrandHotelBuilder extends HotelBuilder {
   // ======================= 組裝 =======================
   build() {
     this.slabs();
+    this.anchors.holes = Object.fromEntries(Object.entries(this.kit.holes).map(([f, l]) => [f, l.filter((h) => (h[1] - h[0]) * (h[3] - h[2]) < 100)])); // 中庭太大不算
     this.floorB1(); this.floor1(); this.floor2(); this.floor3(); this.floor4(); this.floor5(); this.floor6(); this.roof();
     // 樓梯（各樓層的往上梯段）
     this.surfaces();
     this.anchors.exterior = new HotelExterior(this).build();
     this.anchors.extOpen = this.extOpen || [];
+    this.snapHangers();
     this.validateDecals();
     this.settleNotes();
     this.anchors.tasks = buildTasks(this);

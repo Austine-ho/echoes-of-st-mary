@@ -121,10 +121,10 @@ export class AmbientOmens {
       }
     }
 
-    // ---- 天花板上的東西（2F～6F 走廊）----
+    // ---- 天花板上的東西（只有醫院 2F～6F 走廊；飯店這個位置是中庭，會浮在半空）----
     if (this.crawlCtx) this.updateCrawler(dt);
-    else if (this.crawlCool <= 0 && floor >= 2 && floor <= 6 && !this.crawlDone.has(floor) && !this.busy() && p.z > 8.6 && p.z < 11.4 && Math.abs(this._f.x) > 0.85) {
-      const dir = Math.sign(this._f.x), d = rnd(7, 10), x = p.x + dir * d;
+    else if (!g.anchors.hotel && this.crawlCool <= 0 && floor >= 2 && floor <= 6 && !this.crawlDone.has(floor) && !this.busy() && p.z > 8.6 && p.z < 11.4 && Math.abs(this._f.x) > 0.85) {
+      const dir = Math.sign(this._f.x), d = rnd(11, 14), x = p.x + dir * d;
       if (x > 2 && x < 40) {
         const pos = new THREE.Vector3(x, floor * FH + CEIL - 0.2, 10 + rnd(-0.4, 0.4));
         const to = pos.clone().sub(cam.position), len = to.length();
@@ -162,7 +162,7 @@ export class AmbientOmens {
     const center = this._c.copy(cr.position); center.y -= 0.15;
     const lit = g.flash.illuminates(center, 16) && this.inView(center, 1.2);
     if (lit) c.lit += dt;
-    if (!c.gone && (c.lit > 0.22 || c.t > 4.5)) {
+    if (!c.gone && (c.lit > 0.22 || c.t > 4.5 || Math.abs(cr.position.x - g.controller.pos.x) < 9)) {
       c.gone = true; c.goneT = 0;
       if (c.lit > 0.22) { g.flash.flicker(0.35); g.audio.sting(0.45); g.controller.impulse(0.2); this.scuttle(cr.position); this.witness++; }
     }

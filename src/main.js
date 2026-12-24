@@ -21,6 +21,7 @@ import { makeBasicMats } from './world/ProcProps.js';
 import { AmbientOmens } from './horror/AmbientOmens.js';
 import { ParanormalDirector, EVENT_NAMES } from './horror/ParanormalDirector.js';
 import { RandomHaunts } from './horror/RandomHaunts.js';
+import { Sightings } from './horror/Sightings.js';
 import { cullEntries, setCulled, AutoRes } from './core/Culling.js';
 import { setHauntSite, releaseHauntArt } from './horror/HauntArt.js';
 import { HOTEL_EVENT_NAMES } from './horror/HotelHaunts.js';
@@ -312,6 +313,8 @@ class Game {
     this.cullOut = this.cullEntries(this.outside);
     this.cullT = 0;
     this.atmo = new Atmosphere(this, anchors);
+    this.sight = new Sightings(this); // 遠處一閃的鬼影（共用）
+    this.sight.prepare([['apparition_a.png', 1.68], ['apparition_b.png', 1.68], ...(anchors.hotel ? [['burnt_guest.png', 1.74, 0x9a948e]] : [])]);
     this.director = new ParanormalDirector(this, anchors);
     this.omens = new AmbientOmens(this);
     this.haunts = new RandomHaunts(this, anchors);
@@ -623,6 +626,7 @@ class Game {
       this.interact.update(dt, this.floor, !!this.controller.script || this.hud.noteOpen);
       if (this.interact.current?.cond && !this.interact.current.cond(this.controller.pos)) this.interact.setCurrent(null);
       this.cullT -= dt; if (this.cullT <= 0) { this.cullT = 0.2; this.cullProps(); }
+      this.sight.update(dt, t);
       this.director.update(dt, t);
       this.omens.update(dt);
       this.haunts.update(dt, t);

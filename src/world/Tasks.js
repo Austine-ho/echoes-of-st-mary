@@ -1,13 +1,10 @@
 // 樓層任務＋追人的鬼
 // 每層（2F～6F）有一件事要做，畫面上方顯示目前任務；做完後往上的鐵柵門自己打開，
-// 同時白衣女人從背後出現、一路追過來（穿牆），要跑上樓梯才甩得掉。被抓到：近距離驚嚇 → 黑畫面 → 回到本層樓梯口。
+// 同時她從背後追過來：聽得到腳步與心跳、燈會閃，人影只在遠處一閃一閃（不會飄到面前），要跑上樓梯才甩得掉。被抓到：驚嚇畫面 → 黑畫面 → 回到本層樓梯口。
 import * as THREE from 'three';
 import { FH } from './BuildKit.js';
 import { UP_SIDE, sideX } from './TaskBuilder.js';
-import { ReliefGhost } from '../horror/ReliefGhost.js';
-import { hauntTex } from '../horror/HauntArt.js';
 
-const smokeTex = () => hauntTex('smoke.png', () => { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'); const gr = g.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, 'rgba(255,255,255,0.8)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(c); });
 
 const $ = (id) => document.getElementById(id);
 const carry = (s, unit) => (s.carry ? `（手上 ${s.carry} ${unit}）` : '');
@@ -159,10 +156,9 @@ export class Tasks {
   startChase(f) {
     const g = this.g;
     if (g.floor !== f || this.chase || g.state === 'ending') { this.s[f].escaped = true; this.refresh(); return; }
-    const map = g.haunts?.app?.ghostMaps?.[1] || g.haunts?.app?.ghostMaps?.[0];
-    const m = new ReliefGhost(map, 1.72, { mistTex: smokeTex() }); // 伸手的那張：立體浮雕
-    const p = this.spawnPos(f); m.position.set(p.x, f * FH + 0.98, p.z); g.scene.add(m);
-    this.chase = { f, m, t: 0, beat: 0, wh: 1.5 };
+    // 她不會飄過來：走近的只有腳步聲、心跳和閃爍的燈，人影只在遠處一閃一閃地出現（Sightings）
+    const p = this.spawnPos(f), m = { position: new THREE.Vector3(p.x, f * FH + 0.1, p.z) };
+    this.chase = { f, m, t: 0, beat: 0, wh: 1.5, step: 1.1, peek: 0.1 };
     g.audio.sting(1); g.audio.scream?.(m.position, 0.6); g.flash.flicker(1.2); g.controller.impulse(0.5);
     this.refresh(true);
   }
@@ -186,8 +182,7 @@ export class Tasks {
     const C = this.chase; if (!C) return;
     const g = this.g;
     if (how === 'escaped') { this.s[C.f].escaped = true; g.audio.tinnitus(1.6); g.flash.flicker(0.6); }
-    C.m.dispose();
-    this.chase = null; this.refresh(true);
+    this.chase = null; g.sight.clear(); this.refresh(true);
   }
   checkpoint(f) {
     const cpt = (this.T.gates[f] || this.T.ghost?.[f])?.checkpoint;
@@ -259,11 +254,16 @@ export class Tasks {
     if (!C) return;
     if (g.hud.noteOpen) return; // 看病歷時暫停
     C.t += dt;
-    const m = C.m, cam = g.camera.position, cp = g.controller.pos;
+    const m = C.m, cp = g.controller.pos;
     const to = new THREE.Vector2(cp.x - m.position.x, cp.z - m.position.z), d = to.length();
-    m.tick(dt, t, cam, d < 7 ? 1 : 0.45);
-    m.material.opacity = Math.min(0.97, C.t / 0.8) * (Math.random() < 0.04 ? 0.35 : 1);
-    m.position.y = C.f * FH + 0.98 + Math.sin(C.t * 2.2) * 0.04;
+    // 遠處一閃：她真正的位置看得到就在那裡，不然在前方視線遠處；一次不到半秒，每次出現燈就抖一下
+    C.peek -= dt;
+    if (C.peek <= 0 && !g.sight.active) {
+      const S = g.sight, y = C.f * FH, here = d > 9.5 && S.stands(m.position.x, y, m.position.z) && S.sees(new THREE.Vector3(m.position.x, y + 1.45, m.position.z), 0.7);
+      const at = here ? new THREE.Vector3(m.position.x, y, m.position.z) : S.far(10);
+      if (at && S.show(at, { name: 'apparition_b.png', near: 8, hold: 0.45, onSeen: () => g.flash.flicker(0.25) })) C.peek = 2.2 + Math.random() * 1.6; else C.peek = 0.3;
+    }
+    C.step -= dt; if (C.step <= 0 && C.t > 1.1) { g.audio.footstep(m.position, 'concrete', true); C.step = d < 6 ? 0.3 : 0.42; }
     if (C.t > 1.1) {
       const sp = Math.min(2.6, 1.3 + (C.t - 1.1) * 0.55) + (d > 12 ? 0.6 : 0);
       to.normalize(); m.position.x += to.x * sp * dt; m.position.z += to.y * sp * dt;

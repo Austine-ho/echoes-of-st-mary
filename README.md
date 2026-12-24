@@ -23,7 +23,7 @@
 - three.js + postprocessing（SSAO、Bloom、ACES Filmic、色差、暗角、底片顆粒）
 - Poly Haven CC0：HDRI、4 通道 PBR 材質（Albedo / Normal / AO-Roughness-Metal）、3D 掃描模型（meshopt 壓縮＋減面）
 - 手電筒：SpotLight + 程序生成 IES 光斑 Cookie + GLSL 體積光錐 + 光束內灰塵粒子
-- 白衣靈體：Verlet 布料模擬 + 溶解 shader + 黑霧粒子
+- 鬼影（`src/horror/Sightings.js`）：只在 11 公尺外、站得住又看得到的地方閃一下；靠近或看約一秒就消失，不飄不滑
 - 音效：Web Audio 即時合成（HRTF 空間定位、程序生成殘響）
 - 畫質分級：極致寫實 / 高畫質 / 流暢（手機）
 

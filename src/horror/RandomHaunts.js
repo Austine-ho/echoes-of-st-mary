@@ -1,7 +1,8 @@
 // 隨機靈異事件：每次遊玩都重新抽籤決定「哪些門、窗、簾子、物品、屍體、樓梯」會出事，
 // 觸發時機依玩家的位置與視線決定，所以每一輪遇到的事件、地點、順序都不一樣。
+//   （所有人影都只在遠處閃一下，靠近就消失；規則見 Sightings.js）
 //   7  窗內白衣人影：走廊上透過門的毛玻璃，或從建築外面看到樓上窗內站著白衣人
-//   8  漂浮的東西：房內病人服／椅子／病歷夾浮在半空，一開門就掉到地上
+//   8  漂浮的東西：房內椅子／病歷夾等家具浮在半空，一開門就掉到地上
 //   9  亮著燈的房間：走廊上看到門縫與門窗透出燈光、外面看到某扇窗亮著；一靠近就熄滅
 //   10 東西從樓梯滾下來
 //   11 窗外白影閃過（任何樓層都可能，包括高樓）
@@ -17,7 +18,6 @@ import { hauntTex } from './HauntArt.js';
 import { FH } from '../world/BuildKit.js';
 import { HauntProps } from './HauntProps.js';
 import { Apparitions } from './Apparitions.js';
-import { GhostClothEntity } from './GhostClothEntity.js';
 import { Knocker } from './ScriptedScares.js';
 import { HotelHaunts } from './HotelHaunts.js';
 
@@ -42,37 +42,6 @@ function figureTex() {
   });
 }
 
-// 病人服（沒有人穿卻撐著人形），淡藍綠色印花＋污漬
-function makeGown() {
-  const tex = hauntTex('fabric_gown.jpg', () => canvasTex(256, 256, (g, w, h) => {
-    g.fillStyle = '#9fb6b2'; g.fillRect(0, 0, w, h);
-    g.fillStyle = 'rgba(60,90,96,0.35)';
-    for (let y = 0; y < h; y += 16) for (let x = (y / 16) % 2 ? 8 : 0; x < w; x += 16) { g.beginPath(); g.arc(x, y, 2.2, 0, 7); g.fill(); }
-    for (let i = 0; i < 7; i++) { const gr = g.createRadialGradient(Math.random() * w, Math.random() * h, 0, 0, 0, 0); g.fillStyle = `rgba(${90 + Math.random() * 40},${60 + Math.random() * 20},30,${0.12 + Math.random() * 0.2})`; g.beginPath(); g.ellipse(Math.random() * w, Math.random() * h, 8 + Math.random() * 30, 6 + Math.random() * 20, Math.random() * 3, 0, 7); g.fill(); void gr; }
-  }), { repeat: true });
-  const mat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.95, side: THREE.DoubleSide });
-  mat.userData.noWear = true;
-  const g = new THREE.Group();
-  // 身體：上窄下寬、略有皺摺的筒
-  const prof = [];
-  for (let i = 0; i <= 12; i++) { const t = i / 12; prof.push(new THREE.Vector2(0.15 + 0.07 * Math.sin(t * Math.PI * 0.5) + (t > 0.85 ? (t - 0.85) * 0.25 : 0), -t * 1.05)); }
-  const body = new THREE.LatheGeometry(prof, 22);
-  const p = body.attributes.position;
-  for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), a = Math.atan2(z, x); const k = 1 + 0.06 * Math.sin(a * 7 + y * 4) * Math.min(1, -y); p.setXYZ(i, x * k, y, z * k * 0.72); }
-  body.computeVertexNormals();
-  g.add(new THREE.Mesh(body, mat));
-  // 肩與袖子（往下垂）
-  for (const s of [-1, 1]) {
-    const sl = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.085, 0.34, 12, 1, true), mat);
-    sl.position.set(s * 0.21, -0.17, 0); sl.rotation.z = s * 0.35; g.add(sl);
-  }
-  const yoke = new THREE.Mesh(new THREE.SphereGeometry(0.17, 18, 8, 0, Math.PI * 2, 0, Math.PI * 0.42), mat);
-  yoke.scale.set(1.25, 0.5, 0.8); yoke.position.y = 0.0; g.add(yoke);
-  g.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
-  g.userData.isGown = true;
-  return g;
-}
-
 // 小皮球（褪色紅）或鐵罐
 function makeRoller(kind) {
   if (kind === 'can') {
@@ -93,7 +62,8 @@ export class RandomHaunts {
     game.scene.updateMatrixWorld(true);
     this.cool = rnd(25, 40); this.t = 0;
     this._v = new THREE.Vector3(); this._f = new THREE.Vector3(); this._w = new THREE.Vector3();
-    this.ghost = new GhostClothEntity(game.scene); this.ghostCtx = null;
+    this.ghostCtx = null;
+    this.blurMat = new THREE.MeshBasicMaterial({ map: hauntTex('figure_blur.png', figureTex), transparent: true, depthWrite: false, fog: true });
     this.figMat = new THREE.MeshBasicMaterial({ map: hauntTex('figure_stand.png', figureTex), transparent: true, depthWrite: false, opacity: 0.8, fog: true });
     this.walkMat = new THREE.MeshBasicMaterial({ map: hauntTex('figure_walk.png', figureTex), transparent: true, depthWrite: false, opacity: 0.8, fog: true });
     this.sprites = []; this.anims = [];
@@ -136,7 +106,7 @@ export class RandomHaunts {
     if (this._v.dot(this._w) < Math.cos(maxAng)) return false;
     return this.g.world.raycast(cam.position, this._v, dist) > dist - 0.35;
   }
-  canFire() { const d = this.dir; return this.cool <= 0 && !this.g.tasks?.busy() && !this.ghostCtx && !this.app?.ghost && !d.busy() && d.cool < 14; }
+  canFire() { const d = this.dir; return this.cool <= 0 && !this.g.tasks?.busy() && !this.ghostCtx && !d.busy() && d.cool < 14; }
   fired(i, cool = [22, 40]) { this.cool = rnd(cool[0], cool[1]); this.dir.cool = Math.max(this.dir.cool, 9); this.dir.mark(i); this.log.push(i); }
   roomDir(d) { return d.axis === 'x' ? new THREE.Vector3(0, 0, d.into) : new THREE.Vector3(d.into, 0, 0); }
   once(key) { if (this.floorDone.has(key)) return false; this.floorDone.set(key, 1); return true; }
@@ -219,7 +189,6 @@ export class RandomHaunts {
     const g = this.g; this.t += dt; this.cool -= dt;
     const cam = g.camera, p = g.controller.pos, floor = g.floor;
     cam.getWorldDirection(this._f); this._f.y = 0; this._f.normalize();
-    this.ghost.update(dt, t);
     this.updateSprites(dt, cam);
     this.updateAnims(dt, t);
     this.updateLit(dt, t, p, floor);
@@ -250,12 +219,13 @@ export class RandomHaunts {
     for (const d of this.glassGhosts) {
       if (d.floor !== floor || d.open || d.ghostDone) continue;
       const dist = d.center.distanceTo(p.clone().setY(d.center.y));
-      if (dist < 3.2 || dist > 9) continue;
-      if (!this.inView(d.glassWorld(this._w.clone()), 0.5, 10)) continue;
+      if (dist < 6.5 || dist > 12) continue;
+      if (!this.inView(d.glassWorld(this._w.clone()), 0.5, 13)) continue;
       d.ghostDone = true;
-      const n = this.roomDir(d), pos = d.center.clone().addScaledVector(n, 0.55); pos.y = d.floor * FH + 0.02;
-      this.ghost.show(pos, Math.atan2(-n.x, -n.z), 0.22);
-      this.ghostCtx = { kind: 'glass', d, t: 0, lit: 0 };
+      const n = this.roomDir(d), pos = d.center.clone().addScaledVector(n, 0.55); pos.y = d.floor * FH + 0.87;
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(0.87, 1.74), this.blurMat.clone()); m.material.opacity = 0;
+      m.position.copy(pos); m.rotation.y = Math.atan2(-n.x, -n.z); this.g.scene.add(m);
+      this.ghostCtx = { kind: 'glass', d, m, t: 0, lit: 0, out: 0 };
       this.fired(7); return true;
     }
     return false;
@@ -266,7 +236,7 @@ export class RandomHaunts {
     for (const w of this.extGhosts) {
       if (w.done) continue;
       const hd = Math.hypot(w.c.x - p.x, w.c.z - p.z);
-      if (hd < 10 || hd > 38) continue;
+      if (hd < 16 || hd > 38) continue;
       const to = this._v.copy(w.c).sub(this.g.camera.position).normalize();
       if (to.dot(w.out) > -0.35) continue; // 要從窗戶正面看
       this.g.camera.getWorldDirection(this._w); if (to.dot(this._w) < Math.cos(0.4)) continue;
@@ -285,20 +255,19 @@ export class RandomHaunts {
     if (c.kind === 'ext') {
       const hd = Math.hypot(c.w.c.x - g.camera.position.x, c.w.c.z - g.camera.position.z);
       if (g.flash.illuminates(c.m.position, 40)) c.lit += dt;
-      if (!c.out && (hd < 9 || c.lit > 0.5 || c.t > 6 || !g.outdoor)) c.out = c.t;
-      const a = c.out ? Math.max(0, 1 - (c.t - c.out) / 0.7) : Math.min(1, c.t / 0.8);
+      if (!c.out && (hd < 14 || c.lit > 0.3 || c.t > 1.8 || !g.outdoor)) c.out = c.t;
+      const a = c.out ? Math.max(0, 1 - (c.t - c.out) / 0.2) : Math.min(1, c.t / 0.25);
       c.m.material.opacity = 0.7 * a * (0.85 + 0.15 * Math.sin(c.t * 9));
       if (c.out && a <= 0) { c.m.removeFromParent(); c.m.geometry.dispose(); c.m.material.dispose(); this.ghostCtx = null; }
       return;
     }
-    const center = this.ghost.position.clone(); center.y += 1.0;
-    const dist = center.distanceTo(g.camera.position);
-    if (g.flash.illuminates(center, 24)) c.lit += dt;
-    if (this.ghost.state === 'idle') {
-      const gone = c.kind === 'glass' ? (dist < 2.4 || c.d.open || c.lit > 0.9 || c.t > 8) : (dist < 9 || c.lit > 0.6 || c.t > 6 || !g.outdoor);
-      if (gone) { this.ghost.dissolve(c.kind === 'glass' ? 0.9 : 1.4); if (dist < 12) { g.audio.whisperSwell(center); g.flash.flicker(0.4); } }
-    }
-    if (this.ghost.state === 'hidden') this.ghostCtx = null;
+    // 毛玻璃後：站著的模糊人影，看一眼或走近就不見
+    const d = c.d.center.distanceTo(g.controller.pos.clone().setY(c.d.center.y));
+    if (this.inViewNoRay(c.m.position, 0.5)) c.lit += dt;
+    if (!c.out && (d < 5 || c.d.open || c.lit > 1.0 || c.t > 4 || g.floor !== c.d.floor)) { c.out = c.t; if (d < 12) { g.audio.whisperSwell(c.m.position); g.flash.flicker(0.4); } }
+    const a = c.out ? Math.max(0, 1 - (c.t - c.out) / 0.15) : Math.min(1, c.t / 0.2);
+    c.m.material.opacity = 0.75 * a;
+    if (c.out && a <= 0) { c.m.removeFromParent(); c.m.geometry.dispose(); c.m.material.dispose(); this.ghostCtx = null; }
   }
 
   // ---- 8：漂浮的病人服／物品，一開門就掉下來 ----
@@ -307,14 +276,16 @@ export class RandomHaunts {
       if (f.state === 'wait') {
         if (f.d.floor !== floor || f.d.opened) continue;
         // 玩家來到這層才生成（物件用已下載的模型）
-        const opts = ['gown', 'gown', 'SchoolChair_01', 'metal_stool_01', 'clipboard', 'medical_box', 'wheelchair_01', 'Television_01'].filter((n) => n === 'gown' || this.g.assets.models[n]);
+        // 只用實際的家具雜物（不再有懸空的衣服）
+        const opts = ['SchoolChair_01', 'metal_stool_01', 'clipboard', 'medical_box', 'wheelchair_01', 'Television_01', 'dining_chair_02', 'bar_chair_round_01', 'vintage_suitcase', 'chinese_stool'].filter((n) => this.g.assets.models[n]);
+        if (!opts.length) continue;
         const kind = opts[Math.floor(Math.random() * opts.length)];
-        const obj = kind === 'gown' ? makeGown() : this.g.assets.clone(kind);
+        const obj = this.g.assets.clone(kind);
         const n = this.roomDir(f.d), pos = f.d.center.clone().addScaledVector(n, rnd(1.6, 2.2));
         const gy = this.g.world.groundAt(pos.x, pos.z, f.d.floor * FH + 0.5, 0.8) ?? f.d.floor * FH;
-        f.gy = gy; f.kind = kind; f.obj = obj; f.base = kind === 'gown' ? gy + 1.55 : gy + 1.0; f.spin = rnd(-0.4, 0.4);
+        f.gy = gy; f.kind = kind; f.obj = obj; f.base = gy + 1.0; f.spin = rnd(-0.4, 0.4);
         obj.position.set(pos.x, f.base, pos.z); obj.rotation.y = rnd(0, 6.28);
-        if (kind !== 'gown') obj.rotation.z = rnd(-0.3, 0.3);
+        obj.rotation.z = rnd(-0.3, 0.3);
         this.g.groups[f.d.floor].add(obj); f.state = 'float';
       } else if (f.state === 'float') {
         f.obj.position.y = f.base + Math.sin(t * 1.1 + f.spin * 9) * 0.05;
@@ -322,12 +293,10 @@ export class RandomHaunts {
         if (f.d.opened) { f.state = 'fall'; f.vy = 0; this.fired(8, [12, 20]); }
       } else if (f.state === 'fall') {
         f.vy -= 9.8 * dt; f.obj.position.y += f.vy * dt;
-        const floorY = f.kind === 'gown' ? f.gy + 0.05 : f.gy;
-        if (f.kind === 'gown') { f.obj.rotation.x = Math.min(Math.PI / 2 - 0.1, f.obj.rotation.x + dt * 2.2); }
+        const floorY = f.gy;
         if (f.obj.position.y <= floorY) {
           f.obj.position.y = floorY; f.state = 'down';
-          if (f.kind === 'gown') { f.obj.rotation.x = Math.PI / 2 - 0.08; f.obj.scale.set(1, 1, 0.35); this.g.audio.cloth?.(); this.hiss(f.obj.position); }
-          else { f.obj.rotation.z = rnd(-0.5, 0.5) + (Math.random() < 0.5 ? 1.45 : 0); f.obj.position.y = floorY + 0.05; this.g.audio.crash(f.obj.position, 'metal'); }
+          f.obj.rotation.z = rnd(-0.5, 0.5) + (Math.random() < 0.5 ? 1.45 : 0); f.obj.position.y = floorY + 0.05; this.g.audio.crash(f.obj.position, 'metal');
           this.g.controller.impulse(0.35);
         }
       }
@@ -385,8 +354,8 @@ export class RandomHaunts {
     this.passT = 0.4;
     for (const w of this.windows) {
       if (w.f !== floor) continue;
-      const d = Math.hypot(w.c.x - p.x, w.c.z - p.z); if (d < 1.8 || d > 7) continue;
-      if (!this.inView(w.inside, 0.35, 8)) continue;
+      const d = Math.hypot(w.c.x - p.x, w.c.z - p.z); if (d < 5 || d > 14) continue;
+      if (!this.inView(w.inside, 0.35, 15)) continue;
       this.passFloors.delete(floor);
       const tan = new THREE.Vector3(-w.out.z, 0, w.out.x), c = w.c.clone().addScaledVector(w.out, 1.3); c.y = w.f * FH + w.sill + 0.55;
       const s = Math.random() < 0.5 ? 1 : -1;

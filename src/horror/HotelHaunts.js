@@ -1,25 +1,25 @@
 // 金悅大飯店專屬的靈異事件（醫院沒有）。都不擋路、不出字，由 RandomHaunts 抽籤觸發：
 //   26 床上的新娘：客房床上躺著穿紅色禮服的新娘；手電筒照久了她會轉頭睜眼，再看一眼就不見了
-//   27 上吊的新娘：房間中央懸著一個紅衣人影、紅綢從天花板垂下，慢慢轉向你，靠近或照久了燈一閃就消失
-//   28 鏡中的新娘：在梳妝鏡前站久了，鏡子裡浮出她的臉；轉身時她就站在你背後，一眨眼又沒了
+//   27 走廊盡頭的新娘：紅衣新娘站在很遠的地方，一眨眼就消失
+//   28 鏡中的新娘：在梳妝鏡前站久了，鏡子裡浮出她的臉；接著身後一聲耳語，回頭沒有人
 //   29 浴缸裡的頭髮：聽到房裡放水的聲音，浴缸裝滿黑水、漂著長髮；轉頭再看已經乾了
 //   30 焦黑的手印：關著的房門裡面有人在拍門，每拍一下門上就多一片焦黑手印（會一直留著）
-//   31 燒焦的住客：走廊遠處站著一個全身焦黑、冒著煙的住客，照到就化成灰
-//   32 飄過的紅蓋頭：一條破掉的紅蓋頭從前方飄過，穿進牆裡
-//   33 紅繡鞋：身後地上出現一雙紅繡鞋，每次回頭都更靠近一點
-//   34 婚宴的聲音：二樓金鳳廳外聽到喧鬧、碰杯和鞭炮聲，一走進去就安靜了
-//   35 電梯：電梯廳裡「叮」一聲，卡住的電梯門自己震了一下
+//   31 燒焦的住客：走廊遠處站著一個全身焦黑的住客，一下就不見
+//   （27／31 的人影都走 Sightings.js：只在遠處、靠近就消失）
+//   32 紅繡鞋：身後地上出現一雙紅繡鞋，每次回頭都更靠近一點
+//   33 婚宴的聲音：二樓金鳳廳外聽到喧鬧、碰杯和鞭炮聲，一走進去就安靜了
+//   34 電梯：電梯廳裡「叮」一聲，卡住的電梯門自己震了一下
 import * as THREE from 'three';
 import { hauntTex } from './HauntArt.js';
-import { ReliefGhost, DESPILL } from './ReliefGhost.js';
-import { FH, CEIL } from '../world/BuildKit.js';
+import { DESPILL } from './ReliefGhost.js';
+import { FH } from '../world/BuildKit.js';
 
 const rnd = (a, b) => a + Math.random() * (b - a);
 const chance = (p) => Math.random() < p;
 const shuffle = (a) => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 const blank = () => { const c = document.createElement('canvas'); c.width = c.height = 4; return new THREE.CanvasTexture(c); }; // 圖還沒載入前什麼都不畫
 
-export const HOTEL_EVENT_NAMES = ['床上的新娘', '上吊的新娘', '鏡中的新娘', '浴缸裡的頭髮', '焦黑的手印', '燒焦的住客', '飄過的紅蓋頭', '紅繡鞋', '婚宴的聲音', '電梯自己停下'];
+export const HOTEL_EVENT_NAMES = ['床上的新娘', '走廊盡頭的新娘', '鏡中的新娘', '浴缸裡的頭髮', '焦黑的手印', '燒焦的住客', '紅繡鞋', '婚宴的聲音', '電梯自己停下'];
 
 /** 浴缸形狀（超橢圓）的水面 */
 function tubWater(L, W) {
@@ -32,13 +32,12 @@ export class HotelHaunts {
   constructor(H, game, anchors) {
     this.H = H; this.g = game; const A = anchors.hotel;
     this.tex = {};
-    for (const n of ['bride_bed_a', 'bride_bed_b', 'bride_hanging', 'bride_mirror', 'bride_a', 'bride_b', 'burnt_guest', 'handprints', 'red_shoes', 'red_veil']) this.tex[n] = hauntTex(n + '.png', blank);
+    for (const n of ['bride_bed_a', 'bride_bed_b', 'bride_mirror', 'handprints', 'red_shoes']) this.tex[n] = hauntTex(n + '.png', blank);
     this.tex.tub = hauntTex('tub_hair.jpg', blank);
     const rooms = Object.entries(A.rooms).flatMap(([f, list]) => list.map((r) => ({ ...r, f: +f }))).filter((r) => r.f >= 3 && r.f <= 6);
     const pool = shuffle([...rooms]), take = (n, pred = () => true) => { const out = []; for (let i = 0; i < pool.length && out.length < n; i++) if (pred(pool[i])) out.push(...pool.splice(i--, 1)); return out; };
     // ---- 抽籤：這一輪哪些房間會出事 ----
     this.beds = take(Math.round(rnd(2, 4))).map((r) => this.makeBedBride(r));
-    this.hangs = take(Math.round(rnd(2, 3))).map((r) => ({ r, f: r.f, p: this.roomPoint(r, 2.6, 3.4), state: 'wait' }));
     this.mirrors = take(Math.round(rnd(3, 5)), (r) => !r.noMirror).map((r) => ({ r, f: r.f, state: 'wait', look: 0 }));
     this.tubs = take(Math.round(rnd(2, 4)), (r) => r.tub).map((r) => ({ r, f: r.f, state: 'wait' }));
     // 客房門：門的兩側都在室內（不是中庭、外牆或逃生門）
@@ -46,14 +45,13 @@ export class HotelHaunts {
     const doors = shuffle(Object.values(game.doors).filter((d) => d.floor >= 3 && d.floor <= 6 && !d.locked && !d.open && d.w <= 1.0 && inside(d, 1) && inside(d, -1)));
     this.prints = doors.slice(0, Math.round(rnd(3, 5))).map((d) => this.makePrints(d));
     this.ballroom = A.ballroom; this.elevator = A.elevator;
-    this.guestLeft = Math.round(rnd(1, 3)); this.veilLeft = Math.round(rnd(2, 4)); this.shoesLeft = chance(0.75) ? 1 : 0;
+    this.guestLeft = Math.round(rnd(1, 3)); this.brideLeft = Math.round(rnd(3, 5)); this.shoesLeft = chance(0.75) ? 1 : 0;
     this.banquetLeft = 2; this.liftLeft = 3; this.liftFloors = new Set();
     this.live = []; // 進行中的事件
     this.cool = rnd(15, 30); this._v = new THREE.Vector3();
   }
 
   // ---------- 小工具 ----------
-  roomPoint(r, l, d) { const [x, z] = r.F.L(r.lo + l, d); return new THREE.Vector3(x, r.f * FH, z); }
   get cam() { return this.g.camera; }
   near(p, d) { return Math.hypot(p.x - this.g.controller.pos.x, p.z - this.g.controller.pos.z) < d; }
   dist(p) { return Math.hypot(p.x - this.g.controller.pos.x, p.z - this.g.controller.pos.z); }
@@ -68,14 +66,8 @@ export class HotelHaunts {
     return m;
   }
   kill(m) { if (!m) return; m.removeFromParent(); if (m.dispose) m.dispose(); else { m.geometry?.dispose(); m.material?.dispose(); } }
-  relief(name, h, color = 0x8e8582) { return new ReliefGhost(this.tex[name], h, { color, mistTex: hauntTex('smoke.png', blank) }); }
 
   // ---------- 聲音 ----------
-  creak(pos) { // 繩子／吊扇被重量拉扯的吱嘎聲
-    const a = this.g.audio; if (!a.ctx) return; const t = a.ctx.currentTime, out = a.spatial(pos, { ref: 2, wet: 1.2 });
-    for (let i = 0; i < 3; i++) a.burst(out, t + i * 0.09, 0.12, 0.22, 'bandpass', 380 + Math.random() * 160, 9, 0.5);
-    a.tone(out, 140, t, 0.4, 0.06, 'sawtooth', 120);
-  }
   water(pos, dur) { // 水龍頭放水，dur 秒
     const a = this.g.audio; if (!a.ctx) return null; const C = a.ctx, t = C.currentTime, out = a.spatial(pos, { ref: 1.6, wet: 1.4 });
     const s = a.noiseSrc(a.noiseBuf, true), f = a.filt('bandpass', 1500, 0.7), g = C.createGain();
@@ -130,42 +122,6 @@ export class HotelHaunts {
     }
   }
 
-  // ---------- 27 上吊的新娘 ----------
-  tryHang(p, floor) {
-    for (const h of this.hangs) {
-      if (h.f !== floor || h.state !== 'wait') continue;
-      const d = this.dist(h.p); if (d < 3.5 || d > 9) continue;
-      const top = h.p.clone(); top.y += 1.6;
-      if (this.H.inViewNoRay(top, 0.9)) continue; // 不在你眼前出現：轉頭再看，她已經在那裡了
-      this.spawnHang(h); this.H.fired(27, [30, 45]); return true;
-    }
-    return false;
-  }
-  spawnHang(h) {
-    h.state = 'hang'; h.t = 0; h.lit = 0; h.creak = 0;
-    const m = this.relief('bride_hanging', 2.55, 0x8a807d); m.position.set(h.p.x, h.f * FH + CEIL - 1.3, h.p.z); m.material.opacity = 0.95;
-    this.g.scene.add(m); h.m = m;
-  }
-  inRoom(r) { const p = this.g.controller.pos; return p.x > r.x0 && p.x < r.x1 && p.z > r.z0 && p.z < r.z1; }
-  updateHangs(dt, t) {
-    for (const h of this.hangs) {
-      if (h.state !== 'hang' && h.state !== 'out') continue;
-      h.t += dt; const m = h.m;
-      m.tick(dt, t, this.cam.position, h.state === 'out' ? 1 : 0.05);
-      m.position.x = h.p.x + Math.sin(h.t * 0.9) * 0.05; m.position.z = h.p.z + Math.cos(h.t * 0.7) * 0.04;
-      if (h.state === 'hang') {
-        h.creak -= dt; if (h.creak <= 0) { this.creak(m.position); h.creak = rnd(2.2, 3.6); }
-        const top = m.position.clone(); if (this.lit(top, 12)) h.lit += dt;
-        if (this.dist(h.p) < 2.0 || h.lit > 1.6 || h.t > 40 || this.g.floor !== h.f) {
-          h.state = 'out'; h.t0 = h.t; if (this.g.floor === h.f) { this.g.flash.flicker(1.2); this.g.audio.sting(0.7); this.g.controller.impulse(0.4); }
-        }
-      } else {
-        const k = (h.t - h.t0) / 0.4; m.material.opacity = Math.max(0, 0.95 * (1 - k)) * (Math.random() < 0.5 ? 1 : 0.2);
-        if (k >= 1) { this.kill(m); h.m = null; h.state = 'done'; }
-      }
-    }
-  }
-
   // ---------- 28 鏡中的新娘 ----------
   updateMirrors(dt, floor) {
     for (const M of this.mirrors) {
@@ -183,20 +139,11 @@ export class HotelHaunts {
         M.t += dt; M.m.material.opacity = Math.min(0.9, M.t / 1.6) * (0.85 + 0.15 * Math.sin(M.t * 30));
         if (M.t > 2.4 || this.dist(pos) > 3.5) {
           // 她在你背後
-          this.kill(M.m); M.m = null; M.state = 'behind'; M.t = 0;
+          // 鏡子裡的她不見了，只剩身後一聲耳語（近距離不出現人影）
+          this.kill(M.m); M.m = null; M.state = 'done';
           const back = new THREE.Vector3(); this.cam.getWorldDirection(back); back.y = 0; back.normalize().negate();
-          const at = this.g.controller.pos.clone().addScaledVector(back, 1.7);
-          if (this.g.world.raycast(this.cam.position, back, 2.0) > 1.9) {
-            const b = this.relief('bride_a', 1.66); b.position.set(at.x, M.f * FH + 0.83 + 0.05, at.z); b.material.opacity = 0.95; this.g.scene.add(b); M.b = b;
-            this.g.audio.heartbeat(3);
-          } else M.state = 'done';
+          this.g.audio.whisperSwell(this.cam.position.clone().addScaledVector(back, 0.9)); this.g.audio.heartbeat(3); this.g.flash.flicker(0.6);
         }
-      } else if (M.state === 'behind') {
-        M.t += dt; const b = M.b; b.tick(dt, performance.now() / 1000, this.cam.position, M.seen ? 1 : 0.3);
-        // 轉身看到她：讓你看清楚一瞬間（0.45 秒），燈一閃她就不見了
-        if (!M.seen && this.H.inViewNoRay(b.position.clone().setY(b.position.y + 0.5), 0.6)) { M.seen = M.t; this.g.audio.sting(1.0); this.g.audio.scream?.(b.position, 0.35); this.g.controller.impulse(0.7); }
-        if (M.seen && M.t - M.seen > 0.45) this.g.flash.flicker(0.9);
-        if ((M.seen && M.t - M.seen > 0.6) || M.t > 4) { this.kill(b); M.b = null; M.state = 'done'; }
       }
     }
   }
@@ -258,27 +205,19 @@ export class HotelHaunts {
 
   // ---------- 31 燒焦的住客 ----------
   tryGuest(p, floor) {
-    if (this.guestLeft <= 0 || floor < 3 || floor > 6 || this.g.outdoor || this.live.some((e) => e.kind === 'guest')) return false;
-    const s = this.H.app.spotAhead(7, 15); if (!s) return false;
-    const side = new THREE.Vector3(-s.d.z, 0, s.d.x);
-    if (this.g.world.raycast(s.p, side, 0.6) < 0.4 || this.g.world.raycast(s.p, side.clone().negate(), 0.6) < 0.4) return false;
-    this.guestLeft--;
-    const m = this.relief('burnt_guest', 1.74, 0x9a948e); m.position.set(s.p.x, floor * FH + 0.87 + 0.02, s.p.z); m.material.opacity = 0; this.g.scene.add(m);
-    this.live.push({ kind: 'guest', m, t: 0, lit: 0, f: floor });
-    this.H.hiss(s.p); this.H.fired(31, [26, 40]); return true;
+    if (this.guestLeft <= 0 || floor < 3 || floor > 6) return false;
+    const at = this.g.sight.far(12); if (!at) return false;
+    if (!this.g.sight.show(at, { name: 'burnt_guest.png', h: 1.74, color: 0x9a948e, hold: 1.2, onGone: (q) => { this.H.hiss(q); this.g.flash.flicker(0.3); } })) return false;
+    this.guestLeft--; this.H.hiss(at); this.H.fired(31, [26, 40]); return true;
   }
-  // ---------- 32 紅蓋頭 ----------
-  tryVeil(p, floor) {
-    if (this.veilLeft <= 0 || this.g.outdoor || floor < 1) return false;
-    const s = this.H.app.spotAhead(4, 9); if (!s) return false;
-    this.veilLeft--;
-    const side = new THREE.Vector3(-s.d.z, 0, s.d.x).multiplyScalar(chance(0.5) ? 1 : -1);
-    const m = this.plane(this.tex.red_veil, 0.95, 0.95, { basic: true, opacity: 0 }); this.g.scene.add(m);
-    const from = s.p.clone().addScaledVector(side, -1.6); from.y = floor * FH + rnd(1.5, 2.1);
-    this.live.push({ kind: 'veil', m, t: 0, from, vel: side.multiplyScalar(rnd(0.55, 0.8)), life: rnd(5, 6.5), ph: rnd(0, 6) });
-    this.g.audio.whisperSwell(s.p); this.H.fired(32, [18, 30]); return true;
+  // ---------- 27 走廊盡頭的新娘：站著不動，一眨眼就不見 ----------
+  tryBride(p, floor) {
+    if (this.brideLeft <= 0 || floor < 1) return false;
+    const at = this.g.sight.far(12); if (!at) return false;
+    if (!this.g.sight.show(at, { name: 'apparition_a.png', near: 10, hold: 0.8, onGone: () => this.g.flash.flicker(0.4) })) return false;
+    this.brideLeft--; this.g.audio.whisperSwell(at); this.H.fired(27, [18, 30]); return true;
   }
-  // ---------- 33 紅繡鞋 ----------
+  // ---------- 32 紅繡鞋 ----------
   tryShoes(p, floor) {
     if (this.shoesLeft <= 0 || this.g.outdoor || floor < 2) return false;
     const back = new THREE.Vector3(); this.cam.getWorldDirection(back); back.y = 0; back.normalize().negate();
@@ -287,27 +226,12 @@ export class HotelHaunts {
     const at = p.clone().addScaledVector(back, rnd(3.8, Math.min(6, free - 0.5)));
     const m = this.plane(this.tex.red_shoes, 0.42, 0.28); m.position.set(at.x, floor * FH + 0.14, at.z); this.g.scene.add(m);
     this.live.push({ kind: 'shoes', m, f: floor, seen: false, moves: 0, t: 0 });
-    this.H.fired(33, [20, 30]); return true;
+    this.H.fired(32, [20, 30]); return true;
   }
   updateLive(dt, t) {
     for (let i = this.live.length - 1; i >= 0; i--) {
       const e = this.live[i]; e.t += dt; let done = false;
-      if (e.kind === 'guest') {
-        const m = e.m; m.tick(dt, t, this.cam.position, e.out ? 1 : 0.1);
-        if (!e.out) {
-          m.material.opacity = Math.min(0.95, e.t / 1.2);
-          if (this.lit(m.position, 16)) e.lit += dt;
-          if (e.lit > 1.1 || this.dist(m.position) < 3.5 || e.t > 18 || this.g.floor !== e.f) { e.out = e.t; this.H.hiss(m.position); this.g.flash.flicker(0.3); }
-        } else {
-          const k = (e.t - e.out) / 1.1; m.material.opacity = Math.max(0, 0.95 * (1 - k)); m.position.y -= dt * 0.25; m.scale.y = Math.max(0.2, 1 - k * 0.5);
-          if (k >= 1) done = true;
-        }
-      } else if (e.kind === 'veil') {
-        const k = e.t / e.life; e.m.position.copy(e.from).addScaledVector(e.vel, e.t); e.m.position.y += Math.sin(e.t * 1.6 + e.ph) * 0.18;
-        e.m.lookAt(this.cam.position); e.m.rotateZ(Math.sin(e.t * 0.8 + e.ph) * 0.5);
-        e.m.material.opacity = 0.8 * Math.min(1, e.t / 0.9) * Math.max(0, Math.min(1, (e.life - e.t) / 0.9));
-        if (k >= 1) done = true;
-      } else if (e.kind === 'shoes') {
+      if (e.kind === 'shoes') {
         const m = e.m; m.rotation.set(0, Math.atan2(this.cam.position.x - m.position.x, this.cam.position.z - m.position.z), 0);
         const vis = this.H.inViewNoRay(m.position, 0.7);
         if (vis) e.seen = true;
@@ -323,13 +247,13 @@ export class HotelHaunts {
     }
   }
 
-  // ---------- 34 婚宴的聲音／35 電梯 ----------
+  // ---------- 33 婚宴的聲音／34 電梯 ----------
   tryBanquet(p, floor) {
     if (!this.ballroom || floor !== 2 || this.banquetLeft <= 0 || this.banq) return false;
     const c = new THREE.Vector3(this.ballroom[0], 2 * FH + 1.5, this.ballroom[1]), d = this.dist(c);
     if (d < 7 || d > 16) return false;
     this.banquetLeft--; this.banq = { c, snd: this.banquet(c, 10), t: 0 };
-    this.H.fired(34, [20, 30]); return true;
+    this.H.fired(33, [20, 30]); return true;
   }
   updateBanquet(dt) {
     const B = this.banq; if (!B) return; B.t += dt;
@@ -340,19 +264,19 @@ export class HotelHaunts {
     const E = this.elevator; if (!E || this.liftLeft <= 0 || this.liftFloors.has(floor) || floor < 1 || floor > 6) return false;
     const c = new THREE.Vector3(E[0], floor * FH + 1.4, E[1]); if (this.dist(c) > 6) return false;
     this.liftLeft--; this.liftFloors.add(floor); this.ding(c); this.g.controller.impulse(0.2);
-    this.H.fired(35, [15, 25]); return true;
+    this.H.fired(34, [15, 25]); return true;
   }
 
   // ---------- RandomHaunts 每幀呼叫 ----------
   update(dt, t) {
     const floor = this.g.floor;
-    this.updateBeds(dt, floor); this.updateHangs(dt, t); this.updateMirrors(dt, floor); this.updateTubs(dt, floor);
+    this.updateBeds(dt, floor); this.updateMirrors(dt, floor); this.updateTubs(dt, floor);
     this.updatePrints(dt); this.updateLive(dt, t); this.updateBanquet(dt);
   }
   /** 給 RandomHaunts 的隨機輪盤 */
   tries(p, floor) {
     if (this.g.outdoor) return [];
-    return [() => this.tryHang(p, floor), () => this.tryPrints(p, floor), () => this.tryGuest(p, floor), () => this.tryVeil(p, floor), () => this.tryShoes(p, floor), () => this.tryBanquet(p, floor), () => this.tryLift(p, floor)];
+    return [() => this.tryPrints(p, floor), () => this.tryGuest(p, floor), () => this.tryBride(p, floor), () => this.tryShoes(p, floor), () => this.tryBanquet(p, floor), () => this.tryLift(p, floor)];
   }
 }
 

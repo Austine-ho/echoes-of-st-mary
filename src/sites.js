@@ -41,7 +41,7 @@ export const SITES = {
     haunts: {
       alias: { 'figure_stand.png': 'bride_figure_stand.png', 'figure_walk.png': 'bride_figure_walk.png', 'figure_blur.png': 'bride_figure_blur.png',
         'apparition_a.png': 'bride_a.png', 'apparition_b.png': 'bride_b.png', 'crawler.png': 'bride_crawler.png', 'fabric_gown.jpg': 'fabric_red.jpg', 'memorial_photo.jpg': 'wedding_photo.jpg' },
-      style: { cloth: 'fabric_red.jpg', clothColor: 0xd8b0a8, rim: [0.85, 0.32, 0.28], reliefColor: 0xb4aaa6, reliefEmissive: 0x2a1c1c, reliefRim: [0.7, 0.36, 0.34], despill: true },
+      style: { cloth: 'fabric_red.jpg', clothColor: 0xd8b0a8, rim: [0.85, 0.32, 0.28], reliefColor: 0xb4aaa6, reliefEmissive: 0x2a1c1c, reliefRim: [0.7, 0.36, 0.34], despill: true, farGlow: 5 },
     },
     ending: { h2: '你離開了金悅大飯店', epi: '頂樓的招牌只剩「金」字還亮著。<br>十二點整，遠方的煙火升起來，<br>那個紅色的身影再也沒有出現。<br>錄影帶在 00:03 停止。' },
     posters: {

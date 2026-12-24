@@ -97,7 +97,7 @@ export class AmbientOmens {
     return this.g.world.raycast(cam.position, this._v, dist) > dist - 0.3;
   }
 
-  busy() { return !!this.g.director?.busy() || !!this.g.haunts?.ghostCtx || !!this.g.haunts?.app?.ghost; }
+  busy() { return !!this.g.director?.busy() || !!this.g.haunts?.ghostCtx; }
 
   update(dt) {
     const g = this.g; if (g.outdoor || g.floor > 6) return;
